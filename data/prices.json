@@ -1,8 +1,8 @@
 {
   "site": "dominionai.kr",
   "title": "중고 시세 — Mac Studio · Mac mini · MacBook · GPU · RAM · CPU · 미니PC",
-  "generatedAt": "2026-12-14T21:10:00+09:00",
-  "checkedWindow": "2026-12-14 21:04~21:10 KST",
+  "generatedAt": "2026-12-15T21:20:00+09:00",
+  "checkedWindow": "2026-12-15 21:06~21:20 KST",
   "disclaimer": "표시 가격은 판매자가 올린 호가(또는 부품 시세 집계의 중앙값)이며 실제 체결가와 다릅니다. 맥·미니PC·RTX 3090·램 매물은 네이버 중고나라 카페(cafe.naver.com/joonggonara)와 번개장터에서 '판매완료·예약중·삽니다' 글을 빼고 확인한 판매중 글만 실었습니다. GPU·CPU·맥북은 피씨시세 등록 호가, 램은 이컴얼마 실거래 시세표를 함께 봤습니다. 확인 시점 이후 판매완료·가격 변경될 수 있으니 거래 전 원문 링크에서 상태를 다시 확인하세요.",
   "sources": [
     {
@@ -54,14 +54,6 @@
           "note": "10코어·24GPU · 구산동 · 직거래 · 중고"
         },
         {
-          "title": "Apple 맥 스튜디오 M1 Max CTO 10코어, 32GPU, 램32GB, SSD 1TB 판매합니다",
-          "price": 2300000,
-          "url": "https://cafe.naver.com/joonggonara/1139468300",
-          "source": "중고나라 카페",
-          "date": "12-11 18:40",
-          "note": "CTO 10코어·32GPU · 서초1동 · 직거래 · 중고"
-        },
-        {
           "title": "맥 스튜디오 M1 MAX 32GB/1TB",
           "price": 1950000,
           "url": "https://cafe.naver.com/joonggonara/1139448349",
@@ -84,17 +76,41 @@
           "source": "번개장터",
           "date": "1일 전",
           "note": "1일 전"
+        },
+        {
+          "title": "Apple 맥 스튜디오 M1 Max CTO 10코어·32GPU 32GB 1TB",
+          "price": 2300000,
+          "url": "https://cafe.naver.com/joonggonara/1139592585",
+          "source": "중고나라 카페",
+          "date": "12-14 18:41",
+          "note": "10코어·32GPU · 서초1동 · 직거래 · 중고"
+        },
+        {
+          "title": "애플 Mac Studio M1 Max 32GB / 1TB",
+          "price": 1800000,
+          "url": "https://cafe.naver.com/joonggonara/1139634853",
+          "source": "중고나라 카페",
+          "date": "12-15 18:23",
+          "note": "10코어·24GPU · 상갈역·정자역 · 직거래 · 중고"
+        },
+        {
+          "title": "맥 스튜디오 m1 max 32g 512g",
+          "price": 1700000,
+          "url": "https://cafe.naver.com/joonggonara/1139558586",
+          "source": "중고나라 카페",
+          "date": "12-13 22:22",
+          "note": "32GB/512GB · 풍무동·정발산동 · 직거래 · 중고"
         }
       ],
       "stat": {
-        "median": 1950000,
-        "low": 1880000,
+        "median": 1880000,
+        "low": 1700000,
         "high": 2300000,
-        "sample": 5,
+        "sample": 7,
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mac-studio-m1-max-64",
@@ -121,7 +137,7 @@
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mac-studio-m2-max-32",
@@ -186,17 +202,25 @@
           "source": "번개장터",
           "date": "2일 전",
           "note": "2일 전"
+        },
+        {
+          "title": "애플 맥스튜디오 M2 기본형 (512GB)",
+          "price": 2600000,
+          "url": "https://cafe.naver.com/joonggonara/1139521045",
+          "source": "중고나라 카페",
+          "date": "12-12 23:58",
+          "note": "512GB, 램 표기 없음(기본형) · 논현1동·장기동 · 직거래 · 중고"
         }
       ],
       "stat": {
-        "median": 2730000,
+        "median": 2665000,
         "low": 2200000,
         "high": 3300000,
-        "sample": 7,
+        "sample": 8,
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mac-studio-m2-max-64",
@@ -251,7 +275,7 @@
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mac-studio-m2-ultra-64",
@@ -354,17 +378,33 @@
           "source": "번개장터",
           "date": "5일 전",
           "note": "5일 전"
+        },
+        {
+          "title": "애플 맥스튜디오 m4max 36G 512SSD",
+          "price": 3000000,
+          "url": "https://cafe.naver.com/joonggonara/1139495021",
+          "source": "중고나라 카페",
+          "date": "12-12 12:41",
+          "note": "36GB/512GB · 서강동 · 직거래 · 중고"
+        },
+        {
+          "title": "M4 Max 맥 스튜디오 36G 512G A급 풀박",
+          "price": 3150000,
+          "url": "https://cafe.naver.com/joonggonara/1139529871",
+          "source": "중고나라 카페",
+          "date": "12-13 10:22",
+          "note": "36GB/512GB A급 풀박스 · 대야동·안양1동 · 직거래 · 중고"
         }
       ],
       "stat": {
-        "median": 3150000,
+        "median": 3075000,
         "low": 3000000,
         "high": 3890000,
-        "sample": 4,
+        "sample": 6,
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mac-studio-m4-max-48",
@@ -419,14 +459,14 @@
         }
       ],
       "stat": {
-        "median": 3550000,
+        "median": 3400000,
         "low": 3400000,
-        "high": 3700000,
-        "sample": 2,
+        "high": 3400000,
+        "sample": 1,
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mac-studio-m5-max-48",
@@ -469,7 +509,7 @@
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mac-studio-m5-ultra-256",
@@ -486,17 +526,25 @@
           "source": "중고나라 카페",
           "date": "12-09 10:06",
           "note": "30CPU·64GPU, 애플케어 29.11.25 · 광명1동 · 직거래 · 중고"
+        },
+        {
+          "title": "맥스튜디오 M5 울트라 30/64core 256GB 1TB",
+          "price": 17000000,
+          "url": "https://cafe.naver.com/joonggonara/1139542951",
+          "source": "중고나라 카페",
+          "date": "12-13 15:49",
+          "note": "30CPU·64GPU · 송도1동·월곶동 · 직거래 · 중고"
         }
       ],
       "stat": {
         "median": 17000000,
         "low": 17000000,
         "high": 17000000,
-        "sample": 1,
+        "sample": 2,
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mac-mini-m1-8",
@@ -531,7 +579,7 @@
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mac-mini-m1-16",
@@ -556,17 +604,25 @@
           "source": "중고나라 카페",
           "date": "12-11 13:48",
           "note": "16/256, 본체+케이블 · 부개3동 · 직거래, 택배거래 · 중고"
+        },
+        {
+          "title": "맥미니 m1 16G 1TB + 매직키보드·마우스·공유기",
+          "price": 700000,
+          "url": "https://cafe.naver.com/joonggonara/1139589376",
+          "source": "중고나라 카페",
+          "date": "12-14 17:29",
+          "note": "16GB/1TB + 주변기기 일괄 · 택배거래 · 중고"
         }
       ],
       "stat": {
-        "median": 720000,
+        "median": 700000,
         "low": 600000,
         "high": 840000,
-        "sample": 2,
+        "sample": 3,
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mac-mini-m2pro-16",
@@ -594,14 +650,14 @@
         }
       ],
       "stat": {
-        "median": 830000,
-        "low": 770000,
-        "high": 890000,
+        "median": 735000,
+        "low": 700000,
+        "high": 770000,
         "sample": 2,
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mac-mini-m2pro-32",
@@ -628,17 +684,42 @@
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mac-mini-m4-16-256",
       "cat": "mac-mini",
       "group": "Mac mini",
       "model": "Mac mini M4",
-      "spec": "16GB / 256GB",
+      "spec": "16GB / 256GB~1TB",
       "mem": 16,
-      "listings": [],
-      "note": "이번 카페 검색에서는 16GB 구성 판매중 글이 없어 피씨시세 등록 호가(18건, 87만 전후)만 있습니다.",
+      "listings": [
+        {
+          "title": "맥미니 M4 16GB / 256GB + Hagibis 먼지필터",
+          "price": 680000,
+          "url": "https://cafe.naver.com/joonggonara/1139605082",
+          "source": "중고나라 카페",
+          "date": "12-15 00:25",
+          "note": "16GB/256GB · 택배거래 · 중고"
+        },
+        {
+          "title": "맥미니 M4 기본형 16GB / 256GB",
+          "price": 800000,
+          "url": "https://cafe.naver.com/joonggonara/1139598192",
+          "source": "중고나라 카페",
+          "date": "12-14 21:07",
+          "note": "16GB/256GB · 택배거래 · 중고"
+        },
+        {
+          "title": "맥미니 M4 16GB / 1TB 신품급 (애케플 가입가능)",
+          "price": 1900000,
+          "url": "https://cafe.naver.com/joonggonara/1139591758",
+          "source": "중고나라 카페",
+          "date": "12-14 18:22",
+          "note": "16GB/1TB 신품급 · 용인 동천동·판교 직거래, 우체국 택배 · 중고"
+        }
+      ],
+      "note": "카페 판매중 16GB 구성이 12/15부터 여러 건 확인됩니다(256GB 68만~80만, 1TB 신품급 190만). 피씨시세 등록 호가(18건, 87만 전후)도 함께 봤습니다.",
       "stat": {
         "median": 865000,
         "low": 807500,
@@ -647,7 +728,7 @@
         "basis": "등록 호가 P25~P75",
         "source": "피씨시세"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mac-mini-m4-24-256",
@@ -672,6 +753,14 @@
           "source": "중고나라 카페",
           "date": "12-11 19:37",
           "note": "보증 27.8, 택배 우선 · 성산제2동 · 직거래, 택배거래 · 중고"
+        },
+        {
+          "title": "맥미니 M4 24GB / 1TB",
+          "price": 1950000,
+          "url": "https://cafe.naver.com/joonggonara/1139617253",
+          "source": "중고나라 카페",
+          "date": "12-15 11:39",
+          "note": "24GB/1TB · 양평읍 · 직거래, 택배거래 · 중고"
         }
       ],
       "note": "피씨시세 통계는 24GB/512GB 기준(5건)입니다.",
@@ -683,7 +772,7 @@
         "basis": "등록 호가 P25~P75",
         "source": "피씨시세"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mac-mini-m4pro-48",
@@ -700,17 +789,25 @@
           "source": "중고나라 카페",
           "date": "12-10 12:01",
           "note": "정가 432만, 보증 27.2 · 야탑1동 · 직거래 · 중고"
+        },
+        {
+          "title": "맥미니 M4 Pro 48GB / 1TB 애케플 29년 1월",
+          "price": 2990000,
+          "url": "https://cafe.naver.com/joonggonara/1139596604",
+          "source": "중고나라 카페",
+          "date": "12-14 20:27",
+          "note": "48GB/1TB CTO, 애케플 29.1 · 가정2동 · 직거래 · 중고"
         }
       ],
       "stat": {
-        "median": 3200000,
-        "low": 3200000,
+        "median": 3095000,
+        "low": 2990000,
         "high": 3200000,
-        "sample": 1,
+        "sample": 2,
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mac-mini-m6-24",
@@ -737,7 +834,7 @@
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mac-mini-m6-32",
@@ -765,14 +862,14 @@
         }
       ],
       "stat": {
-        "median": 1900000,
+        "median": 1975000,
         "low": 1900000,
-        "high": 1900000,
-        "sample": 1,
+        "high": 2050000,
+        "sample": 2,
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "macbook-air-13-m1",
@@ -856,7 +953,7 @@
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "gpu-rtx-5090-32gb",
@@ -1045,6 +1142,78 @@
           "source": "중고나라 카페",
           "date": "12-09 16:38",
           "note": "갤럭시 화이트 2개 일괄(개당 190만) · 계산3동, 계양3동 · 직거래, 택배거래 · 중고"
+        },
+        {
+          "title": "INNO3D RTX 3090 iCHILL X4 24GB",
+          "price": 1700000,
+          "url": "https://cafe.naver.com/joonggonara/1139639649",
+          "source": "중고나라 카페",
+          "date": "12-15 20:28",
+          "note": "iCHILL X4 · 고천동 · 직거래 · 중고"
+        },
+        {
+          "title": "INNO3D 아이칠 RTX 3090 X3 24GB",
+          "price": 1800000,
+          "url": "https://cafe.naver.com/joonggonara/1139550176",
+          "source": "중고나라 카페",
+          "date": "12-13 18:39",
+          "note": "iCHILL X3 · 일광읍·황금1동·압량읍 · 직거래 · 중고"
+        },
+        {
+          "title": "이엠텍 RTX 3090 24GB Black Edition",
+          "price": 1850000,
+          "url": "https://cafe.naver.com/joonggonara/1139541847",
+          "source": "중고나라 카페",
+          "date": "12-13 15:21",
+          "note": "이엠텍 Black Edition · 택배거래 · 중고"
+        },
+        {
+          "title": "갤럭시 RTX 3090 화이트 S급 풀박스",
+          "price": 1900000,
+          "url": "https://cafe.naver.com/joonggonara/1139504596",
+          "source": "중고나라 카페",
+          "date": "12-12 16:41",
+          "note": "갤럭시 화이트 풀박스 · 계산3동·계양3동 · 직거래, 택배거래 · 중고"
+        },
+        {
+          "title": "EVGA RTX 3090",
+          "price": 1900000,
+          "url": "https://cafe.naver.com/joonggonara/1139636713",
+          "source": "중고나라 카페",
+          "date": "12-15 19:13",
+          "note": "EVGA · 신정6동 · 직거래, 택배거래 · 중고"
+        },
+        {
+          "title": "ASUS ROG STRIX RTX 3090 24G",
+          "price": 2000000,
+          "url": "https://cafe.naver.com/joonggonara/1139639745",
+          "source": "중고나라 카페",
+          "date": "12-15 20:31",
+          "note": "ASUS ROG STRIX · 연동 · 직거래, 택배거래 · 중고"
+        },
+        {
+          "title": "MSI 지포스 RTX 3090 슈프림 X 24G",
+          "price": 2200000,
+          "url": "https://cafe.naver.com/joonggonara/1139595761",
+          "source": "중고나라 카페",
+          "date": "12-14 20:04",
+          "note": "MSI SUPRIM X · 택배거래 · 중고"
+        },
+        {
+          "title": "NVIDIA RTX 3090 Founders Edition 24GB",
+          "price": 2290000,
+          "url": "https://cafe.naver.com/joonggonara/1139489706",
+          "source": "중고나라 카페",
+          "date": "12-12 10:28",
+          "note": "FE · 고잔동 · 직거래, 택배거래 · 중고"
+        },
+        {
+          "title": "ASUS TUF RTX 3090 O24G OC 24GB",
+          "price": 2290000,
+          "url": "https://cafe.naver.com/joonggonara/1139489734",
+          "source": "중고나라 카페",
+          "date": "12-12 10:29",
+          "note": "ASUS TUF · 고잔동 · 직거래, 택배거래 · 중고"
         }
       ],
       "stat": {
@@ -1055,7 +1224,7 @@
         "basis": "등록 호가 P25~P75",
         "source": "피씨시세"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "gpu-rtx-3090-ti-24gb",
@@ -1072,6 +1241,14 @@
           "source": "중고나라 카페",
           "date": "12-06 16:41",
           "note": "Colorful BattleAx, 22년 11월 구매 · 수송동 · 직거래 · 중고"
+        },
+        {
+          "title": "RTX 3090 Ti 그래픽카드",
+          "price": 2100000,
+          "url": "https://cafe.naver.com/joonggonara/1139597462",
+          "source": "중고나라 카페",
+          "date": "12-14 20:50",
+          "note": "3090 Ti · 괴정제1동 · 직거래, 택배거래 · 중고"
         }
       ],
       "stat": {
@@ -1082,7 +1259,7 @@
         "basis": "등록 호가 P25~P75",
         "source": "피씨시세"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "gpu-rtx-3080-ti-12gb",
@@ -1431,6 +1608,22 @@
           "source": "중고나라 카페",
           "date": "12-11 16:26",
           "note": "SK하이닉스 16GB×4 총 64GB 일괄 · 서초1동 · 직거래, 택배거래 · 중고"
+        },
+        {
+          "title": "삼성 DDR5 PC5 32G×2 64GB",
+          "price": 1100000,
+          "url": "https://cafe.naver.com/joonggonara/1139639939",
+          "source": "중고나라 카페",
+          "date": "12-15 20:36",
+          "note": "삼성 32GB×2 · 의정부1동 · 직거래, 택배거래 · 중고"
+        },
+        {
+          "title": "CRAS V RGB DDR5 32GB×2 64GB",
+          "price": 1330000,
+          "url": "https://cafe.naver.com/joonggonara/1139640798",
+          "source": "중고나라 카페",
+          "date": "12-15 20:58",
+          "note": "32GB×2 · 상봉제1동·역삼1동 · 직거래 · 중고"
         }
       ],
       "note": "이컴얼마 실거래 10건(6000MHz 기준) 기준. 카페 매물은 XPG 64GB 165만, 하이닉스 16GB×4 110만.",
@@ -1442,7 +1635,7 @@
         "basis": "최근 거래 기준 중고 시세",
         "source": "이컴얼마"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "ram-ddr5-48gb-6000~6800",
@@ -1470,7 +1663,7 @@
         "basis": "최근 거래 기준 중고 시세",
         "source": "이컴얼마"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "ram-ddr5-32gb-5600~6000",
@@ -1519,6 +1712,14 @@
           "source": "중고나라 카페",
           "date": "12-11 16:57",
           "note": "Juhor 4800 16GB×2 · 온양3동 · 직거래, 택배거래 · 중고"
+        },
+        {
+          "title": "패트리어트 DDR5 32GB(16×2)",
+          "price": 555000,
+          "url": "https://cafe.naver.com/joonggonara/1139638581",
+          "source": "중고나라 카페",
+          "date": "12-15 20:01",
+          "note": "패트리어트 16GB×2 · 구의제2동 · 직거래, 택배거래 · 중고"
         }
       ],
       "note": "이컴얼마 실거래 34건 + 피씨시세 등록호가 41건을 함께 봤습니다.",
@@ -1540,7 +1741,7 @@
           "basis": "등록 호가 P25~P75"
         }
       ],
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "ram-ddr5-16gb-5600~6000",
@@ -1578,7 +1779,7 @@
           "basis": "등록 호가 P25~P75"
         }
       ],
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "ram-ddr4-32gb-3200",
@@ -1622,7 +1823,7 @@
         "basis": "최근 거래 기준 중고 시세",
         "source": "이컴얼마"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "ram-ddr4-16gb-3200",
@@ -1647,6 +1848,14 @@
           "source": "중고나라 카페",
           "date": "12-11 18:43",
           "note": "삼성 3200 16GB×2 미사용 신품 · 택배거래 · 새상품"
+        },
+        {
+          "title": "서버용 DDR4 16GB (ECC)",
+          "price": 80000,
+          "url": "https://cafe.naver.com/joonggonara/1139636816",
+          "source": "중고나라 카페",
+          "date": "12-15 19:16",
+          "note": "ECC 서버램 16GB · 택배거래 · 중고"
         }
       ],
       "note": "이컴얼마 실거래 34건 + 피씨시세 등록호가 34건.",
@@ -1668,7 +1877,7 @@
           "basis": "등록 호가 P25~P75"
         }
       ],
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "ram-ddr4-8gb-2666~3200",
@@ -1714,7 +1923,7 @@
           "basis": "등록 호가 P25~P75"
         }
       ],
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "ram-ddr4-64gb-3200",
@@ -1758,24 +1967,32 @@
           "source": "중고나라 카페",
           "date": "12-11 07:51",
           "note": "GMKtec G3S N95 256GB 새제품 · 서창동 · 직거래, 택배거래 · 새상품"
+        },
+        {
+          "title": "미니pc N150 DDR5 12GB 512SSD 비링크",
+          "price": 270000,
+          "url": "https://cafe.naver.com/joonggonara/1139629633",
+          "source": "중고나라 카페",
+          "date": "12-15 16:22",
+          "note": "N150·12GB LPDDR5/512GB · 송죽동 · 직거래, 택배거래 · 중고"
         }
       ],
       "note": "N95~N150 저전력 엔트리 구간. 22만~27만원대.",
       "stat": {
-        "median": 250000,
+        "median": 260000,
         "low": 220000,
         "high": 270000,
-        "sample": 3,
+        "sample": 4,
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mini-pc-firebat",
       "cat": "mini-pc",
       "group": "미니PC",
-      "model": "FIREBAT F1 / A8",
+      "model": "FIREBAT F1 / A8 · GMKtec M6 Ultra",
       "spec": "라이젠 7640HS·8645HS / 16~24GB",
       "mem": null,
       "listings": [
@@ -1802,18 +2019,26 @@
           "source": "중고나라 카페",
           "date": "12-11 17:01",
           "note": "A8 + DDR5 16GB×2 + Oculink · 사이동 · 직거래, 택배거래 · 중고"
+        },
+        {
+          "title": "미개봉 GMKtec M6 울트라 7640HS 미니PC",
+          "price": 250000,
+          "url": "https://cafe.naver.com/joonggonara/1139635471",
+          "source": "중고나라 카페",
+          "date": "12-15 18:41",
+          "note": "GMKtec M6 Ultra 7640HS 미개봉 · 작전1동 · 직거래, 택배거래 · 새상품"
         }
       ],
       "note": "중국산 미니PC 인기 구간. 새제품 43만~55만원대.",
       "stat": {
-        "median": 550000,
-        "low": 430000,
+        "median": 490000,
+        "low": 250000,
         "high": 700000,
-        "sample": 3,
+        "sample": 4,
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mini-pc-8845hs",
@@ -1841,17 +2066,25 @@
           "source": "중고나라 카페",
           "date": "12-10 08:46",
           "note": "HX 370·890M·32GB/1TB, 테스트만 한 새제품 · 고현동 · 직거래, 택배거래 · 새상품"
+        },
+        {
+          "title": "게이밍 AI 미니 PC, AMD Ryzen AI 9 HX470",
+          "price": 860000,
+          "url": "https://cafe.naver.com/joonggonara/1139638532",
+          "source": "중고나라 카페",
+          "date": "12-15 20:01",
+          "note": "Ryzen AI 9 HX470 · 택배거래 · 중고"
         }
       ],
       "stat": {
-        "median": 2090000,
-        "low": 2090000,
+        "median": 1475000,
+        "low": 860000,
         "high": 2090000,
-        "sample": 1,
+        "sample": 2,
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mini-pc-strix-halo",
@@ -1911,18 +2144,34 @@
           "source": "중고나라 카페",
           "date": "12-11 10:31",
           "note": "비링크 EQR7 · 영광읍, 홍농읍, 법성면 · 직거래, 택배거래 · 중고"
+        },
+        {
+          "title": "인텔 누크 NUC7i7DNK 미니 PC",
+          "price": 220000,
+          "url": "https://cafe.naver.com/joonggonara/1139637795",
+          "source": "중고나라 카페",
+          "date": "12-15 19:41",
+          "note": "NUC7i7DNK · 죽전1동 · 직거래, 택배거래 · 중고"
+        },
+        {
+          "title": "젠머신 Ren4000 라이젠7 4700U 미니PC",
+          "price": 300000,
+          "url": "https://cafe.naver.com/joonggonara/1139640995",
+          "source": "중고나라 카페",
+          "date": "12-15 21:02",
+          "note": "4700U · 계산3동 · 직거래, 택배거래 · 중고"
         }
       ],
       "note": "3만~63만원으로 구성 폭이 큽니다. 모니터 세트(HP)는 세트 가격.",
       "stat": {
-        "median": 280000,
+        "median": 260000,
         "low": 35000,
         "high": 630000,
-        "sample": 6,
+        "sample": 7,
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     },
     {
       "id": "mini-pc-sff",
@@ -1949,7 +2198,185 @@
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-15T21:20:00+09:00"
+    },
+    {
+      "id": "mac-studio-m1-ultra-128",
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "model": "Mac Studio M1 Ultra",
+      "spec": "128GB / 1TB",
+      "mem": 128,
+      "listings": [
+        {
+          "title": "맥스튜디오 M1 Ultra 20CPU/48GPU 128GB 1TB",
+          "price": 6500000,
+          "url": "https://cafe.naver.com/joonggonara/1139617096",
+          "source": "중고나라 카페",
+          "date": "12-15 11:34",
+          "note": "본문 20코어 CPU·48코어 GPU(제목은 40GPU 표기), 풀박스 · 이매1동 · 직거래만(택배 불가) · 중고"
+        }
+      ],
+      "stat": {
+        "median": 6500000,
+        "low": 6500000,
+        "high": 6500000,
+        "sample": 1,
+        "basis": "판매중 매물 호가",
+        "source": "중고나라 카페"
+      },
+      "checkedAt": "2026-12-15T21:20:00+09:00"
+    },
+    {
+      "id": "mac-studio-m5-max-128",
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "model": "Mac Studio M5 Max",
+      "spec": "128GB / 1TB",
+      "mem": 128,
+      "listings": [
+        {
+          "title": "맥 스튜디오 M5 Max 128GB 1TB",
+          "price": 9000000,
+          "url": "https://cafe.naver.com/joonggonara/1139559244",
+          "source": "중고나라 카페",
+          "date": "12-13 22:42",
+          "note": "새상품 구성 전체 · 영통1동 · 직거래 · 새상품"
+        },
+        {
+          "title": "Mac Studio M5 MAX 128GB/1TB 미개봉",
+          "price": 9100000,
+          "url": "https://cafe.naver.com/joonggonara/1139479470",
+          "source": "중고나라 카페",
+          "date": "12-11 23:39",
+          "note": "미개봉 · 구래동·가산동 · 직거래 · 새상품"
+        }
+      ],
+      "stat": {
+        "median": 9050000,
+        "low": 9000000,
+        "high": 9100000,
+        "sample": 2,
+        "basis": "판매중 매물 호가",
+        "source": "중고나라 카페"
+      },
+      "checkedAt": "2026-12-15T21:20:00+09:00"
+    },
+    {
+      "id": "mac-mini-m2-8",
+      "cat": "mac-mini",
+      "group": "Mac mini",
+      "model": "Mac mini M2",
+      "spec": "8GB / 512GB",
+      "mem": 8,
+      "listings": [
+        {
+          "title": "맥미니 M2 8g 512gb",
+          "price": 520000,
+          "url": "https://cafe.naver.com/joonggonara/1139590813",
+          "source": "중고나라 카페",
+          "date": "12-14 18:03",
+          "note": "8GB/512GB · 우장산동 · 직거래, 택배거래 · 중고"
+        }
+      ],
+      "stat": {
+        "median": 520000,
+        "low": 520000,
+        "high": 520000,
+        "sample": 1,
+        "basis": "판매중 매물 호가",
+        "source": "중고나라 카페"
+      },
+      "checkedAt": "2026-12-15T21:20:00+09:00"
+    },
+    {
+      "id": "mac-mini-m5pro-24",
+      "cat": "mac-mini",
+      "group": "Mac mini",
+      "model": "Mac mini M5 Pro",
+      "spec": "24GB / 512GB",
+      "mem": 24,
+      "listings": [
+        {
+          "title": "맥미니 M5 Pro 24g / 512g 미개봉",
+          "price": 2700000,
+          "url": "https://cafe.naver.com/joonggonara/1139598807",
+          "source": "중고나라 카페",
+          "date": "12-14 21:25",
+          "note": "24GB/512GB 미개봉 새상품 · 여의동 · 직거래 · 새상품"
+        }
+      ],
+      "stat": {
+        "median": 2700000,
+        "low": 2700000,
+        "high": 2700000,
+        "sample": 1,
+        "basis": "판매중 매물 호가",
+        "source": "중고나라 카페"
+      },
+      "checkedAt": "2026-12-15T21:20:00+09:00"
+    },
+    {
+      "id": "mac-mini-m6-16",
+      "cat": "mac-mini",
+      "group": "Mac mini",
+      "model": "Mac mini M6",
+      "spec": "16GB / 256GB",
+      "mem": 16,
+      "listings": [
+        {
+          "title": "APPLE 맥미니 M6 16G 256GB + 도킹스테이션·케이스",
+          "price": 1270000,
+          "url": "https://cafe.naver.com/joonggonara/1139600218",
+          "source": "중고나라 카페",
+          "date": "12-14 21:59",
+          "note": "16GB/256GB + 도킹스테이션 · 한강로동·가락2동 · 직거래 · 중고"
+        },
+        {
+          "title": "애플 맥미니 M6 실버 기본형",
+          "price": 1100000,
+          "url": "https://cafe.naver.com/joonggonara/1139623425",
+          "source": "중고나라 카페",
+          "date": "12-15 14:06",
+          "note": "램 표기 없음(기본형), 256GB · 택배거래 · 중고"
+        }
+      ],
+      "stat": {
+        "median": 1185000,
+        "low": 1100000,
+        "high": 1270000,
+        "sample": 2,
+        "basis": "판매중 매물 호가",
+        "source": "중고나라 카페"
+      },
+      "checkedAt": "2026-12-15T21:20:00+09:00"
+    },
+    {
+      "id": "ram-ddr5-96gb-6000",
+      "cat": "ram",
+      "group": "RAM",
+      "model": "DDR5 96GB (6000)",
+      "spec": "48GB×2 · 6000",
+      "mem": 96,
+      "listings": [
+        {
+          "title": "DDR5 96GB(2×48GB) 6000MT/s",
+          "price": 1850000,
+          "url": "https://cafe.naver.com/joonggonara/1139637858",
+          "source": "중고나라 카페",
+          "date": "12-15 19:42",
+          "note": "48GB×2 6000 · 성정1동 · 직거래, 택배거래 · 중고"
+        }
+      ],
+      "stat": {
+        "median": 1850000,
+        "low": 1850000,
+        "high": 1850000,
+        "sample": 1,
+        "basis": "판매중 매물 호가",
+        "source": "중고나라 카페"
+      },
+      "checkedAt": "2026-12-15T21:20:00+09:00"
     }
   ]
 }
