@@ -29,6 +29,24 @@ const SYNC_KINDS: [&str; 4] = [
 const STRATA_BASE: &str = "http://127.0.0.1:8080/v1";
 const SYNC_LIMIT_BYTES: usize = 1_850_000;
 const SYNC_MESSAGE_LIMIT: usize = 4000;
+/// The relay Worker caps its long poll at 5 s; a longer `wait` exceeds the
+/// free-plan 10 ms CPU budget and the request is cut off.
+const RELAY_WAIT_SECS: u64 = 5;
+/// Backoff for relay connect/HTTP/parse failures: 5 s -> 15 s -> 60 s.
+const RELAY_BACKOFF_SECS: [u64; 3] = [5, 15, 60];
+/// The D1 snapshot moves between machines, not between turns: automatic sync
+/// runs at most once a day. Manual sync (`sync_now`) is never gated.
+const AUTO_SYNC_INTERVAL_SECS: i64 = 86_400;
+/// How often the idle loop re-checks whether the day's sync is due. Kept short
+/// so turning sync on, signing in again or a retry is noticed within a minute.
+const AUTO_SYNC_TICK_SECS: u64 = 60;
+/// A failed automatic sync is retried later the same day, not after a full day.
+const AUTO_SYNC_RETRY_SECS: i64 = 900;
+/// Time of the last successful automatic sync, kept in its own file on purpose:
+/// the relay loop below periodically saves a `cloud-link.json` copy it read
+/// before its 25 s long poll, so a timestamp stored there would be rolled back
+/// and the daily sync would repeat.
+const AUTO_SYNC_FILE: &str = "cloud-auto-sync";
 
 #[derive(Clone, Serialize, Deserialize, Default)]
 struct LinkState {
@@ -138,6 +156,25 @@ fn now() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|value| value.as_secs() as i64)
         .unwrap_or(0)
+}
+
+fn auto_sync_at(state: &AppState) -> i64 {
+    std::fs::read_to_string(state.config.data_dir.join(AUTO_SYNC_FILE))
+        .ok()
+        .and_then(|text| text.trim().parse::<i64>().ok())
+        .unwrap_or(0)
+}
+
+fn set_auto_sync_at(state: &AppState, at: i64) {
+    let _ = std::fs::write(state.config.data_dir.join(AUTO_SYNC_FILE), at.to_string());
+}
+
+/// True when the automatic sync may run: this device never synced, or a full
+/// day has passed since the last successful sync. Restarting the app, however
+/// often, does not shorten the wait and a clock that jumped backwards keeps the
+/// gate closed instead of opening it.
+fn auto_sync_due(last_sync_at: i64, at: i64) -> bool {
+    last_sync_at <= 0 || at.saturating_sub(last_sync_at) >= AUTO_SYNC_INTERVAL_SECS
 }
 
 #[derive(Clone)]
@@ -322,39 +359,33 @@ async fn run_local(model: &LocalModel, body: &Value) -> Result<Value, String> {
     serde_json::from_str::<Value>(&text).map_err(|error| format!("로컬 모델 응답 형식 오류: {error}"))
 }
 
-async fn relay_once(state: &AppState, client: &reqwest::Client, session: &str, link: &mut LinkState, models: &[LocalModel]) {
-    // A 25 s long poll turns an idle device into ~3,500 polls a day instead of
-    // one every few seconds, and still starts a relayed turn immediately.
-    let endpoint = url(&format!("/v1/devices/relay?device_id={}&wait=25", link.device_id));
+fn relay_backoff_secs(failures: usize) -> u64 {
+    RELAY_BACKOFF_SECS[failures.min(RELAY_BACKOFF_SECS.len() - 1)]
+}
+
+async fn relay_once(client: &reqwest::Client, session: &str, link: &mut LinkState, models: &[LocalModel]) -> Result<(), String> {
+    // Keep the poll inside the Worker's 5 s cap; longer waits hit the
+    // Cloudflare free-plan 10 ms CPU limit and disconnect on every turn.
+    let endpoint = url(&format!("/v1/devices/relay?device_id={}&wait={RELAY_WAIT_SECS}", link.device_id));
     let response = match client.get(&endpoint).bearer_auth(session).send().await {
         Ok(response) => response,
-        Err(error) => {
-            link.last_error = format!("중계 연결 실패: {error}");
-            return;
-        }
+        Err(error) => return Err(format!("중계 연결 실패: {error}")),
     };
     if response.status() == StatusCode::UNAUTHORIZED {
-        link.last_error = "Cloud 세션이 만료됐습니다. 다시 로그인하세요.".into();
-        save(state, link);
-        tokio::time::sleep(Duration::from_secs(60)).await;
-        return;
+        return Err("Cloud 세션이 만료됐습니다. 다시 로그인하세요.".into());
     }
     if !response.status().is_success() {
-        link.last_error = format!("중계 요청 거부: HTTP {}", response.status());
-        return;
+        return Err(format!("중계 요청 거부: HTTP {}", response.status()));
     }
     let value: Value = match response.json().await {
         Ok(value) => value,
-        Err(error) => {
-            link.last_error = format!("중계 응답 오류: {error}");
-            return;
-        }
+        Err(error) => return Err(format!("중계 응답 오류: {error}")),
     };
     link.last_error.clear();
-    let Some(request) = value["request"].as_object() else { return };
-    let Some(id) = request.get("id").and_then(Value::as_str).map(str::to_owned) else { return };
-    let Some(model_id) = request.get("model").and_then(Value::as_str).map(str::to_owned) else { return };
-    let Some(body) = request.get("body").cloned() else { return };
+    let Some(request) = value["request"].as_object() else { return Ok(()) };
+    let Some(id) = request.get("id").and_then(Value::as_str).map(str::to_owned) else { return Ok(()) };
+    let Some(model_id) = request.get("model").and_then(Value::as_str).map(str::to_owned) else { return Ok(()) };
+    let Some(body) = request.get("body").cloned() else { return Ok(()) };
     let Some(model) = models.iter().find(|entry| entry.id == model_id).cloned() else {
         let _ = client
             .post(url(&format!("/v1/devices/relay/{id}")))
@@ -362,7 +393,7 @@ async fn relay_once(state: &AppState, client: &reqwest::Client, session: &str, l
             .json(&json!({"device_id": link.device_id, "ok": false, "error": format!("모델을 찾을 수 없습니다: {model_id}")}))
             .send()
             .await;
-        return;
+        return Ok(());
     };
     // Run the turn and its result upload off the polling loop. A room or a
     // second device can send several requests at once; each one is claimed and
@@ -384,6 +415,7 @@ async fn relay_once(state: &AppState, client: &reqwest::Client, session: &str, l
             .send()
             .await;
     });
+    Ok(())
 }
 
 fn snapshot(state: &AppState, link: &LinkState) -> (Value, bool) {
@@ -557,6 +589,7 @@ pub fn start(state: AppState) {
             .unwrap_or_else(|_| reqwest::Client::new());
         let mut registered_at = 0i64;
         let mut refreshed_at = 0i64;
+        let mut relay_failures = 0usize;
         loop {
             let Some(session) = token(&relay_state) else {
                 tokio::time::sleep(Duration::from_secs(5)).await;
@@ -596,8 +629,20 @@ pub fn start(state: AppState) {
                 refreshed_at = now();
             }
             save(&relay_state, &link);
-            relay_once(&relay_state, &client, &session, &mut link, &models).await;
-            save(&relay_state, &link);
+            match relay_once(&client, &session, &mut link, &models).await {
+                Ok(()) => {
+                    relay_failures = 0;
+                    save(&relay_state, &link);
+                }
+                Err(error) => {
+                    link.last_error = error;
+                    let delay = relay_backoff_secs(relay_failures);
+                    relay_failures = relay_failures.saturating_add(1);
+                    save(&relay_state, &link);
+                    // Do not reconnect immediately on a failed/aborted poll.
+                    tokio::time::sleep(Duration::from_secs(delay)).await;
+                }
+            }
         }
     });
     let sync_state = state.clone();
@@ -607,17 +652,35 @@ pub fn start(state: AppState) {
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
         let mut first = true;
+        let mut retry_at = 0i64;
         loop {
-            tokio::time::sleep(Duration::from_secs(if first { 8 } else { 90 })).await;
+            tokio::time::sleep(Duration::from_secs(if first { 8 } else { AUTO_SYNC_TICK_SECS })).await;
             first = false;
             let Some(session) = token(&sync_state) else { continue };
             let mut link = load(&sync_state);
             if !link.sync_enabled {
                 continue;
             }
+            // Snapshots are a day's copy, not a 90 s heartbeat; the relay loop
+            // above already carries device-to-device turns in real time.
+            let last_sync = auto_sync_at(&sync_state).max(link.last_sync_at);
+            if !auto_sync_due(last_sync, now()) || now() < retry_at {
+                continue;
+            }
             match sync_session(&sync_state, &client, &session, &mut link).await {
-                Ok(_) => link.last_sync_error.clear(),
-                Err(error) => link.last_sync_error = error,
+                Ok(_) => {
+                    link.last_sync_error.clear();
+                    // "변경 없음" is still the day's check: counting only pushes
+                    // would have the loop pull the cloud every minute of the day.
+                    link.last_sync_at = now();
+                    set_auto_sync_at(&sync_state, link.last_sync_at);
+                    retry_at = 0;
+                }
+                Err(error) => {
+                    link.last_sync_error = error;
+                    // A failed attempt is not the day's sync: try again later today.
+                    retry_at = now() + AUTO_SYNC_RETRY_SECS;
+                }
             }
             save(&sync_state, &link);
         }
@@ -720,6 +783,10 @@ pub async fn sync_now(State(state): State<AppState>) -> Response {
     match sync_session(&state, &client, &session, &mut link).await {
         Ok(message) => {
             link.last_sync_error.clear();
+            // Asking for a sync here is that day's sync too, so the automatic
+            // loop does not repeat it a minute later.
+            link.last_sync_at = now();
+            set_auto_sync_at(&state, link.last_sync_at);
             save(&state, &link);
             Json(json!({"ok": true, "message": message, "version": link.last_version, "truncated": link.truncated})).into_response()
         }
@@ -805,6 +872,67 @@ mod tests {
         assert!(loopback("http://localhost:11434/v1"));
         assert!(!loopback("https://api.openai.com/v1"));
         assert!(!loopback("https://127.0.0.1.example.com/v1"));
+    }
+
+    #[test]
+    fn relay_failures_back_off_and_cap_at_sixty_seconds() {
+        assert_eq!(relay_backoff_secs(0), 5);
+        assert_eq!(relay_backoff_secs(1), 15);
+        assert_eq!(relay_backoff_secs(2), 60);
+        assert_eq!(relay_backoff_secs(3), 60);
+        assert!(RELAY_WAIT_SECS <= 5);
+    }
+
+    #[test]
+    fn automatic_sync_waits_a_whole_day_after_a_successful_one() {
+        let synced_at = 1_800_000_000i64;
+        assert!(auto_sync_due(0, synced_at), "a device that never synced runs right away");
+        assert!(!auto_sync_due(synced_at, synced_at));
+        assert!(!auto_sync_due(synced_at, synced_at + 3_600));
+        assert!(!auto_sync_due(synced_at, synced_at + AUTO_SYNC_INTERVAL_SECS - 1));
+        assert!(auto_sync_due(synced_at, synced_at + AUTO_SYNC_INTERVAL_SECS));
+        assert!(auto_sync_due(synced_at, synced_at + AUTO_SYNC_INTERVAL_SECS * 2));
+        // A clock that jumped backwards keeps the gate closed instead of opening it.
+        assert!(!auto_sync_due(synced_at, synced_at - 600));
+    }
+
+    #[test]
+    fn restarting_the_app_does_not_shorten_the_daily_sync_wait() {
+        let state = temp_state("auto-sync-gate");
+        let synced_at = 1_800_000_000i64;
+        set_auto_sync_at(&state, synced_at);
+        assert_eq!(auto_sync_at(&state), synced_at);
+        // Eight starts spread over the same day: each re-reads the file, stays quiet.
+        for hours in 0..8 {
+            let started_at = synced_at + hours * 3_600;
+            assert!(!auto_sync_due(auto_sync_at(&state), started_at), "start after {hours}h");
+        }
+        // The first start of the next day syncs.
+        assert!(auto_sync_due(auto_sync_at(&state), synced_at + AUTO_SYNC_INTERVAL_SECS));
+        // A sync the user asked for counts as that day's sync.
+        set_auto_sync_at(&state, synced_at + 7_200);
+        assert!(!auto_sync_due(auto_sync_at(&state), synced_at + 10_800));
+    }
+
+    #[tokio::test]
+    async fn a_relay_state_write_cannot_reopen_the_daily_sync_gate() {
+        let state = temp_state("auto-sync-relay");
+        let synced_at = 1_800_000_000i64;
+        set_auto_sync_at(&state, synced_at);
+        // The relay loop saves a LinkState it read before its long poll, still
+        // carrying the previous day's last_sync_at.
+        let saved = LinkState {
+            device_id: "dev-relay-0001".into(),
+            sync_enabled: true,
+            last_sync_at: synced_at - AUTO_SYNC_INTERVAL_SECS * 3,
+            ..Default::default()
+        };
+        std::fs::write(state_path(&state), serde_json::to_vec(&saved).unwrap()).unwrap();
+        let reread: LinkState = serde_json::from_slice(&std::fs::read(state_path(&state)).unwrap()).unwrap();
+        assert_eq!(reread.last_sync_at, synced_at - AUTO_SYNC_INTERVAL_SECS * 3);
+        assert!(reread.sync_enabled);
+        let gate = auto_sync_at(&state).max(reread.last_sync_at);
+        assert!(!auto_sync_due(gate, synced_at + 60));
     }
 
     #[tokio::test]
