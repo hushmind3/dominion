@@ -7,6 +7,6 @@ description = "DOMINION foundation vocabulary, runtime config, and local engine 
 
 [dependencies]
 base64 = "0.22"
-hmac = "0.12"
+hmac = "0.13"
 sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }
