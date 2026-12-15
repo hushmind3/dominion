@@ -14,23 +14,25 @@ function files(directory){
   return entry.isDirectory()?files(path):[path]
  })
 }
-const ownFiles=files(root).map(path=>relative(root,path).split('\\').join('/')).filter(path=>!path.startsWith('vendor/'))
+const ownFiles=files(root).map(path=>relative(root,path).split('\\').join('/'))
 const components=ownFiles.filter(path=>/\.tsx?$/.test(path))
 const css=ownFiles.filter(path=>path.endsWith('.css')&&path!=='design-system/tokens.css')
 const theme=read('design-system/tokens.css')
 const appCss=read('theme.css')
 const tokens=new Map([...theme.matchAll(/--color-([\w-]+):\s*(#[\da-fA-F]{6})\s*;/g)].map(m=>[m[1],m[2]]))
 
-test('Tailwind 4 owns the palette and app CSS uses component layering',()=>{
- assert.ok(tokens.size>=40,'semantic palette is missing')
+test('Tailwind 4 owns the palette and app CSS stays at entry/base level',()=>{
+ assert.ok(tokens.size>=35,'semantic palette is missing')
  assert.match(appCss,/@import "tailwindcss"/)
  assert.match(appCss,/@import "\.\/design-system\/tokens\.css"/)
- assert.match(appCss,/@layer components/)
- assert.match(read('pages/Rooms.css'),/@layer components/)
- assert.match(read('pages/extensions/plugin-workspace.css'),/@layer components/)
- assert.ok(read('pages/extensions/plugin-workspace.css').includes('--accent: var(--color-brand);'))
- assert.ok(read('pages/extensions/plugin-workspace.css').includes('@import "../../vendor/openclaw/plugins.css" layer(openclaw);'))
- assert.match(appCss,/@layer theme, base, openclaw, components, utilities/)
+ assert.doesNotMatch(appCss,/@layer components\s*\{/)
+ // Raw CSS is limited to the Tailwind entry and the token source; feature
+ // screens are React + Tailwind components, external code is not vendored.
+ assert.deepEqual(ownFiles.filter(path=>path.endsWith('.css')).sort(),
+  ['design-system/tokens.css','theme.css'])
+ assert.ok(!ownFiles.some(path=>path.includes('/vendor/')||path.startsWith('vendor/')),
+  'vendored third-party code must not return; use its API instead')
+ assert.match(appCss,/@layer theme, base, components, utilities/)
  assert.ok(theme.includes('--text-ui-xs: 12px;'))
  assert.ok(theme.includes('--text-ui-body: 15px;'))
 })
@@ -50,7 +52,7 @@ test('semantic action and readable foreground tokens meet minimum contrast',()=>
  const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)
  const luminance=hex=>rgb(hex).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0)
  const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
- for(const name of ['brand','brand-hover','ink','ink-soft','ink-muted','muted','muted-strong','muted-placeholder','feature-info-ink','feature-teal-ink','feature-gold-ink','status-warning-ink','status-danger']){
+ for(const name of ['brand','brand-hover','ink','ink-soft','ink-muted','muted','muted-strong','muted-placeholder','status-warning-ink','status-danger']){
   assert.ok(tokens.has(name),'missing design role '+name)
   assert.ok(contrast(tokens.get(name),tokens.get('surface'))>=4.5,name+' lacks 4.5:1 contrast on the app surface')
  }
@@ -61,7 +63,7 @@ test('shared components consume semantic roles rather than fixed palette literal
  const shell=read('components/WorkspaceShell.tsx')
  assert.match(primitives,/bg-brand/)
  assert.match(primitives,/text-ink-/)
- assert.match(primitives,/shadow-panel/)
+ assert.match(read('components/UI.tsx'),/shadow-panel/)
  assert.match(shell,/bg-brand/)
  assert.match(shell,/shadow-nav-active/)
  assert.doesNotMatch(primitives,/\[#[\da-fA-F]+\]/)

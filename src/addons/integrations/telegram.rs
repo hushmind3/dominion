@@ -291,17 +291,7 @@ mod tests {
     use super::*;
     fn state() -> AppState {
         let root = std::env::temp_dir().join(format!("dominion-telegram-{}", uuid::Uuid::new_v4()));
-        let config = crate::config::Config {
-            port: 0,
-            data_dir: root.clone(),
-            web_dir: root.join("web"),
-            workspace: root,
-        };
-        let state = AppState::new(
-            config.clone(),
-            crate::db::Store::open(&config.db_path()).unwrap(),
-            crate::vault::Vault::open(&config.key_path()),
-        );
+        let state = AppState::test_at(root);
         state.store.put(crate::kinds::agent::AGENT, &json!({"id":"a","name":"참가자"}));
         state
             .store

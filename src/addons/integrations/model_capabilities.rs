@@ -7,6 +7,10 @@ use serde_json::Value;
 pub struct ModelCapabilities {
     pub text:Option<bool>,
     pub native_tools:Option<bool>,
+    /// Observed by the capability probe, never declared. Lowest trust:
+    /// it fills gaps and steers negotiation/fallback, but a declaration
+    /// always outranks it.
+    pub native_tools_probed:Option<bool>,
     pub text_tools:Option<bool>,
     pub vision:Option<bool>,
     pub reasoning:Option<bool>,
@@ -58,6 +62,7 @@ impl ModelCapabilities {
             prompt_cache:read(&["promptCache","promptCaching"]),
             text:read(&["text"]),
             native_tools:read(&["nativeToolCalls","toolCall","toolCalling"]),
+            native_tools_probed:observed["probedToolCalls"].as_bool(),
             text_tools:read(&["textToolCalls","compatToolCalls"]),
             vision:read(&["vision","images"]),
             reasoning:read(&["reasoningEnabled","thinking"]),
@@ -90,6 +95,20 @@ impl ModelCapabilities {
         if configured=="compat" && (self.text_tools==Some(false)
             || (self.native_tools==Some(false)&&self.text_tools!=Some(true))) {
             return Err("선택 모델은 텍스트 방식 도구 호출을 지원하지 않습니다.".into());
+        }
+        // Probe-observed negotiation (loop13): no declaration, but the
+        // probe actually watched this route emit (or not emit) a native
+        // tool call. `auto` resolves from that evidence instead of
+        // guessing; an explicit configured mode is left alone.
+        if configured=="auto" && self.native_tools==Some(true) {
+            return Ok("native".into());
+        }
+        if configured=="auto" && self.native_tools.is_none() {
+            match self.native_tools_probed {
+                Some(true)=>return Ok("native".into()),
+                Some(false) if self.text_tools!=Some(false)=>return Ok("compat".into()),
+                _=>{}
+            }
         }
         Ok(configured.to_owned())
     }
@@ -195,6 +214,24 @@ mod tests{
         let other=ModelCapabilities::for_route(&remote,"other");
         assert_eq!(other.max_output_tokens,Some(8192));
         assert_eq!(other.vision,None);
+    }
+    #[test]
+    fn probe_evidence_negotiates_auto_but_never_overrides_declaration(){
+        let probed_ok=json!({"observedModelCapabilities":{"m":{"probedToolCalls":true}}});
+        assert_eq!(negotiate_tool_mode(&probed_ok,"m","auto",true).unwrap(),"native");
+        let probed_no=json!({"observedModelCapabilities":{"m":{"probedToolCalls":false}}});
+        assert_eq!(negotiate_tool_mode(&probed_no,"m","auto",true).unwrap(),"compat");
+        // Explicit configured mode is the owner's choice, probe or not.
+        assert_eq!(negotiate_tool_mode(&probed_no,"m","native",true).unwrap(),"native");
+        // Declaration outranks probe in both directions.
+        let declared=json!({"capabilities":{"toolCall":true},
+            "observedModelCapabilities":{"m":{"probedToolCalls":false}}});
+        assert_eq!(negotiate_tool_mode(&declared,"m","auto",true).unwrap(),"native");
+        let declared_no=json!({"capabilities":{"toolCall":false,"textToolCalls":true},
+            "observedModelCapabilities":{"m":{"probedToolCalls":true}}});
+        assert_eq!(negotiate_tool_mode(&declared_no,"m","auto",true).unwrap(),"compat");
+        // Probe evidence is per-model, not per-provider.
+        assert_eq!(negotiate_tool_mode(&probed_no,"other","auto",true).unwrap(),"auto");
     }
     #[test]
     fn disabled_compat_mode_cannot_be_used_to_hide_unsupported_tools(){
