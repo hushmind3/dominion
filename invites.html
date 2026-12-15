@@ -416,7 +416,7 @@
       <div class="feat-card">
         <div class="feat-main">
           <p class="feat-svc">
-            <span class="name" data-i18n="feat.svc">메타 뮤즈</span>
+            <span class="name" data-i18n="feat.svc">Meta Muse</span>
             <span class="chip2" data-i18n="feat.left">잔여 29회 · 2026-12-15 기준</span>
             <span class="chip2" data-i18n="feat.48">48시간 내 입력</span>
           </p>
@@ -544,18 +544,18 @@
 <script>
 (function () {
   var API = '/api/invites';
-  /* 서비스 목록: k = 저장 데이터와 호환되는 영문 키, l = 언어별 표시 이름 */
+  /* 서비스 목록: k = 저장 데이터와 호환되는 영문 키 겸 표시 이름, a = 검색·정규화용 별칭(한국어), l = 언어별 표시 이름 */
   var SERVICES = [
-    { k: 'Meta Muse', l: { ko: '메타 뮤즈', en: 'Meta Muse', ja: 'Meta Muse', zh: 'Meta Muse' } },
-    { k: 'Pickle', l: { ko: '피클', en: 'Pickle', ja: 'Pickle', zh: 'Pickle' } },
-    { k: 'Manus', l: { ko: '마누스', en: 'Manus', ja: 'Manus', zh: 'Manus' } },
-    { k: 'Instinct', l: { ko: '인스팅트', en: 'Instinct', ja: 'Instinct', zh: 'Instinct' } },
-    { k: 'Keyring', l: { ko: '키링', en: 'Keyring', ja: 'Keyring', zh: 'Keyring' } },
-    { k: 'vooy', l: { ko: '부이', en: 'vooy', ja: 'vooy', zh: 'vooy' } },
-    { k: 'Click', l: { ko: '클릭', en: 'Click', ja: 'Click', zh: 'Click' } },
-    { k: 'Kydanet', l: { ko: '키다넷', en: 'Kydanet', ja: 'Kydanet', zh: 'Kydanet' } },
-    { k: 'Pine Computer', l: { ko: '파인 컴퓨터', en: 'Pine Computer', ja: 'Pine Computer', zh: 'Pine Computer' } },
-    { k: 'Hyv', l: { ko: '하이브', en: 'Hyv', ja: 'Hyv', zh: 'Hyv' } }
+    { k: 'Meta Muse', a: ['메타 뮤즈', '메타무즈'], l: { ko: 'Meta Muse', en: 'Meta Muse', ja: 'Meta Muse', zh: 'Meta Muse' } },
+    { k: 'Pickle', a: ['피클'], l: { ko: 'Pickle', en: 'Pickle', ja: 'Pickle', zh: 'Pickle' } },
+    { k: 'Manus', a: ['마누스'], l: { ko: 'Manus', en: 'Manus', ja: 'Manus', zh: 'Manus' } },
+    { k: 'Instinct', a: ['인스팅트'], l: { ko: 'Instinct', en: 'Instinct', ja: 'Instinct', zh: 'Instinct' } },
+    { k: 'Keyring', a: ['키링'], l: { ko: 'Keyring', en: 'Keyring', ja: 'Keyring', zh: 'Keyring' } },
+    { k: 'vooy', a: ['부이'], l: { ko: 'vooy', en: 'vooy', ja: 'vooy', zh: 'vooy' } },
+    { k: 'Click', a: ['클릭'], l: { ko: 'Click', en: 'Click', ja: 'Click', zh: 'Click' } },
+    { k: 'Kydanet', a: ['키다넷'], l: { ko: 'Kydanet', en: 'Kydanet', ja: 'Kydanet', zh: 'Kydanet' } },
+    { k: 'Pine Computer', a: ['파인 컴퓨터', '파인컴퓨터'], l: { ko: 'Pine Computer', en: 'Pine Computer', ja: 'Pine Computer', zh: 'Pine Computer' } },
+    { k: 'Hyv', a: ['하이브'], l: { ko: 'Hyv', en: 'Hyv', ja: 'Hyv', zh: 'Hyv' } }
   ];
   var KNOWN = SERVICES.map(function (s) { return s.k; });
   var T0 = Date.now();
@@ -568,7 +568,7 @@
       'bait.s': '내 PC에서 모델을 돌리고, 내가 고른 API로 에이전트를 실행하는 오픈소스 워크스페이스. Windows·macOS.',
       'bait.btn': '무료 다운로드 ↓',
       'feat.eyebrow': '확인된 코드',
-      'feat.svc': '메타 뮤즈',
+      'feat.svc': 'Meta Muse',
       'feat.left': '잔여 29회 · 2026-12-15 기준',
       'feat.48': '48시간 내 입력',
       'feat.benefit': '가입 후 48시간 안에 입력하면 나와 코드 주인 모두 10억(1B) Muse 토큰을 받습니다.',
@@ -864,11 +864,12 @@
   }
   function canonSvc(v) {
     if (v === null || v === undefined) return '';
-    var raw = String(v).trim(), low = raw.toLowerCase(), i, lang, one;
+    var raw = String(v).trim(), low = raw.toLowerCase(), i, i2, lang, one;
     for (i = 0; i < SERVICES.length; i++) {
       one = SERVICES[i];
       if (one.k.toLowerCase() === low) return one.k;
       for (lang in one.l) { if (one.l[lang] && one.l[lang].toLowerCase() === low) return one.k; }
+      if (one.a) { for (i2 = 0; i2 < one.a.length; i2++) { if (one.a[i2].toLowerCase() === low) return one.k; } }
     }
     return raw;
   }
@@ -880,7 +881,10 @@
   function svcHay(v) {
     var k = canonSvc(v), out = (v === null || v === undefined ? '' : String(v)) + ' ' + k, i, lang;
     for (i = 0; i < SERVICES.length; i++) {
-      if (SERVICES[i].k === k) { for (lang in SERVICES[i].l) out += ' ' + SERVICES[i].l[lang]; }
+      if (SERVICES[i].k === k) {
+        for (lang in SERVICES[i].l) out += ' ' + SERVICES[i].l[lang];
+        if (SERVICES[i].a) out += ' ' + SERVICES[i].a.join(' ');
+      }
     }
     return out.toLowerCase();
   }
