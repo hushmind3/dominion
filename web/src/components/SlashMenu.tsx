@@ -1,5 +1,5 @@
 import {useLayoutEffect,useRef} from 'react'
-import {Bot,BrainCircuit,ChevronRight,Command,FileDown,History,Layers3,ListTree,MessageSquare,Play,Search,Settings2,Shield,Square,Terminal,Workflow} from 'lucide-react'
+import {Bot,BrainCircuit,ChevronRight,Command,FileDown,History,Layers3,ListTree,MessageSquare,Play,Search,Settings2,Shield,Square,Terminal} from 'lucide-react'
 import {Button} from './Primitives'
 import commandDefinitions from '../../shared/commands.json'
 import {t,useLocale} from '../i18n'
@@ -38,6 +38,7 @@ export function slashCommandLabel(item:SlashChoice,locale:'ko'|'en'):SlashChoice
  return english?{...item,...english}:item
 }
 export const slashCommands=defs
+const coreSlashKeys=new Set(['new','stop','status','model','agent','memory','settings','help'])
 export function slashCandidates(text:string,agents:Selectable[],models:Model[]):SlashChoice[]{
  if(!text.startsWith('/')||text.includes('\n'))return [];
  if(/^\/model\s/i.test(text)){
@@ -52,6 +53,9 @@ export function slashCandidates(text:string,agents:Selectable[],models:Model[]):
  }
  if(/\s/.test(text))return [];
  const query=text.slice(1).toLocaleLowerCase()
+ // Consumer default: a short core list. Typing searches every command,
+ // so nothing is removed, it just stops stacking on first open.
+ if(!query)return defs.filter(item=>coreSlashKeys.has(item.key))
  return defs.filter(item=>[item.key,item.name,item.description].some(s=>s.toLocaleLowerCase().includes(query)))
 }
 const icons:Record<string,typeof Command>={

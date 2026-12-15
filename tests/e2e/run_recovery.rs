@@ -417,6 +417,7 @@ fn live_restore_requires_maintenance_and_preserves_backup_executions() {
     let early = app
         .client
         .post(format!("{}/api/system/restore", app.base))
+        .header("x-dominion-token", app.owner_token())
         .json(&json!({"path":backup_path,"confirm":true}))
         .send()
         .unwrap();

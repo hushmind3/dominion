@@ -630,3 +630,88 @@ fn read_only_team_request_is_not_short_circuited_by_creation_prohibitions(){
     assert_eq!(std::fs::read_to_string(app._root.join("README.md")).unwrap(),"PRODUCT_DESCRIPTION");
     assert_eq!(app.get("/api/executions")[0]["toolCalls"],0);
 }
+
+#[test]
+fn owner_replacement_during_compaction_applies_to_the_same_native_driver() {
+    // Steering must survive the compaction boundary: the owner replaces the
+    // goal while the summarization model call is still in flight, before the
+    // main model phase starts. The directive is stored durably first and
+    // applied at the next native boundary, so the run must execute the new
+    // goal and never write the old target.
+    let _serial = serial();
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let compact_started = Arc::new(AtomicBool::new(false));
+    let release_compact = Arc::new(AtomicBool::new(false));
+    let started = compact_started.clone();
+    let release = release_compact.clone();
+    let (port, requests) = scripted_provider(move |body| {
+        let system = body["messages"][0]["content"].as_str().unwrap_or("");
+        if system.starts_with("대화 연속성을 위한 요약") {
+            started.store(true, Ordering::SeqCst);
+            let deadline = std::time::Instant::now() + Duration::from_secs(15);
+            while !release.load(Ordering::SeqCst) && std::time::Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            return vec![json!({"choices":[{"delta":{"content":"이전 대화 요약: 긴 기록이 있었다."},"finish_reason":"stop"}],
+                "usage":{"prompt_tokens":100,"completion_tokens":10,"total_tokens":110}})];
+        }
+        let wire = body.to_string();
+        let path = if wire.contains("new-compact-target.md") && wire.contains("현재 유효한 전체 목표") {
+            "new-compact-target.md"
+        } else {
+            "old-compact-target.md"
+        };
+        vec![json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"compact-steer-write","type":"function",
+            "function":{"name":"workspace_write","arguments":json!({"path":path,"content":""}).to_string()}}]},"finish_reason":"tool_calls"}],
+            "usage":{"prompt_tokens":20,"completion_tokens":10,"total_tokens":30}})]
+    });
+    let app = TestApp::new(port, "native");
+    app.post("/api/policy", &json!({"autoApproveAll": true}));
+    let session = app.post("/api/sessions", &json!({"title": "compaction steering"}));
+    let session_id = session["id"].as_str().unwrap().to_string();
+    // Seed a long history directly so the job turn crosses the compaction
+    // threshold of the unreported route's operating fallback window.
+    {
+        let conn = Connection::open(app._root.join("runtime/dominion.sqlite")).unwrap();
+        for i in 0..8 {
+            conn.execute(
+                "INSERT OR REPLACE INTO messages(id,session_id,role,content) VALUES(?1,?2,'user',?3)",
+                rusqlite::params![format!("compact-user-{i}"), session_id, format!("기록 {i} {}", "가".repeat(12_000))],
+            ).unwrap();
+            conn.execute(
+                "INSERT OR REPLACE INTO messages(id,session_id,role,content) VALUES(?1,?2,'assistant',?3)",
+                rusqlite::params![format!("compact-assistant-{i}"), session_id, format!("답변 {i}")],
+            ).unwrap();
+        }
+    }
+    let job = app.post("/api/jobs", &json!({"kind":"prompt","input":{
+        "prompt":"old-compact-target.md 파일을 만들어줘","sessionId":session_id}}));
+    let id = job["id"].as_str().unwrap().to_string();
+    for _ in 0..300 {
+        if compact_started.load(Ordering::SeqCst) { break; }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(compact_started.load(Ordering::SeqCst),
+        "job turn must run compaction before the main model phase");
+    let changed = app.post(&format!("/api/jobs/{id}/steer"),
+        &json!({"mode":"replace","instruction":"new-compact-target.md 파일을 만들어줘"}));
+    assert_eq!(changed["revision"], 1, "{changed}");
+    release_compact.store(true, Ordering::SeqCst);
+    let mut final_job = Value::Null;
+    for _ in 0..300 {
+        final_job = app.get(&format!("/api/jobs/{id}"));
+        if matches!(final_job["status"].as_str(), Some("completed" | "failed")) { break; }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(final_job["status"], "completed", "{final_job}");
+    assert!(app._root.join("new-compact-target.md").is_file(),
+        "steering during compaction must execute the new goal");
+    assert!(!app._root.join("old-compact-target.md").exists(),
+        "the replaced goal must never be written");
+    let seen = requests.lock().unwrap();
+    let compaction_calls = seen.iter().filter(|body|
+        body["messages"][0]["content"].as_str().unwrap_or("").starts_with("대화 연속성을 위한 요약")).count();
+    assert!(compaction_calls >= 1, "compaction must run in batches before the main phase: {}", seen.len());
+    assert!(seen.iter().any(|body| body.to_string().contains("현재 유효한 전체 목표")),
+        "main model phase must receive the steered goal");
+}

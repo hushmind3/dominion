@@ -13,6 +13,26 @@ pub const TOOL:&str="mcp__dominion_plugin_host__invoke";
 #[derive(Default)]
 pub struct Host { child:Option<tokio::process::Child>,port:u16,token:String }
 fn root(state:&AppState)->PathBuf{state.config.data_dir.join("plugin-host")}
+/// Profile-only fake home for plugin code. The host process and every npm
+/// install it (or provisioning) runs get this as HOME/USERPROFILE instead of
+/// the owner's real home, so `~/.claude`, `~/.codex`, SSH keys and the rest
+/// of the real home are not where plugin code looks for them. This is an
+/// environment boundary, not an OS sandbox: plugin code runs as the same
+/// user and could still guess an absolute path. The sandbox step stays a
+/// separate, later item (blueprint 2.13.9-12).
+pub(crate) fn fake_home(root:&Path)->PathBuf{root.join("home")}
+/// OS plumbing for plugin-host child processes: PATH/temp/locale from the
+/// ambient environment, HOME/USERPROFILE pinned to the fake home. Channel
+/// and model credentials and NODE_OPTIONS are never inherited (env_clear at
+/// the call sites).
+pub(crate) fn child_env(root:&Path)->Vec<(&'static str,std::ffi::OsString)>{
+    let home=fake_home(root).into_os_string();
+    let mut env=vec![("HOME",home.clone()),("USERPROFILE",home)];
+    for key in ["PATH","SystemRoot","SYSTEMROOT","TEMP","TMP","TMPDIR","LANG"]{
+        if let Some(value)=std::env::var_os(key){env.push((key,value));}
+    }
+    env
+}
 fn installed_runtime()->Option<(PathBuf,PathBuf)>{
     let home=crate::platform::process::home_dir()?;
     let tools=home.join(".openclaw/tools");
@@ -91,10 +111,10 @@ pub async fn start(state:&AppState,operation:&str)->Result<(),String>{
         .env_clear().env("OPENCLAW_STATE_DIR",&profile).env("OPENCLAW_CONFIG_PATH",&config_path)
         .env("OPENCLAW_GATEWAY_TOKEN",&token).env("OPENCLAW_NO_RESPAWN","1").env("NODE_DISABLE_COMPILE_CACHE","1")
         .stdin(Stdio::null()).stdout(Stdio::from(log.try_clone().map_err(|e|e.to_string())?)).stderr(Stdio::from(log)).kill_on_drop(true);
-    // OS plumbing only: do not inherit ambient channel/model credentials or NODE_OPTIONS.
-    for key in ["PATH","HOME","USERPROFILE","SystemRoot","SYSTEMROOT","TEMP","TMP","TMPDIR","LANG"]{
-        if let Some(value)=std::env::var_os(key){command.env(key,value);}
-    }
+    // OS plumbing only: do not inherit ambient channel/model credentials or
+    // NODE_OPTIONS, and HOME is the profile fake home, never the real one.
+    tokio::fs::create_dir_all(fake_home(&root(state))).await.map_err(|e|e.to_string())?;
+    for (key,value) in child_env(&root(state)){command.env(key,value);}
     let child=command.spawn().map_err(|e|format!("플러그인 호스트를 시작하지 못했습니다: {e}"))?;
     {let mut host=state.plugin_host.lock().await;host.child=Some(child);host.port=port;host.token=token;}
     progress(state,operation,"플러그인 호스트 시작 중");

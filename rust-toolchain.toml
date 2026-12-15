@@ -1,0 +1,4 @@
+# Pinned toolchain: CI and local builds use the same compiler instead of
+# drifting with `stable`. Bump deliberately, together with a full test run.
+[toolchain]
+channel = "1.100.1"

@@ -1,0 +1,90 @@
+[
+ {
+  "mode": "simulation",
+  "layout": "old",
+  "turns": 100,
+  "speakers": 9,
+  "block": 128,
+  "min_prefix": 1024,
+  "prompt_tokens": 3212100,
+  "cached_tokens": 0,
+  "hit_rate_pct": 0.0,
+  "per_bot_hit_rate_pct": {
+   "bot-0": 0.0,
+   "bot-1": 0.0,
+   "bot-2": 0.0,
+   "bot-3": 0.0,
+   "bot-4": 0.0,
+   "bot-5": 0.0,
+   "bot-6": 0.0,
+   "bot-7": 0.0,
+   "bot-8": 0.0
+  }
+ },
+ {
+  "mode": "simulation",
+  "layout": "old-rebase",
+  "turns": 100,
+  "speakers": 9,
+  "block": 128,
+  "min_prefix": 1024,
+  "prompt_tokens": 3208500,
+  "cached_tokens": 773120,
+  "hit_rate_pct": 24.1,
+  "per_bot_hit_rate_pct": {
+   "bot-0": 23.84,
+   "bot-1": 23.84,
+   "bot-2": 23.84,
+   "bot-3": 23.84,
+   "bot-4": 23.84,
+   "bot-5": 23.84,
+   "bot-6": 23.84,
+   "bot-7": 23.84,
+   "bot-8": 26.14
+  }
+ },
+ {
+  "mode": "simulation",
+  "layout": "new",
+  "turns": 100,
+  "speakers": 9,
+  "block": 128,
+  "min_prefix": 1024,
+  "prompt_tokens": 1232280,
+  "cached_tokens": 1123840,
+  "hit_rate_pct": 91.2,
+  "per_bot_hit_rate_pct": {
+   "bot-0": 89.37,
+   "bot-1": 91.43,
+   "bot-2": 91.43,
+   "bot-3": 91.43,
+   "bot-4": 91.43,
+   "bot-5": 91.43,
+   "bot-6": 91.43,
+   "bot-7": 91.43,
+   "bot-8": 91.43
+  }
+ },
+ {
+  "mode": "simulation",
+  "layout": "new-vllm-block16",
+  "turns": 100,
+  "speakers": 9,
+  "block": 16,
+  "min_prefix": 16,
+  "prompt_tokens": 1232280,
+  "cached_tokens": 1179616,
+  "hit_rate_pct": 95.73,
+  "per_bot_hit_rate_pct": {
+   "bot-0": 94.02,
+   "bot-1": 95.94,
+   "bot-2": 95.94,
+   "bot-3": 95.94,
+   "bot-4": 95.94,
+   "bot-5": 95.94,
+   "bot-6": 95.94,
+   "bot-7": 95.94,
+   "bot-8": 95.94
+  }
+ }
+]

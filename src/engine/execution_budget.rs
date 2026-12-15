@@ -750,41 +750,6 @@ mod tests {
         drop(execution);
     }
     #[test]
-    fn owner_observation_resolves_only_a_stopped_exact_paid_call_once() {
-        let state = state();
-        let s = session(&state, "parent", 100);
-        let execution = begin(&state, &s, "run").unwrap();
-        let (call, _) = prepare_call(&state, "parent", "p", "m", true, 10, 50).unwrap();
-        drop(call);
-        let binding = state.store.get(crate::kinds::budget::BUDGET_BINDING, "parent").unwrap();
-        state.store.put(crate::kinds::execution::EXECUTION,
-            &json!({"id":"run","sessionId":"parent","status":"interrupted","budgetBinding":binding,
-            "kernelState":{"modelInFlight":true}}),
-        );
-        execution.finish();
-        let tree = state.store.get(crate::kinds::budget::BUDGET_TREE, "run").unwrap();
-        let id = tree["tree"]["accounts"]["run"]["calls"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .next()
-            .unwrap()
-            .clone();
-        let record = state.store.get(crate::kinds::execution::EXECUTION, "run").unwrap();
-        let fixed = reconcile(
-            &state,
-            &record,
-            &id,
-            20,
-            "provider receipt shows the request ended at 20 tokens",
-        )
-        .unwrap();
-        assert_eq!(fixed["tree"]["accounts"]["run"]["spent"], 20);
-        assert_eq!(fixed["tree"]["accounts"]["run"]["closed"], true);
-        assert!(reconcile(&state, &record, &id, 0, "cannot refund twice").is_err());
-        drop(execution);
-    }
-    #[test]
     fn observed_tool_releases_hold_but_unknown_model_cost_does_not() {
         let state = state();
         let s = session(&state, "parent", 100);
@@ -861,55 +826,3 @@ mod tests {
     }
 }
 
-/// Explicit owner observation for a stopped paid call. This is budget evidence,
-/// not a fabricated provider bill or permission to replay a tool effect.
-pub fn reconcile(
-    state: &AppState,
-    execution: &Value,
-    call_id: &str,
-    charged: u64,
-    details: &str,
-) -> Result<Value, String> {
-    if execution["status"] == "running"
-        || execution[crate::fields::identity::SESSION_ID]
-            .as_str()
-            .is_some_and(|id| state.active.lock().unwrap().contains(id))
-    {
-        return Err("실행 중인 모델 비용은 수동 정산할 수 없습니다.".into());
-    }
-    if details.trim().is_empty() || details.len() > 4000 || charged > 1_000_000_000_000 {
-        return Err("관측한 비용과 1~4000자의 근거를 입력하세요.".into());
-    }
-    let tree_id = execution["budgetBinding"]["treeId"]
-        .as_str()
-        .ok_or("실행 예산이 없습니다.")?;
-    let account = execution["budgetBinding"]["accountId"]
-        .as_str()
-        .ok_or("예산 계정이 없습니다.")?;
-    let other_unknown = !execution["kernelState"]["native"]["in_flight"].is_null()
-        || execution["kernelState"]["native"]["read_batch_in_flight"]
-            .as_array()
-            .is_some_and(|items| !items.is_empty())
-        || state.store.has_unknown_execution_effect(
-            execution["id"].as_str().ok_or("실행 식별자가 없습니다.")?
-        ).map_err(|error|format!("미확정 실행 효과 조회 실패: {error}"))?;
-    let saved = mutate(state, tree_id, |tree, _| {
-        if !tree.account(account)?.calls.contains_key(call_id) {
-            return Err("이 실행에서 불명확한 호출을 찾을 수 없습니다.".into());
-        }
-        tree.settle_call(account, call_id, charged)?;
-        tree.accounts.get_mut(account).unwrap().blocked = other_unknown;
-        tree.close(account, other_unknown)?;
-        let mut record = execution.clone();
-        if record["kernelState"].is_object() {
-            record["kernelState"]["modelInFlight"] = json!(false);
-        }
-        record["budgetReconciliation"] = json!({"callId":call_id,"charged":charged,"unit":tree.unit,"details":details,"at":chrono::Utc::now().to_rfc3339()});
-        Ok(vec![("execution".into(), record)])
-    })?;
-    state.store.audit(
-        "budget.owner_reconciled",
-        json!({"executionId":execution["id"],"callId":call_id,"charged":charged,"details":details}),
-    );
-    Ok(saved)
-}

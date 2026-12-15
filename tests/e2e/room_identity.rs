@@ -987,7 +987,9 @@ fn automatic_unfamiliar_intent_discovers_and_executes_without_a_routing_model() 
         assert_eq!(seen.len(),3,"search, admitted execution, answer: no routing-model pass");
         assert_eq!(seen[0]["tools"].as_array().unwrap().iter()
             .map(|tool|tool["function"]["name"].as_str().unwrap()).collect::<Vec<_>>(),
-            ["dominion_tool_search","dominion_tool_call"]);
+            // Tool definitions ship name-sorted for a byte-stable prefix
+            // (blueprint §2.4), so call precedes search alphabetically.
+            ["dominion_tool_call","dominion_tool_search"]);
         let evidence=seen[2]["messages"].as_array().unwrap().iter()
             .find(|row|row["tool_call_id"]=="automatic-call").unwrap();
         assert!(evidence.to_string().contains("natural-request-evidence.txt"),"must see a real filesystem result");

@@ -24,24 +24,6 @@ pub async fn status(State(state): State<AppState>) -> Json<Value> {
     }))
 }
 
-pub async fn action(
-    State(state): State<AppState>,
-    Json(body): Json<Value>,
-) -> Response {
-    let action = body["action"].as_str().unwrap_or("status");
-    match browser::execute(
-        action,
-        &body,
-        &state.config.data_dir,
-        &state.config.workspace,
-    )
-    .await
-    {
-        Ok(result) => Json(result).into_response(),
-        Err(error) => (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))).into_response(),
-    }
-}
-
 pub async fn screenshot(State(state): State<AppState>) -> Response {
     let Some(path) = latest_screenshot(&state) else {
         return (StatusCode::NOT_FOUND, "아직 캡처한 화면이 없습니다.").into_response();
