@@ -209,6 +209,10 @@
   }
   .chip2.warn { border-color: rgba(255,183,110,.42); color: #ffc98a; }
   .chip2.gone { border-color: rgba(255,120,120,.42); color: #ff9b9b; }
+  .chip2.repx {
+    border-color: #ff6b6b; background: #dc2626; color: #fff; font-weight: 800;
+    letter-spacing: .01em; box-shadow: 0 0 0 1px rgba(255,107,107,.35), 0 2px 8px rgba(220,38,38,.35);
+  }
   .when { margin-left: auto; color: var(--dim); font-size: 11.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
   .code-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -743,7 +747,7 @@
       'card.copy': '복사', 'card.copied': '복사됨 ✓', 'card.open': '링크 열기 ↗',
       'card.used': '사용함', 'card.report': '만료 신고',
       'card.left': '잔여 {n}회', 'card.unknown': '잔여 미상', 'card.usedn': '사용 {n}', 'card.gone': '소진', 'card.reported': '만료 신고됨',
-      'card.anon': '익명', 'card.dead': '만료 처리됨',
+      'card.anon': '익명', 'card.dead': '만료 처리됨', 'card.repx': '만료 신고 {n}회',
       'toast.copied': '복사했습니다', 'toast.used': '사용 표시를 남겼습니다', 'toast.reported': '만료 신고를 접수했습니다', 'toast.posted': '등록했습니다',
       'err.code': '코드를 입력하세요.', 'err.svc': '서비스를 입력하세요.',
       'err.load': '목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', 'err.retry': '다시 시도',
@@ -818,7 +822,7 @@
       'card.copy': 'Copy', 'card.copied': 'Copied ✓', 'card.open': 'Open link ↗',
       'card.used': 'Used it', 'card.report': 'Report expired',
       'card.left': '{n} left', 'card.unknown': 'Uses unknown', 'card.usedn': '{n} used', 'card.gone': 'used up', 'card.reported': 'reported expired',
-      'card.anon': 'anonymous', 'card.dead': 'marked expired',
+      'card.anon': 'anonymous', 'card.dead': 'marked expired', 'card.repx': 'Expired? ({n})',
       'toast.copied': 'Copied', 'toast.used': 'Marked as used', 'toast.reported': 'Report received', 'toast.posted': 'Posted',
       'err.code': 'Enter a code.', 'err.svc': 'Enter a service.',
       'err.load': 'Could not load the list. Please try again in a moment.', 'err.retry': 'Try again',
@@ -893,7 +897,7 @@
       'card.copy': 'コピー', 'card.copied': 'コピーしました ✓', 'card.open': 'リンクを開く ↗',
       'card.used': '使用した', 'card.report': '期限切れ報告',
       'card.left': '残り {n} 回', 'card.unknown': '残り不明', 'card.usedn': '使用 {n}', 'card.gone': '使い切り', 'card.reported': '期限切れ報告あり',
-      'card.anon': '匿名', 'card.dead': '期限切れ扱い',
+      'card.anon': '匿名', 'card.dead': '期限切れ扱い', 'card.repx': '期限切れ報告 {n}件',
       'toast.copied': 'コピーしました', 'toast.used': '使用済みにしました', 'toast.reported': '報告を受け付けました', 'toast.posted': '投稿しました',
       'err.code': 'コードを入力してください。', 'err.svc': 'サービスを入力してください。',
       'err.load': '一覧を読み込めませんでした。しばらくしてからもう一度お試しください。', 'err.retry': '再試行',
@@ -968,7 +972,7 @@
       'card.copy': '複製', 'card.copied': '已複製 ✓', 'card.open': '開啟連結 ↗',
       'card.used': '已使用', 'card.report': '回報過期',
       'card.left': '剩 {n} 次', 'card.unknown': '剩餘不明', 'card.usedn': '使用 {n}', 'card.gone': '已用完', 'card.reported': '已回報過期',
-      'card.anon': '匿名', 'card.dead': '標記為過期',
+      'card.anon': '匿名', 'card.dead': '標記為過期', 'card.repx': '失效回報 {n} 次',
       'toast.copied': '已複製', 'toast.used': '已標記為使用', 'toast.reported': '已收到回報', 'toast.posted': '已張貼',
       'err.code': '請輸入邀請碼。', 'err.svc': '請輸入服務名稱。',
       'err.load': '無法載入列表，請稍後再試一次。', 'err.retry': '重新載入',
@@ -1156,6 +1160,9 @@
     if (ICONS[svcKey]) svcBadge.appendChild(iconImg(svcKey, 13));
     svcBadge.appendChild(document.createTextNode(svcLabel(it.s)));
     top.appendChild(svcBadge);
+    /* 만료 신고 1회 이상이면 빨간 딱지로 즉시 표시(흐림·정렬·삭제 기준은 3회 그대로) */
+    var repN = Math.max(Number(it.x) || 0, Number(it.g) || 0);
+    if (repN >= 1) top.appendChild(el('span', 'chip2 repx', fmt(t('card.repx'), repN)));
     if (isDead(it)) top.appendChild(el('span', 'chip2 gone', t('card.dead')));
     else if (typeof it.r === 'number') top.appendChild(el('span', 'chip2' + (it.r > 0 ? '' : ' gone'), it.r > 0 ? fmt(t('card.left'), it.r) : t('card.gone')));
     else top.appendChild(el('span', 'chip2', t('card.unknown')));
