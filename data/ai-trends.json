@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-16T07:58:00+09:00",
+  "generatedAt": "2026-12-16T20:05:00+09:00",
   "checkedWindow": "2026-12-02 ~ 12-16 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로, 이번에 추가한 항목은 2026-12-16 07:58 KST, 이전 항목은 2026-12-15 19:47 KST 기준입니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로, 이번에 추가한 항목은 2026-12-16 20:05 KST, 이전 항목은 2026-12-16 07:58 KST 기준입니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -84,9 +84,66 @@
       "name": "Google Blog (Labs)",
       "url": "https://blog.google/innovation-and-ai/models-and-research/google-labs/google-flow-agent-preview/",
       "note": "Flow 크리에이티브 에이전트 프리뷰(12-16)"
+    },
+    {
+      "name": "Google Blog",
+      "url": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-decision-2/",
+      "note": "Gemini Decision 2 공식 발표(12-15 현지)"
+    },
+    {
+      "name": "The Decoder",
+      "url": "https://the-decoder.com/google-opens-background-computer-use-to-free-gemini-mac-users/",
+      "note": "Gemini 맥 컴퓨터 유즈 무료 개방·애플 앱 연동(12-15)"
+    },
+    {
+      "name": "InternLM (Shanghai AI Lab)",
+      "url": "https://huggingface.co/internlm/Sage-Decision-1.5-27B",
+      "note": "Sage-Decision 1.5 5종 HF 공개(12-15)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/saadkamal/opensky",
+      "note": "opensky 스타·포크 수 2026-12-16 20:05 KST 조회"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-16-saadkamal-opensky",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-16",
+      "title": "saadkamal/opensky (Skydive 대체 오픈소스 데스크톱 에이전트)",
+      "summary": "OpenAI Skydive의 오픈소스 대안으로 나온 맥·윈도우·리눅스 데스크톱 에이전트입니다. 말이나 글로 시키면 앱 열기·버튼 짚기·클릭·스크롤·타이핑을 직접 하고, Codex의 ChatGPT나 Gemini Live 화면 스트리밍, 또는 Ollama+Whisper로 오프라인 실행을 고를 수 있습니다(MIT, Electron). 12-14 공개 뒤 이틀 만에 스타 1,542개·포크 274개가 붙었고 0.7.0 설치 파일은 맥 공증·서명까지 마쳤습니다.",
+      "meta": "MIT · macOS/Windows/Linux · ChatGPT/Gemini Live/Ollama · 누적 1,542 스타",
+      "stars": 1542,
+      "url": "https://github.com/saadkamal/opensky",
+      "urlLabel": "GitHub",
+      "source": "GitHub API"
+    },
+    {
+      "id": "ai-2026-12-16-gemini-mac-computer-use-free",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-16",
+      "title": "Gemini 맥 앱 무료 컴퓨터 유즈 (백그라운드로 대신 클릭)",
+      "summary": "구글이 맥용 Gemini 앱의 Computer Use를 무료 계정까지 열었습니다(12-15 발표). 화면과 마우스를 빼앗지 않고 백그라운드에서 웹 폼 작성·배송 견적 비교·사진 편집 같은 작업을 처리하며, 한국을 포함한 미국·인도·일본에서 영어로 먼저 됩니다. 같은 업데이트로 애플 메일·메모·미리알림·캘린더·메시지 연동(미국만)과 윈도우의 Alt+G 미니 채팅, 로컬 폴더 샌드박스 접근이 들어갔고 OpenAI Skydive 공개 바로 다음 날입니다.",
+      "meta": "무료 계정 개방 · 백그라운드 실행 · 한국 포함 영어 · 애플 앱 연동은 미국만",
+      "url": "https://the-decoder.com/google-opens-background-computer-use-to-free-gemini-mac-users/",
+      "urlLabel": "The Decoder",
+      "source": "The Decoder"
+    },
+    {
+      "id": "ai-2026-12-16-gemini-decision-2",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-16",
+      "title": "Gemini Decision 2 (글 안 쓰고 확률로 답하는 결정 모델)",
+      "summary": "구글이 Gemini Decisions API로 내놓은 결정 전용 모델입니다. 텍스트·이미지·오디오·영상·PDF를 넣고 예/아니오·객관식·루브릭 채점 같은 고정 질문을 붙이면 문장을 생성하지 않고 선택지별 확률을 한 번에 돌려줍니다(12-15 현지 발표). Artificial Analysis 결정 지수 79점으로 공동 1위(이전 세대 +13점), 256K 문맥, 응답 120~170ms, 입력 100만 토큰당 $0.10에 출력 토큰 과금은 없습니다. Google AI Studio·Gemini for business 프리뷰에서 열렸고 OpenRouter·LangChain·Vercel AI SDK에도 붙었습니다.",
+      "meta": "결정 지수 79 공동 1위 · 256K · 120~170ms · $0.10/1M 입력",
+      "url": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-decision-2/",
+      "urlLabel": "Google Blog",
+      "source": "Google Blog"
+    },
     {
       "id": "ai-2026-12-16-lyria-4",
       "cat": "frontier",
@@ -136,6 +193,18 @@
       "url": "https://github.com/openai/plugins",
       "urlLabel": "GitHub",
       "source": "GitHub Trending"
+    },
+    {
+      "id": "ai-2026-12-15-sage-decision-1-5",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-15",
+      "title": "Shanghai AI Lab Sage-Decision 1.5 (0.8B~27B 결정 모델 5종)",
+      "summary": "상하이 AI 연구소 InternLM 팀이 Gemini Decision 2·Nemotron 3.5 Decision과 같은 날, 확률만 내놓는 결정 모델 Sage-Decision 1.5를 0.8B·2B·4B·9B·27B 다섯 크기로 Apache 2.0에 공개했습니다. 질문·후보 답·JSON 뼈대를 넣으면 선택지 기호 위 확률 분포만 출력하고(한 질문에 최대 1,203개 선택지, 입력 32K), 27B 기준 보정 오차(ECE) 0.94%를 모델 카드에 적었습니다. 0.8B~9B는 Qwen3.5, 27B는 Qwen3.8-27B를 미세조정했고 텍스트와 이미지를 받으며 수치는 팀 자체 측정입니다.",
+      "meta": "Apache 2.0 · 0.8B~27B 5종 · 최대 1,203 선택지 · ECE 0.94%(27B)",
+      "url": "https://huggingface.co/internlm/Sage-Decision-1.5-27B",
+      "urlLabel": "Hugging Face",
+      "source": "InternLM (Shanghai AI Lab)"
     },
     {
       "id": "ai-2026-12-15-genmo-mochi-2",
