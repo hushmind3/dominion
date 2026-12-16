@@ -495,7 +495,7 @@
           <span class="name" data-i18n="feat.svc">Muse</span>
         </span>
         <span class="feat-code" id="feat-code">HZIVTM</span>
-        <span class="feat-sum" data-i18n="feat.sum">잔여 29회 · 10억 토큰</span>
+        <span class="feat-sum" data-i18n="feat.sum">잔여 24회 · 10억 토큰</span>
         <span class="feat-br" aria-hidden="true"></span>
         <span class="feat-side">
           <button class="cp" type="button" data-copy="HZIVTM" data-i18n="card.copy">복사</button>
@@ -690,7 +690,7 @@
       'sub': '초대제(invite-only) AI 에이전트의 초대코드와 초대 링크를 로그인 없이 올리고, 바로 복사해서 쓰세요.',
       'feat.eyebrow': '확인된 코드',
       'feat.svc': 'Muse',
-      'feat.sum': '잔여 29회 · 10억 토큰',
+      'feat.sum': '잔여 24회 · 10억 토큰',
       'feat.guide': '가이드 →',
       'tabs.all': '전체',
       'tabs.custom': '기타 / 직접 추가',
@@ -765,7 +765,7 @@
       'sub': 'Post and grab invite codes and invite links for invite-only AI agents worldwide. No login needed.',
       'feat.eyebrow': 'VERIFIED CODE',
       'feat.svc': 'Muse',
-      'feat.sum': '29 left · 1B tokens',
+      'feat.sum': '24 left · 1B tokens',
       'feat.guide': 'Guide →',
       'tabs.all': 'All',
       'tabs.custom': 'Other / add your own',
@@ -840,7 +840,7 @@
       'sub': '招待制（invite-only）の AI エージェントの招待コードと招待リンクを、ログインなしで投稿してすぐ使えます。',
       'feat.eyebrow': '確認済みコード',
       'feat.svc': 'Muse',
-      'feat.sum': '残り 29 回・10 億トークン',
+      'feat.sum': '残り 24 回・10 億トークン',
       'feat.guide': 'ガイド →',
       'tabs.all': 'すべて',
       'tabs.custom': 'その他 / 直接追加',
@@ -915,7 +915,7 @@
       'sub': '邀請制（invite-only）AI 代理的邀請碼與邀請連結，免登入即可張貼並直接複製使用。',
       'feat.eyebrow': '已確認的邀請碼',
       'feat.svc': 'Muse',
-      'feat.sum': '剩 29 次・10 億代幣',
+      'feat.sum': '剩 24 次・10 億代幣',
       'feat.guide': '指南 →',
       'tabs.all': '全部',
       'tabs.custom': '其他 / 自行新增',
@@ -1003,6 +1003,28 @@
 
   function t(k) { var d = D[state.lang] || D.ko; return (k in d) ? d[k] : (D.ko[k] || k); }
   function fmt(s, n) { return String(s).replace('{n}', n); }
+  /* 상단 확인된 코드(HZIVTM) 배너: /api/invites 목록에서 c === 'HZIVTM' 항목의 r(숫자)을 현재 언어 형식으로 반영 */
+  var FEAT_CODE = 'HZIVTM';
+  var FEAT_SUM = {
+    ko: '잔여 {n}회 · 10억 토큰',
+    en: '{n} left · 1B tokens',
+    ja: '残り {n} 回・10 億トークン',
+    zh: '剩 {n} 次・10 億代幣'
+  };
+  function featRemaining() {
+    for (var i = 0; i < state.items.length; i++) {
+      var it = state.items[i];
+      if (it && it.c === FEAT_CODE && typeof it.r === 'number' && isFinite(it.r)) return it.r;
+    }
+    return null;
+  }
+  function syncFeatSum() {
+    var box = document.querySelector('.feat-sum');
+    if (!box) return;
+    var r = featRemaining();
+    if (r === null) return;
+    box.textContent = fmt(FEAT_SUM[state.lang] || FEAT_SUM.ko, r);
+  }
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -1200,6 +1222,7 @@
 
   /* --- render --- */
   function render() {
+    syncFeatSum();
     var listBox = document.getElementById('list');
     var countBox = document.getElementById('count');
     listBox.replaceChildren();
