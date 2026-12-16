@@ -48,7 +48,13 @@
         { "@type": "SoftwareApplication", "name": "Click", "alternateName": "클릭" },
         { "@type": "SoftwareApplication", "name": "Kydanet", "alternateName": "키다넷" },
         { "@type": "SoftwareApplication", "name": "Pine Computer", "alternateName": "파인 컴퓨터" },
-        { "@type": "SoftwareApplication", "name": "Hyv", "alternateName": "하이브" }
+        { "@type": "SoftwareApplication", "name": "Hyv", "alternateName": "하이브" },
+        { "@type": "SoftwareApplication", "name": "Cue", "alternateName": "큐" },
+        { "@type": "SoftwareApplication", "name": "Claude", "alternateName": "클로드" },
+        { "@type": "SoftwareApplication", "name": "Naver Bird", "alternateName": "네이버 버드" },
+        { "@type": "SoftwareApplication", "name": "Momo AI", "alternateName": "모모 AI" },
+        { "@type": "SoftwareApplication", "name": "Hark", "alternateName": "하크" },
+        { "@type": "SoftwareApplication", "name": "Crack", "alternateName": "크랙" }
       ],
       "mainEntity": {
         "@type": "ItemList",
@@ -597,7 +603,7 @@
     </details>
     <details>
       <summary data-i18n="faq.q4">만료된 코드는 어떻게 내리나요?</summary>
-      <p data-i18n="faq.a4">카드의 ‘만료 신고’가 3번 쌓이면 자동으로 만료 처리되어 흐리게 내려갑니다. ‘사용함’을 누르면 잔여 횟수가 하나 줄어듭니다. 잘못 올린 코드는 support@dominionai.kr로 알려 주시면 정리합니다.</p>
+      <p data-i18n="faq.a4">카드의 ‘만료 신고’가 3번 쌓이면 흐리게 내려가고, 그때부터 24시간이 지나면 매일 1회 도는 자동 정리로 삭제됩니다. ‘사용함’을 누르면 잔여 횟수가 하나 줄어듭니다. 잘못 올린 코드는 support@dominionai.kr로 알려 주시면 정리합니다.</p>
     </details>
   </section>
 </main>
@@ -641,7 +647,11 @@
     { k: 'Pine Computer', a: ['파인 컴퓨터', '파인컴퓨터'], l: { ko: 'Pine Computer', en: 'Pine Computer', ja: 'Pine Computer', zh: 'Pine Computer' } },
     { k: 'Hyv', a: ['하이브'], l: { ko: 'Hyv', en: 'Hyv', ja: 'Hyv', zh: 'Hyv' } },
     { k: 'Cue', a: ['큐'], l: { ko: 'Cue', en: 'Cue', ja: 'Cue', zh: 'Cue' } },
-    { k: 'Claude', a: ['클로드', '클로드 듀엣', '클로드 프로', '클로드 코드'], l: { ko: 'Claude', en: 'Claude', ja: 'Claude', zh: 'Claude' } }
+    { k: 'Claude', a: ['클로드', '클로드 듀엣', '클로드 프로', '클로드 코드'], l: { ko: 'Claude', en: 'Claude', ja: 'Claude', zh: 'Claude' } },
+    { k: 'Naver Bird', a: ['naver bird (네이버 버드)', '네이버 버드', '네이버버드', '버드', 'Naver Bird'], l: { ko: 'Naver Bird', en: 'Naver Bird', ja: 'Naver Bird', zh: 'Naver Bird' } },
+    { k: 'Momo AI', a: ['모모 AI', '모모ai', '모모', 'Momo'], l: { ko: 'Momo AI', en: 'Momo AI', ja: 'Momo AI', zh: 'Momo AI' } },
+    { k: 'Hark', a: ['하크'], l: { ko: 'Hark', en: 'Hark', ja: 'Hark', zh: 'Hark' } },
+    { k: 'Crack', a: ['crack (크랙)', '크랙', '크랙 (crack)'], l: { ko: 'Crack', en: 'Crack', ja: 'Crack', zh: 'Crack' } }
   ];
   var KNOWN = SERVICES.map(function (s) { return s.k; });
   /* 서비스별 앱 아이콘: 공식 사이트 favicon(32px PNG 압축 / 원본 SVG)을 data URI 로 내장 */
@@ -657,7 +667,11 @@
     "Pine Computer": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEXu7un08+/h4t0UGRa3uLQu15EuMy9Z3aXL69oe1oqFh4Ta7OAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABzwWXCAAAAQHRSTlP///////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAyD0KzQAAAH9JREFUeNrdktEOgCAIRUVAKP//fzNq1SLD17oPjM2D4JWUfiVY5dKL8iqXnvW5IGJJrRCSpRluAM5EtAEtmdEDdJ2BHoHt0OIDUMiuV7U2dJ9hx6owS4WODy3IxDzJ0ckxyiaFnpmvwEiLtyHDZw4YFVsdfVbw3eHCDKzcp7UAE3oC8R40SHcAAAAASUVORK5CYII=",
     "Hyv": "data:image/svg+xml,%3Csvg%20width=%2248%22%20height=%2248%22%20viewBox=%220%200%2048%2048%22%20fill=%22none%22%20xmlns=%22http://www.w3.org/2000/svg%22%3E%20%3Ccircle%20cx=%2224%22%20cy=%2224%22%20r=%2224%22%20fill=%22%23FFFFFF%22/%3E%20%3Cg%20transform=%22translate(11.75%2011.51)%20scale(0.01710)%22%3E%3Cg%20transform=%22translate(-92.0%201443.0)%20scale(1%20-1)%22%3E%3Cpath%20transform=%22translate(0.0%200)%22%20fill=%22%2311110F%22%20d=%22M92%200L92%201443L443%201443L443%20893L450%20893Q491%20999%20575%201055Q659%201111%20782%201111Q901%201111%20985%201060.5Q1069%201010%201114%20916Q1159%20822%201159%20691L1159%200L808%200L808%20616Q808%20714%20761.5%20769.5Q715%20825%20627%20825Q571%20825%20529.5%20798.5Q488%20772%20465.5%20725Q443%20678%20443%20617L443%200Z%22/%3E%3Cpath%20transform=%22translate(1078.9%200)%22%20fill=%22%23B84339%22%20d=%22M260%20-18Q182%20-18%20128%2036Q74%2090%2074%20168Q74%20246%20128%20300Q182%20354%20260%20354Q338%20354%20392%20300Q446%20246%20446%20168Q446%2090%20392%2036Q338%20-18%20260%20-18Z%22/%3E%3C/g%3E%3C/g%3E%20%3C/svg%3E",
     "Cue": "data:image/webp;base64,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",
-    "Claude": "data:image/webp;base64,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"
+    "Claude": "data:image/webp;base64,UklGRh4JAABXRUJQVlA4WAoAAAAQAAAALwAALwAAQUxQSG0EAAABoIVt2xlJer8/STXGtm3btm3btm3PrG3btm17t929u4Xofw+qKrU8j4gJwP+pgdkv3ts3SEnrbzIx9Dcyry1UoglFj5dS8jcIcBVtm9sUEpbLI0/BihORv8TEIdq+/rw+JG4UtT6FEADBX2xhiu37NueoBGvI8DJYgEJGjTKpCSBS7h66vv96RQggh8ncITBgoOKZj++uCwkkAqVgoXc2PZdDlADGNeT3daEMVHiILk9nQoIACjChcMxzXe/J4hCYD5EfKcNAmTtpu85HdaCCmNOPr6gByzSbfEjPY18lCL1BPox0KX4ZHdo8m4GAgh42+WQnqDSsCXuu91wGEPqe3kGEzC10tO/m9IMEAMaz0OFXkyGZ5Z+l9jhIISPG36cojM5zfG3r9ZYKIqidx5jDP/aWgIzP1573RppUJ39tjJaf06XD64qLIIiY4z6l7ZD3NkXm/dQ+R0oX8ru0Si/RocOXK0Mh1da3UNuaH0xG1wLt+x8YY8incQ0det5XnWEgVYXSG/9k1GHuKVyk1hy3mPahCb6ttRteDEtSggH0fppejHxy0OfU+tHNjL38G336vCLTEIgyTMuUAFBA5c1RxsiPi0iG76cmNV2+UA6WaRlIXRRU52fpu0wYI6np67xJMACg2fjtt+wqHydKSTwUUHaLTTdBYp/XQJrOPvfyN1lFDu0TcUFFwej8NoNqRh+966f8sGbimXEdLz+wbu7ons2rZSA+bX+MOgmpPSZ/78wYK+5hkvQ917Ej2Z8+dcPBBS8yVa1/uHvrwHIhhYRtChzX8zX/Yif8wbnJVZCiatK+9+iZC9ZuP3Ti/NU33HZfVjJN59FJjSuVLFW6dMnimelWEkGKtV9LRnpMWvT164+eq5MIklgZCkbd4yR96jjNnDvf+KXQJ0lNMqdNosSigGrLcki+leUzEU+j9pzL3viugAkfCqSA8uPfI5lzYnE+izRJas1bywCoNenUc5/m/PnBrACiEOp/LzX1G33aFzJyzid9xt9TAxkAUGXUkpJILkD9E5ox/nisWJUfNXds1tG76THrA/LxurBMKwRAzGTA6NcZJh8fgNKPk48bN/P7slk2P1/2NPlyKxgCZVqC5CV2Rxjht9uLQw44+tv68g7fxWo6fLjBfeR73WAIggra0ifv6QUD44tcZyzMQj6uyr3t23ozLjn8ZBAMCVb75R+fW1sCmWj/g88jIo0dXgfVLxbTuZ1lWyG/GgdIAEAa9asNpBu1XiCfLAnM9HkYYh1nlM9WNSZ+zB+nmMHilWFlXq7dr1tB4Qy5BgrV3nSjse1A63sZrgsVyDCVKKyM2JwuhoGX6U+BKBnpxpjdR1Bp79O1IYEAGBiS73O7pUSFcuj0hYiEjjPCm0pZCFU2kaqSOk+Sh0MQQesI7aYABBWf9O2XG8DCX2igRw7PpENBYaHDaBkAMNAni2/WhxKVGiR90LRiEMDA1eQfIgAEqtO8lqbgrxcAJt4gv0HcP1Rhm8/H/kkQdehMNfxfAwBWUDggigQAABAWAJ0BKjAAMAA+MRSIQqIhIRVdV1QgAwS2AFqNrRwn0v8eOTp288Ab74UrsB/Xfcd2gPtA3xfmA/W70gPUn5GfWAegB+0Hpp+xF+5H7TfAJ+xn//vLw+vTlvx7VO6EY74gNJx8O9Rz+ff670/f8X+3/kd7Pvp7/s+4F/Iv5v/zP7j+7/GZfrCGgO5n/umUaghOszZxO15v47Hy889QIkhilptytM6Bfsep7261t3d4Z+TW9VkE2mCAAP77aa/Lwh3Q2jjK/2DaHdqZbxSsUubZLB9/qk6Lb8v/RoD1axmSfo1d5ien+3p35vbiqoc6dBq/VRXbeUzK+LL7mTcZqMLoLjd7ISr+fbePZmWdRVN9OUHDxZi7BeYA84zWlYBStEdqBCTnWs/bUN35IPt+pWMPlfz8jPJAPru5+jmt1Uo/nrS56O65hldFI/eOcccU3/+HL4oh+Neh8pLw4fj+KHPUIjB7VIjANuJUe2E3eT4VD6ge0YyvnYEr4rWPHlDmKgYxN8cA2/z9Qb22sI1iLokBbw5gacSDKuEagLXDML2aM/7X6abfMT1mq7+8MHsGmB7DjGdZYcXfdv/os5u47v7KfXQ27dbnLrpjdS+oN7/isf+g240ElsJ4l2DM++Vdrleb7TxdEQ2h6QH19EUk4gHcxjzgFkFQj+Na/t9r2bmJcK8gZ4uvMZK9r+/tfT8vezuf/ztLn9mX2ZotLZy/BS0nJ6LcNI/5Oneebetna6xDGSZWn8A01Vvlda8LWXRcXkD0X29Xy0ID21zhFiKmv6myHhAbJ8cMUqc2LpnZLa25NLAjwV/as+q78r1PtDv6eoIBgvAsRzMUoGqMGQweYkkLeOCo1kc9OAjRaR1wX+YPQ7x6lEqWTMlpd2v9ertGd//nbfhjZdNR5oGaKGI6+SGjxaysjDnXATBA+gAGywzPeI9vlDcDowveznL0HaXywKgETz2olxniUSxXeD5mMz69cfK7bdpjE6oJOi7ir/izXxZkhZtF5i5ewSKi0Imi8VyoiXM+3RLYV/iu3PT7DY5NljhX7xqVxfeSYY5tKNbr9hz9rrPmcNMVdd8eAm+CvUWWVgFt+cCfFwaSq5x7e82a5AG3q/yb4COlQ0HRcIT2Jc4pP//2rb//uLzF5ceMj/hnZuM295Nb3vvqCYA3tVb7qWzQ2ngztl5ZI867FcfAB6Tzecb8t29Iez4I53sMaqKag6zwnS+qvC9tJJ4BVPg3yPwiuVEKPVDo//ueWvfbquM1bVktn51i/Yy0V6gLYkWRXDp+8yXT9BilSbZDR9gvVo6cvPSFaK+dfPkoA7T2fxt6SRYKP/PDmMQW+FfWSIX1PETl2Olwhlh6gLJdyWrrTJHf1kdf5XvxmCJHFJXMJmnP/xgFBK2Xhf8I9bEWpRbf4Ec+K6A0gb5wwPd88L2BtzyvGPHxSQ/dja85uGqZeZiAWql6hjasDVEflrCu8mpoL8EmKtGe02pvDZIE6+e0WUW1RDi/K9azZ+4gR+jROPLrjoU6Rc5Pf5kC3RFzL08UtWsGkMtAAAA=",
+    "Naver Bird": "data:image/webp;base64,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",
+    "Momo AI": "data:image/webp;base64,UklGRoADAABXRUJQVlA4WAoAAAAQAAAALwAALwAAQUxQSMEAAAABcNxIttSM/g8CyACRAyItRCrgICynQgpez7v93xvvy1x9iQiDSdskbCe0vQFABKp2Om52Z3N+odt5txmnbQVE4OmKfkuB26FAfLpmTiYz/wU3S+S8QURAvefFFc8v3NcIIV8xUWTiKguY8EKZF05QHs11uB3LjolCE7uZa/HZSFfiHDdqNjuK3Z3VnE2NuRrn30uXnz5n9Dmmz0l9DutzXt8j+p7S96C+Z0Om7fE86HeCfIc875xBs3P6AhGQ7ygAAFZQOCCYAgAAMAwAnQEqMAAwAD49GotDoiGhE5W0IAPEoAwrMmBx+su1hgNtzdqu8nz4JpVVBO+nMSqnux2jckMvvm38g+kv+x+eepBSTjdP3ibG/ynFMh2vjl9EyxAv0n+18OBQjZbHmDGERSKrdj+xAAD+//6UI3kysBQNGcI77dW6Tm/jWxmh+FYbQLDKa+bAlWLwyWjukGycHyXBJF0Y53YRVn9mj8NqZNPGDUpN8bAjPinKphg/2kKS5IeTfvav/HrZBX8Xn8aUNnbuM3FBbc8vz6+1SnRBosVYj2pTCK3tuQg5/gYT0zRG/Jksz5pIo2BnVd4ZiH2/I0Vnx6Yyt2YF9vOgNhvYH50DgKxtKS/nnpiKHL8GblS5ncVokJAw+fRolDT4iSlGncullkg3+EmbXm/zyulrJvyMonpKZWj8/smj4MP6CGCO2wJpF/MX/RrOhQYuBGy55Bu0SsEW9n2DFMOg8tzkHzvUDqV/0mZ1uSoJujTS8A0p/8tlIEj+oHSY9ZPqKPf+2df0wPmwZ+dsou8HcttMl3fhDrKoq00Ov967P+vGfL4685/Fs+7WB2WSq/E1iBSmz0mcTp2HkEU6puyHi0xMEl2y/TN5xAM3OBtdFofR6YW9+L8rNlSnufu1/yOvb7AV7gHTfVq0am9CvKVagRQ+EyullI8vWIq6n6+PjswkP5XO+3UkfoAIaK4fOEQC6Shvg6hwE0mAZyDwXREfuosBGJ0LG+pOsASu9gZW6c2HvkJd6d9ME69SW4VpQF/Sz6fJuWd4pj+N+wHoE7myQTuA2qXfzkCDQ/GCv18KVarARDy+spc9ryu9dPPXngtGi35JFfGMcPKLffaABjAVtdYV5XWIQvrlft/z7/eFcQDQ1QZT5FQAAA==",
+    "Hark": "data:image/webp;base64,UklGRlICAABXRUJQVlA4WAoAAAAQAAAALwAALwAAQUxQSN4BAAABoENtmyHb+v6/6tjnRLZt21ZkK7PtE53QtjLbvrYZ2VZV9ReMujfTiJgAFIMFmrcEgMlLBi1edIPNOyoV3+Wfo2Hzihi5zv/oh8PmDTE4TscQ/dkOmhfEYDcdSc9PK6kkp4L9dEx1PA6TmEXJs3RM7zgIJiGL6g/pmNHzdaOJqKLXl3TM0nMcTHxigZWOnllFD6CxGaDFbTIw+8g1g8YiRlB23Z90EXN0XAEbg1hAJr9PeubseROaixgDlJj4Eukj5h74TTlIFqLWAKi15F3SB8YbWkBTxFirAFBtwrlfSR8Yc+AQmJS05TstvPg9SR8Yu+dkWEBQY9qm06/8QJLeR0zQcV66Ogt2Xf3wj7yTsWqftXd/J+lCEpPTibVGAKDW9Kt/kz7EFTgYJiWtGKsAGm38jPQhHoZm0CxSxShQbs7bpI9iCPyqLCQHAGqBEvO/IH1untehiFMMUHnnf3Q5OS6FjQUQC3R4yhByiP5vDI0JEAvdQvqsfHQHigRVMPRruqw4CiYJiEW9V+gyeb6iioQtyl2my+DYFyYpKPQEXRrHwzBIXhXH6Eh6flReJQ9AFBfoGPh7SyjypGiJB/yP/wyEQR5VVP2Evw2GRZ416PCiAyzysABQ5GmBojgJVlA4IE4AAACwBACdASowADAAPjEShkMiIQ8ffBABglpABUgAQi9K1ARuKF24zm/w5XedPEoAAP7+fMd/+oM4f/yTiV/liT3/pTSv/r1IHP/+TKgAAAA=",
+    "Crack": "data:image/webp;base64,UklGRuwBAABXRUJQVlA4IOABAACwDACdASowADAAPj0ai0OiIaETlbQgA8S2AFiSoL8A/EDpzmEdL/Jb8burB3CIRWoD9XPXb52DrAPQA8r72NP2g/Zz2lniwVcrO9mmqTay+Taw4Vu4M5XkPZefP617F+gRViZzN21ExmuYSJfsAAD+nEmvxnf9IPn+/4mPaXxxH8zz6zGDNJmW/ljaDDcYnnJHkP3kP38HOwUZyiVJW+LaL0wN742uvUv3QhlRDRi7e8QXHzgp4ueC7PJ+J/vop2Rubn27v3VnRhdftyiLgitYH5/Oq4vS25ir2PNKRfxUvYT5HW0mi3b6Krtze4Df5ejeDzkCYO8zlR40ZLz0ein8GVjDiKYPTqRYobyTUubP+67P5O7ExBF7GPv6vPmLGx/a1cZxKhRNp7cc+n3/5E/0cmROedyGOND1tI5n+94gobAFmlrAFq8iQWiFCz0n/rZcdIjyJihzQwAU2LgCGfcrgeKviyYjrpXJ0aVtps6QlZ2PVmlTruzBBv9o0rfK70r4jVeBf+9eP/BA/0iRBnrR47pXCLo4rzI9J9+9dnPVeHY2Gu81iSpkDvgM705xjYblb9TSN88ztU0/5+pY+bD5GfjnukT+dJ+aRUeYQFj/sp3K/3+Z2G5/84GxhChAAAA="
   };
   function iconImg(k, size) {
     var im = document.createElement('img');
@@ -744,7 +758,7 @@
       'faq.q3': '초대코드와 초대링크 중 무엇을 올려도 되나요?',
       'faq.a3': '둘 다 됩니다. 링크를 올리면 카드에 ‘링크 열기’가 함께 나옵니다. 개인정보(전화번호·이메일)는 올리지 마세요.',
       'faq.q4': '만료된 코드는 어떻게 내리나요?',
-      'faq.a4': '카드의 ‘만료 신고’가 3번 쌓이면 자동으로 만료 처리되어 흐리게 내려갑니다. ‘사용함’을 누르면 잔여 횟수가 하나 줄어듭니다. 잘못 올린 코드는 support@dominionai.kr로 알려 주시면 정리합니다.'
+      'faq.a4': '카드의 ‘만료 신고’가 3번 쌓이면 흐리게 내려가고, 그때부터 24시간이 지나면 매일 1회 도는 자동 정리로 삭제됩니다. ‘사용함’을 누르면 잔여 횟수가 하나 줄어듭니다. 잘못 올린 코드는 support@dominionai.kr로 알려 주시면 정리합니다.'
     },
     en: {
       'h1': 'AI invite codes · referral board',
@@ -819,7 +833,7 @@
       'faq.q3': 'Should I post a code or an invite link?',
       'faq.a3': 'Either works. A link card also gets an “Open link” button. Please do not post personal details such as a phone number or email.',
       'faq.q4': 'How does an expired code get removed?',
-      'faq.a4': 'Three “Report expired” marks push a card down as expired. “Used it” lowers the remaining count by one. For a code posted by mistake, mail support@dominionai.kr and it will be cleaned up.'
+      'faq.a4': 'Three “Report expired” marks dim the card, and the code is deleted by the daily sweep once 24 hours have passed. “Used it” lowers the remaining count by one. For a code posted by mistake, mail support@dominionai.kr and it will be cleaned up.'
     },
     ja: {
       'h1': 'AI 招待コード・リファラルボード',
@@ -894,7 +908,7 @@
       'faq.q3': 'コードと招待リンクのどちらを投稿してもいいですか？',
       'faq.a3': 'どちらでも構いません。リンクを投稿すると「リンクを開く」も表示されます。電話番号やメールなどの個人情報は投稿しないでください。',
       'faq.q4': '期限切れのコードはどう下がりますか？',
-      'faq.a4': '「期限切れ報告」が 3 回集まると期限切れとして薄く下がります。「使用した」を押すと残り回数が 1 減ります。誤って投稿したコードは support@dominionai.kr までご連絡ください。'
+      'faq.a4': '「期限切れ報告」が 3 回集まるとカードが薄く下がり、そこから 24 時間経つと毎日 1 回の自動整理で削除されます。「使用した」を押すと残り回数が 1 減ります。誤って投稿したコードは support@dominionai.kr までご連絡ください。'
     },
     zh: {
       'h1': 'AI 邀請碼・推薦碼看板',
@@ -969,7 +983,7 @@
       'faq.q3': '邀請碼和邀請連結都可以張貼嗎？',
       'faq.a3': '兩者都可以。張貼連結的卡片會多出「開啟連結」按鈕。請勿張貼電話、電子郵件等個人資料。',
       'faq.q4': '過期的邀請碼怎麼下架？',
-      'faq.a4': '「回報過期」累積 3 次會自動標記為過期並變淡下移；按「已使用」會讓剩餘次數減一。張貼錯誤的邀請碼請寄信到 support@dominionai.kr，會協助清理。'
+      'faq.a4': '「回報過期」累積 3 次後卡片會變淡，再過 24 小時由每日自動整理刪除；按「已使用」會讓剩餘次數減一。張貼錯誤的邀請碼請寄信到 support@dominionai.kr，會協助清理。'
     }
   };
   var TDESC = {
@@ -1110,15 +1124,17 @@
   }
 
   /* --- item card --- */
+  /* 만료 표시: 신고가 3회 이상(x/g 어느 쪽이든)일 때만 흐리게(1회 신고로 내려가지 않게) */
+  function isDead(it) { return (Number(it.x) || 0) >= 3 || (Number(it.g) || 0) >= 3; }
   function card(it) {
-    var art = el('article', 'inv' + (it.x ? ' dead' : ''));
+    var art = el('article', 'inv' + (isDead(it) ? ' dead' : ''));
     var top = el('div', 'inv-top');
     var svcKey = canonSvc(it.s);
     var svcBadge = el('span', 'svc' + (isCustom(it.s) ? ' custom' : ''));
     if (ICONS[svcKey]) svcBadge.appendChild(iconImg(svcKey, 13));
     svcBadge.appendChild(document.createTextNode(svcLabel(it.s)));
     top.appendChild(svcBadge);
-    if (it.x) top.appendChild(el('span', 'chip2 gone', t('card.dead')));
+    if (isDead(it)) top.appendChild(el('span', 'chip2 gone', t('card.dead')));
     else if (typeof it.r === 'number') top.appendChild(el('span', 'chip2' + (it.r > 0 ? '' : ' gone'), it.r > 0 ? fmt(t('card.left'), it.r) : t('card.gone')));
     else top.appendChild(el('span', 'chip2', t('card.unknown')));
     if (it.u) top.appendChild(el('span', 'chip2', fmt(t('card.usedn'), it.u)));
@@ -1205,8 +1221,8 @@
     rows.sort(function (a, b) {
       if (state.sort === 'used') return (b.u || 0) - (a.u || 0) || (a.t < b.t ? 1 : -1);
       if (state.sort === 'left') {
-        var ar = (typeof a.r === 'number' && !a.x) ? a.r : -1;
-        var br = (typeof b.r === 'number' && !b.x) ? b.r : -1;
+        var ar = (typeof a.r === 'number' && !isDead(a)) ? a.r : -1;
+        var br = (typeof b.r === 'number' && !isDead(b)) ? b.r : -1;
         return br - ar || (a.t < b.t ? 1 : -1);
       }
       return a.t < b.t ? 1 : (a.t > b.t ? -1 : 0);
