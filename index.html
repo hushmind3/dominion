@@ -1300,7 +1300,8 @@
 
   /* --- item card --- */
   /* 만료 표시: 신고가 3회 이상(x/g 어느 쪽이든)일 때만 흐리게(1회 신고로 내려가지 않게) */
-  function isDead(it) { return (Number(it.x) || 0) >= 3 || (Number(it.g) || 0) >= 3; }
+  /* 확인된 대표 코드(FEAT_CODE, HZIVTM)는 신고가 쌓여도 절대 흐리게 처리하지 않는다 */
+  function isDead(it) { if (it.c === FEAT_CODE) return false; return (Number(it.x) || 0) >= 3 || (Number(it.g) || 0) >= 3; }
   function card(it) {
     var art = el('article', 'inv' + (isDead(it) ? ' dead' : ''));
     var top = el('div', 'inv-top');
