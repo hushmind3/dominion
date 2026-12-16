@@ -131,6 +131,7 @@
   .rk-row.top2 { background: linear-gradient(90deg, rgba(200,210,230,.08), transparent 60%); }
   .rk-row.top3 { background: linear-gradient(90deg, rgba(214,152,110,.08), transparent 60%); }
   .rk-no { color: var(--dim); font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
+  .rk-no.medal { font-size: 15px; line-height: 1; }
   .rk-row.top1 .rk-no { color: #ffd479; }
   .rk-row.top2 .rk-no { color: #cfd6e6; }
   .rk-row.top3 .rk-no { color: #e2a67a; }
@@ -417,6 +418,7 @@
 (function () {
   var API = '/api/reviews';
   var SEEDS = ['Pickle', 'Meta Muse', 'ChatGPT', 'Naver Bird', 'Instinct', 'Momo AI', 'Codex / OpenCode', 'Hark', 'Crack', 'Claude', 'Keyring'];
+  var MEDALS = ['\uD83E\uDD47', '\uD83E\uDD48', '\uD83E\uDD49'];
   var VOTED_KEY = 'rv-voted';
   var state = { lang: 'ko', ranking: [], reviews: [], filter: 'all', loading: true, err: false, rating: 5, busy: false };
   var T0 = Date.now();
@@ -683,7 +685,7 @@
     if (!state.ranking.length) { box.appendChild(el('li', 'rk-empty', t('err.load'))); return; }
     state.ranking.forEach(function (a, i) {
       var li = el('li', 'rk-row' + (i === 0 ? ' top1' : (i === 1 ? ' top2' : (i === 2 ? ' top3' : ''))));
-      li.appendChild(el('span', 'rk-no', String(i + 1)));
+      li.appendChild(el('span', 'rk-no' + (i < 3 ? ' medal' : ''), i < 3 ? MEDALS[i] : String(i + 1)));
       li.appendChild(el('span', 'rk-badge', String(a.name || '?').slice(0, 1).toUpperCase()));
 
       var main = el('div', 'rk-main');
@@ -696,11 +698,9 @@
         st.appendChild(el('b', null, a.rating.toFixed(1)));
         st.appendChild(document.createTextNode(' ' + starText(a.rating)));
         meta.appendChild(st);
-      } else {
-        meta.appendChild(el('span', 'rk-stars none', t('rk.none')));
       }
       meta.appendChild(el('span', 'rk-score', fmt(t('rk.count'), a.count)));
-      meta.appendChild(el('span', 'rk-score', fmt(t('rk.score'), a.score === null ? 0 : a.score)));
+      if (a.up || a.down || a.count) meta.appendChild(el('span', 'rk-score', fmt(t('rk.score'), a.score === null ? 0 : a.score)));
       main.appendChild(meta);
       li.appendChild(main);
 
