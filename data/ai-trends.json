@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-16T20:05:00+09:00",
-  "checkedWindow": "2026-12-02 ~ 12-16 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로, 이번에 추가한 항목은 2026-12-16 20:05 KST, 이전 항목은 2026-12-16 07:58 KST 기준입니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "generatedAt": "2026-12-17T07:50:00+09:00",
+  "checkedWindow": "2026-12-02 ~ 12-17 KST",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 2026-12-16 20:05 KST에 마지막으로 조회했습니다(이번 갱신은 2026-12-17 07:50 KST 기준, 신규 GitHub 항목 없음). 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -104,9 +104,153 @@
       "name": "GitHub API",
       "url": "https://api.github.com/repos/saadkamal/opensky",
       "note": "opensky 스타·포크 수 2026-12-16 20:05 KST 조회"
+    },
+    {
+      "name": "Meta AI",
+      "url": "https://research.meta.ai/blog/muse-video2-and-image2",
+      "note": "Muse Video 2 · Muse Image 2 공식 발표(12-16)"
+    },
+    {
+      "name": "Google DeepMind",
+      "url": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-live-duplex-1/",
+      "note": "Gemini Live 1 · Live Duplex 1 공식 발표(12-16 현지)"
+    },
+    {
+      "name": "Perplexity Docs",
+      "url": "https://docs.perplexity.ai/docs/decisions/guardian",
+      "note": "Guardian 1 Decider 문서(12-16)"
+    },
+    {
+      "name": "Google DeepMind",
+      "url": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-titanium-frontier-cyber-defense/",
+      "note": "Gemini Titanium 공식 발표(12-16 현지)"
+    },
+    {
+      "name": "Cohere",
+      "url": "https://cohere.com/blog/parse-5-1",
+      "note": "Parse 5.1 공식 발표(12-16)"
+    },
+    {
+      "name": "Perplexity",
+      "url": "https://huggingface.co/perplexity-ai/hydra-1-flash",
+      "note": "Hydra 1 Flash 모델 카드(12-16)"
+    },
+    {
+      "name": "ByteDance (Volcano Engine)",
+      "url": "https://technode.com/2026/12/16/bytedance-launches-seedance-2-6-with-improved-video-editing-and-extension/",
+      "note": "Seedance 2.6 발표 보도(12-16)"
+    },
+    {
+      "name": "Loyal AI",
+      "url": "https://huggingface.co/LoyalAI/loyal-6gb",
+      "note": "Loyal 6GB 모델 카드(12-16)"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-17-meta-muse-video-2-image-2",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-17",
+      "title": "Meta Muse Video 2 · Muse Image 2 (30초 사운드 영상 + 이미지)",
+      "summary": "메타가 7월 프리뷰였던 Muse Video를 정식 모델로 내놨습니다. Muse Video 2는 프롬프트와 참조 이미지(최대 20장)·참조 영상(최대 5개)·음성 클립으로 4~30초, 720p, 21:9~9:16 6종 화면비 영상을 사운드와 함께 만들고, 클립 이어 붙이기·영상 편집·3D 렌더를 완성 장면으로 바꾸기도 됩니다. Muse Image 2는 참조 이미지 최대 10장으로 캐릭터·제품·스타일을 잇고 요청한 부분만 고쳐 줍니다. Muse 앱·Meta Model API·Muse Code에서 바로 쓰고, API 가격은 영상 초당 $0.08·이미지 장당 $0.01입니다.",
+      "meta": "최대 30초·720p·사운드 동시 생성 · 6종 화면비 · 영상 $0.08/초 · 이미지 $0.01/장",
+      "stars": null,
+      "url": "https://research.meta.ai/blog/muse-video2-and-image2",
+      "urlLabel": "Meta AI Blog",
+      "source": "Meta AI"
+    },
+    {
+      "id": "ai-2026-12-17-gemini-live-1-duplex-1",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-17",
+      "title": "Gemini Live 1 · Gemini Live Duplex 1 (듣고 말하고 보는 동시 대화 모델)",
+      "summary": "구글 딥마인드가 실시간 음성·영상 대화용 모델 두 개를 공개했습니다. Gemini Live Duplex 1은 말하는 동안에도 듣고 카메라를 보는 첫 풀듀플렉스 모델로, 말중간에 끼어들거나 '응' 같은 반응을 주고받는 대화가 되며 영어에 최적화돼 있습니다. Gemini Live 1은 70개 이상 언어를 받치는 차세대 프로덕션 대화 모델이고 두 모델 모두 2,000개 이상 보이스를 지원합니다. Artificial Analysis Speech-to-Speech 지수에서 Duplex 1이 1위, Live 1이 3위, Full-Duplex-Bench v1.5 88.4%를 기록했고 AI Studio·Live Interactions API에서 바로 쓸 수 있습니다(Live 1은 Gemini 앱 모바일에도).",
+      "meta": "풀듀플렉스(보기·듣기·말하기 동시) · AA 스피치-투-스피치 1위 · 70+ 언어 · 2000+ 보이스",
+      "stars": null,
+      "url": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-live-duplex-1/",
+      "urlLabel": "Google Blog",
+      "source": "Google DeepMind"
+    },
+    {
+      "id": "ai-2026-12-17-perplexity-guardian-1-decider",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-17",
+      "title": "Perplexity Guardian 1 Decider (로그·에이전트 세션 보안 판정 모델)",
+      "summary": "퍼플렉시티가 보안 탐지용 결정 모델 Guardian 1 Decider를 Decisions API에 올렸습니다. 로그·에이전트 세션·외부 문서를 주고 '프롬프트 인젝션인가', '에이전트가 비밀을 밖으로 보냈나' 같은 예/아니오 질문을 던지면 문장 없이 확률만 돌려줘 정책 문구만 바꿔 쓸 수 있습니다(256K 문맥, 입력 100만 토큰당 $0.02, 출력 무료). 자체 SecDetect에서 AUPRC 0.9229(이전 Decider v1.3 0.8736), 외부 48개 벤치마크 평균 0.8136으로 Claude Haiku 5.5(0.8120)를 앞섰다는 수치입니다.",
+      "meta": "$0.02/1M 입력 · 256K · 확률 판정 · SecDetect AUPRC 0.923",
+      "stars": null,
+      "url": "https://docs.perplexity.ai/docs/decisions/guardian",
+      "urlLabel": "Perplexity Docs",
+      "source": "Perplexity"
+    },
+    {
+      "id": "ai-2026-12-17-gemini-titanium",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-17",
+      "title": "Gemini Titanium (구글 첫 사이버 전용 프론티어 모델)",
+      "summary": "구글 딥마인드가 보안 전용 프론티어 모델 Gemini Titanium을 공개했습니다. 취약점 발견·익스플로잇·침투 테스트·패치·악성코드 역공학·보안 운영·AI 레드팀 7개 분야를 겨냥했고, 초기 테스트에 참여한 보안 연구자 5명이 48시간 만에 크리티컬 시스템에서 100개 넘는 제로데이를 찾아냈습니다. SEC-bench Pro 92.2% pass@1, 익스플로잇 벤치 ExploitBench PLUS 63.5%, Gray Swan 간접 프롬프트 인젝션 공격 성공률 0%를 기록했고, 일반 공개 없이 새 Fairwind Beacon 등급의 승인 파트너에게만 API(입력 $6·출력 $30/1M 토큰)와 CodeMender로 엽니다.",
+      "meta": "사이버 전용 · Fairwind Beacon 제한 배포 · $6/$30 · 48시간 100+ 제로데이",
+      "stars": null,
+      "url": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-titanium-frontier-cyber-defense/",
+      "urlLabel": "Google Blog",
+      "source": "Google DeepMind"
+    },
+    {
+      "id": "ai-2026-12-17-cohere-parse-5-1",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-17",
+      "title": "Cohere Parse 5.1 (80개 언어 문서 파싱 모델)",
+      "summary": "코히어가 문서 파싱 모델 Parse 5.1을 내놨습니다. 지원 언어를 9개에서 80개로 늘려 한국어·중국어·일본어를 포함하고 처리 속도는 Parse 5.0보다 약 4배 빨라졌습니다. 12개 벤치마크 평균 78.5점으로 전용 파서 가운데 가장 높았고(Claude Opus 5.5 다음), ParseBench 2에서는 88.1점으로 33개 시스템 중 2위입니다. Cohere API에서 1,000페이지당 $1.00이고 Microsoft Foundry·Amazon SageMaker·온프레미스로도 씁니다.",
+      "meta": "80개 언어(한국어 포함) · 12개 벤치 평균 78.5 · $1/1,000페이지 · 약 4배 빠름",
+      "stars": null,
+      "url": "https://cohere.com/blog/parse-5-1",
+      "urlLabel": "Cohere Blog",
+      "source": "Cohere"
+    },
+    {
+      "id": "ai-2026-12-16-perplexity-hydra-1-flash",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-16",
+      "title": "Perplexity Hydra 1 Flash (321B 멀티에이전트 연구용 오픈웨이트)",
+      "summary": "퍼플렉시티가 첫 오픈웨이트 모델 Hydra 1 Flash를 MIT로 공개했습니다. Z.ai GLM-5.3-Flash(321B MoE, 288개 중 8개 전문가 활성)를 순수 강화학습으로만 후학습해 1,000개 GB300 GPU로 5일간 2,120억 토큰을 돌렸고, 같은 가중치를 여러 개 띄워 웹 검색·코드를 나눠 하고 공유 게시판으로 조율하는 멀티에이전트 리서치에 특화됐습니다. WANDR에서 1개 에이전트가 Claude Opus 5.5급을 5분의 1 비용에 냈고 4개 팀은 GPT-6.2 Sol을 앞섰으며(65.5%→80.6%), Vals AI 법률 리서치 벤치에서 오픈웨이트 1위(55.8%)입니다. 가중치는 FP8-GPTQ·1M 문맥, Rust 하네스(perplexityai/hydra)도 공개했습니다.",
+      "meta": "MIT · 321B MoE(8/288 활성) · GLM-5.3-Flash RL 후학습 · 1M 문맥 · FP8-GPTQ",
+      "stars": null,
+      "url": "https://huggingface.co/perplexity-ai/hydra-1-flash",
+      "urlLabel": "Hugging Face",
+      "source": "Perplexity"
+    },
+    {
+      "id": "ai-2026-12-16-bytedance-seedance-2-6",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-16",
+      "title": "ByteDance Seedance 2.6 (네이티브 4K 플래그십 + Flash 영상 모델)",
+      "summary": "바이트댄스가 상하이 FORCE 컨퍼런스에서 동영상 생성 모델 Seedance 2.6을 공개했습니다. 완성 컷용 플래그십(720p·1080p·네이티브 4K)과 빠른 초안용 Flash(720p·1080p) 두 갈래로 나뉘고, 4~30초 클립을 텍스트·이미지·영상·오디오 참조로 만들며 영상 편집·이어 붙이기·첫·마지막 프레임 지정을 지원합니다. 내부 블라인드 Elo 비교에서 2.5보다 6개 분야 모두 이겼다고 밝혔고, 이번 주 CapCut부터 순차 개방한 뒤 API는 곧 연다고 합니다. Seedance 3.0은 내년 설 연휴 무렵 예고됐습니다.",
+      "meta": "플래그십(네이티브 4K)+Flash · 4~30초 · CapCut 우선 · API 예정",
+      "stars": null,
+      "url": "https://technode.com/2026/12/16/bytedance-launches-seedance-2-6-with-improved-video-editing-and-extension/",
+      "urlLabel": "TechNode",
+      "source": "ByteDance (Volcano Engine)"
+    },
+    {
+      "id": "ai-2026-12-16-loyal-ai-loyal-6gb",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-16",
+      "title": "Loyal AI Loyal 6GB (27B 삼진 가중치 6.16GB 로컬 모델)",
+      "summary": "Loyal AI가 Qwen3.8-27B를 거의 모든 가중치 -1·0·+1 삼진으로 바꿔 토크나이저·채팅 템플릿까지 6.16GB GGUF 하나로 묶은 Loyal 6GB를 Apache 2.0으로 공개했습니다(16비트 53.8GB의 8.7분의 1). 262K 문맥과 생각·툴 호출을 유지하고 노트북에서 돌리는 개인 비서용이며, 자체 측정으로 BFCL v3 76.2(원본 71.2)·τ³-bench 84.2(72.8)를 기록했습니다. 회전 기반 삼진 가중치라 패치된 llama.cpp를 빌드해야 하고, 아직 첫 체크포인트로 학습이 계속되고 있습니다.",
+      "meta": "Apache-2.0 · 27B 삼진 가중치 6.16GB GGUF · 262K 문맥 · 패치된 llama.cpp 필요",
+      "stars": null,
+      "url": "https://huggingface.co/LoyalAI/loyal-6gb",
+      "urlLabel": "Hugging Face",
+      "source": "Loyal AI"
+    },
     {
       "id": "ai-2026-12-16-saadkamal-opensky",
       "cat": "github",
