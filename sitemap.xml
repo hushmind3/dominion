@@ -49,6 +49,12 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://dominionai.kr/reviews.html</loc>
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://dominionai.kr/tips.html</loc>
     <lastmod>2026-12-15</lastmod>
     <changefreq>weekly</changefreq>
