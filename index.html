@@ -330,6 +330,11 @@
     opacity: 0; pointer-events: none; transition: opacity .18s ease, transform .18s ease; z-index: 50;
   }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  /* 긴 안내(형식 오류 등)는 알약 대신 여러 줄 상자로 */
+  .toast.multi {
+    white-space: normal; max-width: min(90vw, 420px); width: max-content;
+    border-radius: 14px; padding: 11px 16px; text-align: center; line-height: 1.55; font-weight: 650;
+  }
 
   html.i18n-hide .ib-head, html.i18n-hide .ib-body { opacity: 0; }
 
@@ -658,6 +663,145 @@
     { k: 'Crack', a: ['crack (크랙)', '크랙', '크랙 (crack)'], l: { ko: 'Crack', en: 'Crack', ja: 'Crack', zh: 'Crack' } }
   ];
   var KNOWN = SERVICES.map(function (s) { return s.k; });
+  /* 서비스별 입력 형식 안내(4개국): 코드 입력칸 placeholder 와 형식 오류 토스트에 쓴다 */
+  var FMT = {
+    'Meta Muse': { hint: {
+      ko: '6자리 코드 (예: HZIVTM) 또는 muse.ai 초대 링크',
+      en: '6-character code (e.g. HZIVTM) or a muse.ai invite link',
+      ja: '6桁のコード（例：HZIVTM）または muse.ai の招待リンク',
+      zh: '6 位代碼（例：HZIVTM）或 muse.ai 邀請連結' } },
+    'Pickle': { hint: {
+      ko: 'pickle.com/i/… 초대 링크',
+      en: 'pickle.com/i/… invite link',
+      ja: 'pickle.com/i/… の招待リンク',
+      zh: 'pickle.com/i/… 邀請連結' } },
+    'Instinct': { hint: {
+      ko: 'app.instinct.com/invite?t=… 초대 링크',
+      en: 'app.instinct.com/invite?t=… invite link',
+      ja: 'app.instinct.com/invite?t=… の招待リンク',
+      zh: 'app.instinct.com/invite?t=… 邀請連結' } },
+    'Keyring': { hint: {
+      ko: 'keyringapp.ai/invite?i=… 링크 또는 6~12자리 코드',
+      en: 'keyringapp.ai/invite?i=… link or a 6–12 character code',
+      ja: 'keyringapp.ai/invite?i=… のリンクまたは6〜12桁のコード',
+      zh: 'keyringapp.ai/invite?i=… 連結或 6–12 位代碼' } },
+    'Click': { hint: {
+      ko: 'app.clickapp.io/invite/… 초대 링크',
+      en: 'app.clickapp.io/invite/… invite link',
+      ja: 'app.clickapp.io/invite/… の招待リンク',
+      zh: 'app.clickapp.io/invite/… 邀請連結' } },
+    'Hyv': { hint: {
+      ko: 'app.hyv.me/waitlist?ref=… 초대 링크',
+      en: 'app.hyv.me/waitlist?ref=… invite link',
+      ja: 'app.hyv.me/waitlist?ref=… の招待リンク',
+      zh: 'app.hyv.me/waitlist?ref=… 邀請連結' } },
+    'Cue': { hint: {
+      ko: '4~12자리 코드 또는 cue.im 링크',
+      en: '4–12 character code or a cue.im link',
+      ja: '4〜12桁のコードまたは cue.im のリンク',
+      zh: '4–12 位代碼或 cue.im 連結' } },
+    'Claude': { hint: {
+      ko: 'claude.ai/referral/… 초대 링크',
+      en: 'claude.ai/referral/… invite link',
+      ja: 'claude.ai/referral/… の招待リンク',
+      zh: 'claude.ai/referral/… 邀請連結' } },
+    'Naver Bird': { hint: {
+      ko: 'bird.naver.com/invite/BIRD-… 링크 또는 BIRD-XXXX 코드',
+      en: 'bird.naver.com/invite/BIRD-… link or a BIRD-XXXX code',
+      ja: 'bird.naver.com/invite/BIRD-… のリンクまたは BIRD-XXXX コード',
+      zh: 'bird.naver.com/invite/BIRD-… 連結或 BIRD-XXXX 代碼' } },
+    'Momo AI': { hint: {
+      ko: 'usemomo.ai/…/i/… 초대 링크',
+      en: 'usemomo.ai/…/i/… invite link',
+      ja: 'usemomo.ai/…/i/… の招待リンク',
+      zh: 'usemomo.ai/…/i/… 邀請連結' } },
+    'Hark': { hint: {
+      ko: 'hark.com/r/… 초대 링크',
+      en: 'hark.com/r/… invite link',
+      ja: 'hark.com/r/… の招待リンク',
+      zh: 'hark.com/r/… 邀請連結' } },
+    'Crack': { hint: {
+      ko: '5~16자리 코드 또는 crack.wrtn.ai 링크',
+      en: '5–16 character code or a crack.wrtn.ai link',
+      ja: '5〜16桁のコードまたは crack.wrtn.ai のリンク',
+      zh: '5–16 位代碼或 crack.wrtn.ai 連結' } },
+    '__other': { hint: {
+      ko: '공백 없는 코드(4자 이상) 또는 https:// 초대 링크',
+      en: 'a code with no spaces (4+ characters) or an https:// invite link',
+      ja: '空白なしのコード（4文字以上）または https:// の招待リンク',
+      zh: '不含空白的代碼（4 字以上）或 https:// 邀請連結' } }
+  };
+  /* 서버(worker-tail.js 의 invFormatOk)와 같은 규칙: 형식이 맞으면 true */
+  var FMT_RE = {
+    pickle: /^(?:https?:\/\/)?(?:www\.)?pickle\.com\/i\/[A-Za-z0-9]{6,24}\/?(?:\?\S*)?$/i,
+    birdUrl: /^(?:https?:\/\/)?(?:www\.)?bird\.naver\.com\/(?:invite|app\/friends\/link)\/BIRD-[A-Za-z0-9]{4,20}\/?(?:\?\S*)?$/i,
+    birdCode: /^BIRD-[A-Za-z0-9]{4,20}$/i,
+    momo: /^(?:https?:\/\/)?(?:www\.)?usemomo\.ai\/(?:[a-z]{2}\/)?i\/[A-Za-z0-9_-]{4,32}\/?(?:\?\S*)?$/,
+    keyringUrl: /^(?:https?:\/\/)?(?:www\.)?keyringapp\.ai\/invite\?i=[A-Za-z0-9_-]{4,24}(?:&\S*)?$/,
+    keyringCode: /^[A-Za-z0-9]{6,12}$/,
+    instinct: /^(?:https?:\/\/)?(?:www\.)?app\.instinct\.com\/invite\?t=[A-Za-z0-9_-]{10,64}(?:&\S*)?$/i,
+    hark: /^(?:https?:\/\/)?(?:www\.)?hark\.com\/r\/[A-Za-z0-9_-]{4,20}\/?(?:\?\S*)?$/i,
+    cueUrl: /^(?:https?:\/\/)?(?:www\.)?cue\.im\/\S*$/i,
+    cueCode: /^[A-Za-z0-9]{4,12}$/,
+    claude: /^(?:https?:\/\/)?(?:www\.)?claude\.ai\/referral\/[A-Za-z0-9_-]{6,32}\/?(?:\?\S*)?$/i,
+    hyv: /^(?:https?:\/\/)?(?:www\.)?app\.hyv\.me\/waitlist\?ref=[A-Za-z0-9_-]{4,20}(?:&\S*)?$/i,
+    click: /^(?:https?:\/\/)?(?:www\.)?app\.clickapp\.io\/invite\/[A-Za-z0-9_-]{8,48}\/?(?:\?\S*)?$/i,
+    crackUrl: /^(?:https?:\/\/)?(?:www\.)?crack\.wrtn\.ai\/\S*$/i,
+    crackCode: /^[A-Za-z0-9]{5,16}$/,
+    any: /^\S{4,120}$/
+  };
+  /* 서비스 이름 → FMT 키: 대소문자·공백·괄호 표기('Naver Bird (네이버 버드)', 'Claude Duet')를 흡수 */
+  function fmtKey(name) {
+    var k = String(name || '').toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9가-힣]/g, '');
+    if (k === 'metamuse' || k === 'muse' || k === '메타뮤즈' || k === '뮤즈') return 'Meta Muse';
+    if (k === 'pickle' || k === '피클') return 'Pickle';
+    if (k === 'naverbird' || k === '네이버버드' || k === '버드' || k === 'bird') return 'Naver Bird';
+    if (k === 'momoai' || k === '모모ai' || k === '모모' || k === 'momo') return 'Momo AI';
+    if (k === 'keyring' || k === '키링') return 'Keyring';
+    if (k === 'instinct' || k === '인스팅트') return 'Instinct';
+    if (k === 'hark' || k === '하크') return 'Hark';
+    if (k === 'cue' || k === '큐') return 'Cue';
+    if (k.indexOf('claude') === 0 || k.indexOf('클로드') === 0) return 'Claude';
+    if (k === 'hyv' || k === '하이브') return 'Hyv';
+    if (k === 'click' || k === '클릭') return 'Click';
+    if (k === 'crack' || k === '크랙') return 'Crack';
+    return '__other';
+  }
+  /* Muse 는 6자리 코드가 기본이지만 앱이 공유하는 링크(code=)와 공유 문구('코드: XXXXXX')도 인정한다 */
+  function museCode(s) {
+    if (/^[A-Za-z0-9]{6}$/.test(s)) return s;
+    var m = s.match(/[?&]code=([A-Za-z0-9]{6})(?![A-Za-z0-9])/i);
+    if (m) return m[1];
+    m = s.match(/(?:코드|code)\s*[:：=]?\s*([A-Za-z0-9]{6})(?![A-Za-z0-9])/i);
+    if (m) return m[1];
+    if (/muse\.ai/i.test(s)) {
+      m = s.match(/(?:^|\s)([A-Za-z0-9]{6})(?=$|\s)/);
+      if (m) return m[1];
+    }
+    return null;
+  }
+  function fmtOk(name, code) {
+    var s = String(code == null ? '' : code).trim();
+    if (!s || s.length > 120) return false;
+    var k = fmtKey(name);
+    if (k === 'Meta Muse') return !!museCode(s);
+    if (k === 'Pickle') return FMT_RE.pickle.test(s);
+    if (k === 'Naver Bird') return FMT_RE.birdUrl.test(s) || FMT_RE.birdCode.test(s);
+    if (k === 'Momo AI') return FMT_RE.momo.test(s);
+    if (k === 'Keyring') return FMT_RE.keyringUrl.test(s) || FMT_RE.keyringCode.test(s);
+    if (k === 'Instinct') return FMT_RE.instinct.test(s);
+    if (k === 'Hark') return FMT_RE.hark.test(s);
+    if (k === 'Cue') return FMT_RE.cueUrl.test(s) || FMT_RE.cueCode.test(s);
+    if (k === 'Claude') return FMT_RE.claude.test(s);
+    if (k === 'Hyv') return FMT_RE.hyv.test(s);
+    if (k === 'Click') return FMT_RE.click.test(s);
+    if (k === 'Crack') return FMT_RE.crackUrl.test(s) || FMT_RE.crackCode.test(s);
+    return FMT_RE.any.test(s) && /[A-Za-z0-9가-힣]{4}/.test(s);
+  }
+  function fmtHint(name) {
+    var f = FMT[fmtKey(name)] || FMT.__other;
+    return f.hint[state.lang] || f.hint.ko;
+  }
   /* 서비스별 앱 아이콘: 공식 사이트 favicon(32px PNG 압축 / 원본 SVG)을 data URI 로 내장 */
   var ICONS = {
     "Meta Muse": "data:image/webp;base64,UklGRgYEAABXRUJQVlA4IPoDAAAQEwCdASowADAAPkkcjEOioaETl2woBISxAE6ZQkFkknvM7W3g8ul5nzxXoN88DzZvZA3mKs8+C/iOBXtD+EP5IcjMurgf2ynHlR5/6D1M9A3z7/0/cJ/lv9I/3vAl/sAhQjjJDgBJHZP/KkrmU+++lqx6PAi/VxJUrio+bXc7UyYb+wkkYoRjqPrZqaPtsOMbiYt1Ip4+c2nISd0f0dF0wAD+/2oOOWaNJn7GvY6wPPfq2SXY01f2hOL/3e3/d/ZiIlUQoJrv1yOqY0pM237liIAdxmhfWhV7todbUWAG2RRoSc3B3HT0tBwZtoYFviQCXz0mIyAX/SARjSURcjBmKi1kdlmlrWoGKihdCK/4P5HkmOl+3/J7j//sxlVTc6irPiXXBjsPes8//yGPIGwNo/Y0pIwOrfd4PLZsmdkmvsQuE+L+oH06bwFzyLhcyDB7FUwL102Xg59hyhq476OkGS2I8L8v8Q78AaiyJ5aFVpzPFZ/0Fq5/vWLZXOP4lW70d847pV20MScy0DOp06l497b6gnuxA3KkFsyrGTO7GQLexfUrFHuL3lHZLbwqNBSuaf1+a+vHdyaj5OxKyzww2EYWNLnXU/pyhmt27emAwBk2nqcflf90557yUNbpfzeiMV43N2nYqa+vcaV+O9UTKXs+antx17rwekv2j70Ym/0Go3G2MfcUn1eQjoetZkKWYEjKmS9Pz81Itnh56HkRPkxwEkvUUO96EK6Iato+lFnqOrwnGEiaB+99cwY3UWsEizSnnAnzHnowsH7g3AcQA4WW9dIqnbWr7VCg8dVpZ+/+0TTwyIHDV0mzZz64S0RcGR2hJq9N3KidH0ohkzRB8bVDL5nB+pi2yS5zv2VXB1ZxJp2ff3kziUETUrJihR4yG+9EZSYZF6v8P34o8/txPSw+L86Uo4uckBTNjf/74zHvQPn09s1/P6aArzF0IcmaTZ/uom1gCm3HMF4cP2KWPvEbBe7Au46GlZl3oEunySFNph74cJbk4roYa7bpIMY9hb/v8o85LFvurbpu3XaQJWodfKM9dlfp3t/TYcxbdbFNU+FfsDrlNaT2zYPetByoOApv7xxn7S+w5z3I4achWDMgw3gydXpYmORgUJqm9Nt6Yhwdwa1qTsQh/Qk5BQ6vfS72l/mKlqsuFz3pSShZ8sfu3uzrbJZo53kwns6OSBOFUu+5diUbGW9xgd9qi0fFj/iZbELcc7L7iid9ZYkSCb3DgBAXKOZLVhAHroejpDjzmargvCsP/dybCCf99vq4+rv2I7LIo5cHDugQes+MGVe37qjKHTB9umqmmlbv/5KpIfgyllBiCQSFlgKUqFt7GiPQTH8PkgQA",
@@ -753,6 +897,7 @@
       'err.load': '목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', 'err.retry': '다시 시도',
       'err.generic': '실패했습니다. 잠시 후 다시 시도하세요.',
       'err.dupe': '이미 등록된 코드입니다.', 'err.rate': '잠시 후 다시 시도하세요.',
+      'err.format': '형식이 맞지 않습니다',
       'ago.now': '방금 전', 'ago.min': '{n}분 전', 'ago.hour': '{n}시간 전', 'ago.day': '{n}일 전',
       'faq.h': '자주 묻는 질문',
       'faq.q1': 'AI 초대코드는 어디서 찾나요?',
@@ -828,6 +973,7 @@
       'err.load': 'Could not load the list. Please try again in a moment.', 'err.retry': 'Try again',
       'err.generic': 'Something went wrong. Try again in a moment.',
       'err.dupe': 'That code is already posted.', 'err.rate': 'Please try again in a moment.',
+      'err.format': 'That does not look like a valid code or link',
       'ago.now': 'just now', 'ago.min': '{n}m ago', 'ago.hour': '{n}h ago', 'ago.day': '{n}d ago',
       'faq.h': 'FAQ',
       'faq.q1': 'Where do I find an invite code?',
@@ -903,6 +1049,7 @@
       'err.load': '一覧を読み込めませんでした。しばらくしてからもう一度お試しください。', 'err.retry': '再試行',
       'err.generic': '失敗しました。しばらくしてからもう一度お試しください。',
       'err.dupe': 'すでに登録されているコードです。', 'err.rate': 'しばらくしてからお試しください。',
+      'err.format': '入力形式が正しくありません',
       'ago.now': 'たった今', 'ago.min': '{n}分前', 'ago.hour': '{n}時間前', 'ago.day': '{n}日前',
       'faq.h': 'よくある質問',
       'faq.q1': '招待コードはどこで見つけますか？',
@@ -978,6 +1125,7 @@
       'err.load': '無法載入列表，請稍後再試一次。', 'err.retry': '重新載入',
       'err.generic': '失敗了，請稍後再試一次。',
       'err.dupe': '這個邀請碼已經有人張貼。', 'err.rate': '請稍後再試。',
+      'err.format': '格式不正確',
       'ago.now': '剛剛', 'ago.min': '{n} 分鐘前', 'ago.hour': '{n} 小時前', 'ago.day': '{n} 天前',
       'faq.h': '常見問題',
       'faq.q1': '邀請碼在哪裡找？',
@@ -1038,6 +1186,7 @@
   function toast(msg) {
     var box = document.getElementById('toast');
     box.textContent = msg;
+    if (String(msg).length > 22) box.classList.add('multi'); else box.classList.remove('multi');
     box.classList.add('show');
     clearTimeout(toast._t);
     toast._t = setTimeout(function () { box.classList.remove('show'); }, 1900);
@@ -1161,7 +1310,8 @@
     svcBadge.appendChild(document.createTextNode(svcLabel(it.s)));
     top.appendChild(svcBadge);
     /* 만료 신고 1회 이상이면 빨간 딱지로 즉시 표시(흐림·정렬·삭제 기준은 3회 그대로) */
-    var repN = Math.max(Number(it.x) || 0, Number(it.g) || 0);
+    /* 단 상단에서 확인한 코드(FEAT_CODE, HZIVTM)는 장난·오클릭 신고로 빨간 딱지가 붙지 않게 보호한다 */
+    var repN = it.c === FEAT_CODE ? 0 : Math.max(Number(it.x) || 0, Number(it.g) || 0);
     if (repN >= 1) top.appendChild(el('span', 'chip2 repx', fmt(t('card.repx'), repN)));
     if (isDead(it)) top.appendChild(el('span', 'chip2 gone', t('card.dead')));
     else if (typeof it.r === 'number') top.appendChild(el('span', 'chip2' + (it.r > 0 ? '' : ' gone'), it.r > 0 ? fmt(t('card.left'), it.r) : t('card.gone')));
@@ -1429,6 +1579,7 @@
       var d = D[lang] || D.ko;
       if (k && k in d) o.textContent = d[k];
     });
+    syncCodeHint();
     buildTabs();
     render();
     renderComments();
@@ -1458,6 +1609,18 @@
   }
 
   /* --- form --- */
+  /* 고른 서비스에 맞는 입력 예시를 코드 칸 placeholder 로 보여 준다 */
+  function syncCodeHint() {
+    var sel = document.getElementById('svc');
+    var name = '';
+    if (sel) {
+      var nameBox = document.getElementById('svcName');
+      name = sel.value === '__custom' ? (nameBox ? nameBox.value : '') : sel.value;
+    }
+    var box = document.getElementById('code');
+    if (!box) return;
+    box.setAttribute('placeholder', fmtHint(name));
+  }
   function initForm() {
     var sel = document.getElementById('svc');
     KNOWN.forEach(function (k) {
@@ -1471,7 +1634,10 @@
 
     sel.addEventListener('change', function () {
       document.getElementById('customWrap').hidden = sel.value !== '__custom';
+      syncCodeHint();
     });
+    var nameBox = document.getElementById('svcName');
+    if (nameBox) nameBox.addEventListener('input', syncCodeHint);
 
     document.getElementById('regForm').addEventListener('submit', function (ev) {
       ev.preventDefault();
@@ -1481,6 +1647,8 @@
       var code = document.getElementById('code').value.trim();
       if (!svcName) { toast(t('err.svc')); return; }
       if (!code) { toast(t('err.code')); return; }
+      /* 서버와 같은 형식 검사를 먼저 해서, 잘못된 링크·문장은 그 자리에서 4개국 문구로 알려 준다 */
+      if (!fmtOk(svcName, code)) { toast(t('err.format') + ' · ' + fmtHint(svcName)); return; }
       var remRaw = document.getElementById('rem').value.trim();
       var payload = {
         service: svcName,
