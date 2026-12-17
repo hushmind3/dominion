@@ -440,27 +440,33 @@
   .guide-box a { color: #cfd5ff; }
   .guide-box code { color: #dfe3ff; font-size: 12px; }
 
-  /* 추천 AI 툴 — 코드 등록 폼 바로 아래 아이콘 그리드 (오른쪽 컬럼) */
+  /* 추천 AI 툴 — 코드 등록 폼 바로 아래 아이콘 그리드 (오른쪽 컬럼 · 29개 컴팩트) */
   .rec {
     margin-top: 12px; border: 1px solid var(--line); border-radius: 16px;
-    background: linear-gradient(180deg, var(--panel), var(--bg-soft)); padding: 13px 10px 9px;
+    background: linear-gradient(180deg, var(--panel), var(--bg-soft)); padding: 13px 9px 9px;
   }
   .rec-h { margin: 0 2px 8px; color: var(--text); font-size: 13.5px; font-weight: 800; letter-spacing: -.01em; }
-  .rec-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
+  .rec-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px 2px; }
   .rec-a {
-    display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0;
-    padding: 7px 2px 6px; border-radius: 10px; text-decoration: none; color: var(--muted);
+    display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0;
+    padding: 6px 1px 5px; border-radius: 9px; text-decoration: none; color: var(--muted);
     transition: background .15s ease, color .15s ease;
   }
   .rec-a:hover { background: rgba(255,255,255,.06); color: var(--text); }
   .rec-a:focus-visible { outline: 2px solid rgba(125,140,255,.6); outline-offset: 1px; }
-  .rec-ico { display: block; width: 38px; height: 38px; border-radius: 10px; object-fit: cover; flex: 0 0 auto; background: rgba(255,255,255,.06); }
+  .rec-ico { display: block; width: 34px; height: 34px; border-radius: 9px; object-fit: cover; flex: 0 0 auto; background: rgba(255,255,255,.06); }
   .rec-nm {
-    display: block; width: 100%; text-align: center; color: inherit; font-size: 10.5px; font-weight: 700;
-    line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    display: block; width: 100%; text-align: center; color: inherit; font-size: 9px; font-weight: 700;
+    line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.01em;
   }
   .rec-note { margin: 7px 2px 2px; color: var(--dim); font-size: 10px; line-height: 1.4; }
   [dir="rtl"] .rec-nm { direction: ltr; unicode-bidi: isolate; }
+  @media (max-width: 420px) {
+    .rec-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; }
+    .rec-a { padding: 5px 0 4px; gap: 3px; }
+    .rec-ico { width: 32px; height: 32px; border-radius: 8px; }
+    .rec-nm { font-size: 9px; }
+  }
 
   /* 자주 묻는 질문 */
   .faq { padding: 6px 0 54px; }
@@ -786,49 +792,121 @@
         <section class="rec" aria-labelledby="rec-h">
           <h2 class="rec-h" id="rec-h" data-i18n="rec.t">추천 AI 툴</h2>
           <div class="rec-grid">
-            <a class="rec-a" href="/go/genspark" target="_blank" rel="noopener noreferrer sponsored">
-              <img class="rec-ico" src="/assets/affil/genspark.webp" alt="" width="38" height="38" loading="lazy" decoding="async" />
+            <a class="rec-a" href="/go/genspark" target="_blank" rel="noopener noreferrer sponsored" aria-label="Genspark" title="Genspark">
+              <img class="rec-ico" src="/assets/affil/genspark.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
               <span class="rec-nm">Genspark</span>
             </a>
-            <a class="rec-a" href="/go/bolt" target="_blank" rel="noopener noreferrer sponsored">
-              <img class="rec-ico" src="/assets/affil/bolt.webp" alt="" width="38" height="38" loading="lazy" decoding="async" />
+            <a class="rec-a" href="/go/bolt" target="_blank" rel="noopener noreferrer sponsored" aria-label="Bolt" title="Bolt">
+              <img class="rec-ico" src="/assets/affil/bolt.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
               <span class="rec-nm">Bolt</span>
             </a>
-            <a class="rec-a" href="/go/replit" target="_blank" rel="noopener noreferrer sponsored">
-              <img class="rec-ico" src="/assets/affil/replit.webp" alt="" width="38" height="38" loading="lazy" decoding="async" />
+            <a class="rec-a" href="/go/replit" target="_blank" rel="noopener noreferrer sponsored" aria-label="Replit" title="Replit">
+              <img class="rec-ico" src="/assets/affil/replit.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
               <span class="rec-nm">Replit</span>
             </a>
-            <a class="rec-a" href="/go/higgsfield" target="_blank" rel="noopener noreferrer sponsored">
-              <img class="rec-ico" src="/assets/affil/higgsfield.webp" alt="" width="38" height="38" loading="lazy" decoding="async" />
+            <a class="rec-a" href="/go/higgsfield" target="_blank" rel="noopener noreferrer sponsored" aria-label="Higgsfield" title="Higgsfield">
+              <img class="rec-ico" src="/assets/affil/higgsfield.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
               <span class="rec-nm">Higgsfield</span>
             </a>
-            <a class="rec-a" href="/go/fireflies" target="_blank" rel="noopener noreferrer sponsored">
-              <img class="rec-ico" src="/assets/affil/fireflies.webp" alt="" width="38" height="38" loading="lazy" decoding="async" />
+            <a class="rec-a" href="/go/fireflies" target="_blank" rel="noopener noreferrer sponsored" aria-label="Fireflies" title="Fireflies">
+              <img class="rec-ico" src="/assets/affil/fireflies.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
               <span class="rec-nm">Fireflies</span>
             </a>
-            <a class="rec-a" href="/go/chatbase" target="_blank" rel="noopener noreferrer sponsored">
-              <img class="rec-ico" src="/assets/affil/chatbase.webp" alt="" width="38" height="38" loading="lazy" decoding="async" />
+            <a class="rec-a" href="/go/chatbase" target="_blank" rel="noopener noreferrer sponsored" aria-label="Chatbase" title="Chatbase">
+              <img class="rec-ico" src="/assets/affil/chatbase.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
               <span class="rec-nm">Chatbase</span>
             </a>
-            <a class="rec-a" href="/go/relevance" target="_blank" rel="noopener noreferrer sponsored">
-              <img class="rec-ico" src="/assets/affil/relevance.webp" alt="" width="38" height="38" loading="lazy" decoding="async" />
+            <a class="rec-a" href="/go/relevance" target="_blank" rel="noopener noreferrer sponsored" aria-label="Relevance" title="Relevance">
+              <img class="rec-ico" src="/assets/affil/relevance.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
               <span class="rec-nm">Relevance</span>
             </a>
-            <a class="rec-a" href="/go/botpress" target="_blank" rel="noopener noreferrer sponsored">
-              <img class="rec-ico" src="/assets/affil/botpress.webp" alt="" width="38" height="38" loading="lazy" decoding="async" />
+            <a class="rec-a" href="/go/botpress" target="_blank" rel="noopener noreferrer sponsored" aria-label="Botpress" title="Botpress">
+              <img class="rec-ico" src="/assets/affil/botpress.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
               <span class="rec-nm">Botpress</span>
             </a>
-            <a class="rec-a" href="/go/elai" target="_blank" rel="noopener noreferrer sponsored">
-              <img class="rec-ico" src="/assets/affil/elai.webp" alt="" width="38" height="38" loading="lazy" decoding="async" />
+            <a class="rec-a" href="/go/elai" target="_blank" rel="noopener noreferrer sponsored" aria-label="Elai" title="Elai">
+              <img class="rec-ico" src="/assets/affil/elai.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
               <span class="rec-nm">Elai</span>
             </a>
-            <a class="rec-a" href="/go/kreadoai" target="_blank" rel="noopener noreferrer sponsored">
-              <img class="rec-ico" src="/assets/affil/kreadoai.webp" alt="" width="38" height="38" loading="lazy" decoding="async" />
+            <a class="rec-a" href="/go/kreadoai" target="_blank" rel="noopener noreferrer sponsored" aria-label="KreadoAI" title="KreadoAI">
+              <img class="rec-ico" src="/assets/affil/kreadoai.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
               <span class="rec-nm">KreadoAI</span>
             </a>
-            <a class="rec-a" href="/go/artisan" target="_blank" rel="noopener noreferrer sponsored">
-              <img class="rec-ico" src="/assets/affil/artisan.webp" alt="" width="38" height="38" loading="lazy" decoding="async" />
+            <a class="rec-a" href="/go/artisan" target="_blank" rel="noopener noreferrer sponsored" aria-label="Artisan" title="Artisan">
+              <img class="rec-ico" src="/assets/affil/artisan.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
               <span class="rec-nm">Artisan</span>
+            </a>
+            <a class="rec-a" href="/go/mobbin" target="_blank" rel="noopener noreferrer sponsored" aria-label="Mobbin" title="Mobbin">
+              <img class="rec-ico" src="/assets/affil/mobbin.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
+              <span class="rec-nm">Mobbin</span>
+            </a>
+            <a class="rec-a" href="/go/simpleink" target="_blank" rel="noopener noreferrer sponsored" aria-label="Simple.ink" title="Simple.ink">
+              <img class="rec-ico" src="/assets/affil/simpleink.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
+              <span class="rec-nm">Simple.ink</span>
+            </a>
+            <a class="rec-a" href="/go/sparkreceipt" target="_blank" rel="noopener noreferrer sponsored" aria-label="SparkReceipt" title="SparkReceipt">
+              <img class="rec-ico" src="/assets/affil/sparkreceipt.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
+              <span class="rec-nm">SparkReceipt</span>
+            </a>
+            <a class="rec-a" href="/go/scisummary" target="_blank" rel="noopener noreferrer sponsored" aria-label="SciSummary" title="SciSummary">
+              <img class="rec-ico" src="/assets/affil/scisummary.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
+              <span class="rec-nm">SciSummary</span>
+            </a>
+            <a class="rec-a" href="/go/rybbit" target="_blank" rel="noopener noreferrer sponsored" aria-label="Rybbit" title="Rybbit">
+              <img class="rec-ico" src="/assets/affil/rybbit.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
+              <span class="rec-nm">Rybbit</span>
+            </a>
+            <a class="rec-a" href="/go/flowlu" target="_blank" rel="noopener noreferrer sponsored" aria-label="Flowlu" title="Flowlu">
+              <img class="rec-ico" src="/assets/affil/flowlu.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
+              <span class="rec-nm">Flowlu</span>
+            </a>
+            <a class="rec-a" href="/go/hyros" target="_blank" rel="noopener noreferrer sponsored" aria-label="Hyros" title="Hyros">
+              <img class="rec-ico" src="/assets/affil/hyros.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
+              <span class="rec-nm">Hyros</span>
+            </a>
+            <a class="rec-a" href="/go/winston" target="_blank" rel="noopener noreferrer sponsored" aria-label="Winston AI" title="Winston AI">
+              <img class="rec-ico" src="/assets/affil/winston.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
+              <span class="rec-nm">Winston</span>
+            </a>
+            <a class="rec-a" href="/go/zcal" target="_blank" rel="noopener noreferrer sponsored" aria-label="zcal" title="zcal">
+              <img class="rec-ico" src="/assets/affil/zcal.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
+              <span class="rec-nm">zcal</span>
+            </a>
+            <a class="rec-a" href="/go/datafast" target="_blank" rel="noopener noreferrer sponsored" aria-label="DataFast" title="DataFast">
+              <img class="rec-ico" src="/assets/affil/datafast.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
+              <span class="rec-nm">DataFast</span>
+            </a>
+            <a class="rec-a" href="/go/unicorn" target="_blank" rel="noopener noreferrer sponsored" aria-label="Unicorn" title="Unicorn">
+              <img class="rec-ico" src="/assets/affil/unicorn.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
+              <span class="rec-nm">Unicorn</span>
+            </a>
+            <a class="rec-a" href="/go/emailoctopus" target="_blank" rel="noopener noreferrer sponsored" aria-label="EmailOctopus" title="EmailOctopus">
+              <img class="rec-ico" src="/assets/affil/emailoctopus.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
+              <span class="rec-nm">EmailOctopus</span>
+            </a>
+            <a class="rec-a" href="/go/quso" target="_blank" rel="noopener noreferrer sponsored" aria-label="quso.ai" title="quso.ai">
+              <img class="rec-ico" src="/assets/affil/quso.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
+              <span class="rec-nm">quso.ai</span>
+            </a>
+            <a class="rec-a" href="/go/syllaby" target="_blank" rel="noopener noreferrer sponsored" aria-label="Syllaby" title="Syllaby">
+              <img class="rec-ico" src="/assets/affil/syllaby.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
+              <span class="rec-nm">Syllaby</span>
+            </a>
+            <a class="rec-a" href="/go/docsbot" target="_blank" rel="noopener noreferrer sponsored" aria-label="DocsBot" title="DocsBot">
+              <img class="rec-ico" src="/assets/affil/docsbot.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
+              <span class="rec-nm">DocsBot</span>
+            </a>
+            <a class="rec-a" href="/go/signaturely" target="_blank" rel="noopener noreferrer sponsored" aria-label="Signaturely" title="Signaturely">
+              <img class="rec-ico" src="/assets/affil/signaturely.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
+              <span class="rec-nm">Signaturely</span>
+            </a>
+            <a class="rec-a" href="/go/combochat" target="_blank" rel="noopener noreferrer sponsored" aria-label="Combochat" title="Combochat">
+              <img class="rec-ico" src="/assets/affil/combochat.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
+              <span class="rec-nm">Combochat</span>
+            </a>
+            <a class="rec-a" href="/go/tenbrain" target="_blank" rel="noopener noreferrer sponsored" aria-label="Tenbrain" title="Tenbrain">
+              <img class="rec-ico" src="/assets/affil/tenbrain.webp" alt="" width="34" height="34" loading="lazy" decoding="async" />
+              <span class="rec-nm">Tenbrain</span>
             </a>
           </div>
           <p class="rec-note" data-i18n="rec.note">제휴 링크가 포함되어 있습니다</p>
