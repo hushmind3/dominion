@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-17T07:50:00+09:00",
+  "generatedAt": "2026-12-17T19:50:00+09:00",
   "checkedWindow": "2026-12-02 ~ 12-17 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 2026-12-16 20:05 KST에 마지막으로 조회했습니다(이번 갱신은 2026-12-17 07:50 KST 기준, 신규 GitHub 항목 없음). 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 2026-12-17 19:45 KST에 마지막으로 조회했습니다(이번 갱신은 2026-12-17 19:50 KST 기준, 신규 GitHub 1건 caramel-2 550★). PyTorch 2.16은 릴리스 예정일이 12-17이지만 이 시각까지 PyPI 정식 배포와 GitHub 릴리스 태그(v2.16.0)가 확인되지 않아(rc1~rc4만 존재) 넣지 않았습니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -144,9 +144,78 @@
       "name": "Loyal AI",
       "url": "https://huggingface.co/LoyalAI/loyal-6gb",
       "note": "Loyal 6GB 모델 카드(12-16)"
+    },
+    {
+      "name": "Tencent Hunyuan",
+      "url": "https://hunyuan.tencent.com/research/hy-image35",
+      "note": "Hy Image 3.5 정식판 발표(12-17 02:56 UTC, 2K $0.032)"
+    },
+    {
+      "name": "Maincode",
+      "url": "https://huggingface.co/Maincode/Matilda-Quokka-1-40B",
+      "note": "Matilda Quokka 1 가중치·모델 카드(12-17 공개, Apache 2.0)"
+    },
+    {
+      "name": "LangChain",
+      "url": "https://www.langchain.com/blog/raven-1-evaluating-agent-trajectories",
+      "note": "raven-1 발표(12-16 17:44 UTC)"
+    },
+    {
+      "name": "NAVER",
+      "url": "https://www.navercorp.com/media/pressReleasesDetail?seq=10035002",
+      "note": "버드 출시 보도자료(12-16)"
+    },
+    {
+      "name": "ElevenLabs",
+      "url": "https://elevenlabs.io/blog/voice-design-v4",
+      "note": "Voice Design v4 발표(12-16)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/naklecha/caramel-2",
+      "note": "caramel-2 스타 550개(12-17 19:45 KST 조회)"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-17-tencent-hy-image-3-5",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-17",
+      "title": "Tencent Hy Image 3.5 정식판 (투명 PNG · 세트 이미지 · 시각 지시 편집)",
+      "summary": "텐센트 혼위안이 9월 프리뷰로 내놨던 이미지 생성·편집 모델 Hy Image 3.5의 정식판을 12-17 공개했습니다. 텍스트→이미지·이미지→이미지 기본기를 다듬고 참조 이미지를 최대 5장까지 받으며 최대 2K(2048×2048)로 출력합니다. 새로 붙은 건 세 가지 — 알파 채널이 있는 투명 PNG 생성과 고정밀 배경 제거(머리카락·털·유리·물방울의 반투명까지 보존), 한 아이디어로 스타일이 일관된 세트 이미지 생성, 이미지에 박스·브러시·화살표로 직접 표시하는 시각 지시(visual pointing) 부분 편집입니다. 10개 이상 언어를 지원하고 내부 블라인드 테스트에서 프리뷰보다 30% 이상 나아졌다고 밝혔습니다(3자 검증은 없음). 2K 한 장에 $0.032(위안 0.20)로 출력 이미지에만 과금하고, 위안바오·워크버디·미오라·온솔로·LAP 앱과 텐센트 클라우드 TokenHub API, Hy AI Studio에서 쓸 수 있습니다.",
+      "meta": "2K · 참조 5장 · 투명 PNG·세트 생성·시각 지시 · $0.032/장 · 10+ 언어",
+      "stars": null,
+      "url": "https://hunyuan.tencent.com/research/hy-image35",
+      "urlLabel": "Tencent Hunyuan",
+      "source": "Tencent Hunyuan"
+    },
+    {
+      "id": "ai-2026-12-17-maincode-matilda-quokka-1",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-17",
+      "title": "Maincode Matilda Quokka 1 (Qwen 27B 두 개를 이어 붙인 40B 오픈웨이트)",
+      "summary": "멜버른 Maincode가 39.1B(40B급) 오픈웨이트 추론 모델 Matilda Quokka 1을 Apache 2.0으로 공개했습니다. 처음부터 사전학습하지 않고 Qwen3.8-27B의 앞 44개 층과 Qwen3.6-27B의 뒤 52개 층을 새 Relay 층으로 이어 붙이는 '리트로핏 트랜스포머' 방식이라, 기반 모델 학습에 AMD Instinct MI355X로 약 8,800 GPU시간이 들었고 같은 구조를 처음부터 학습하는 것보다 240~580배 적은 계산이라고 주장합니다. 96층·262,144 토큰 문맥·bfloat16 78.3GB이고, 자체 하네스 24개 벤치 평균 88.1(13개 오픈 모델 중 1위)·수학 93.8·코드와 툴 90.7·SWE-bench Verified 71.2%·Terminal-Bench 2.1 71.2%를 기록했다고 밝혔지만 모두 벤더 자체 측정이고 독립 평가는 아직 없습니다. 추론 깊이를 low·medium·xhigh로 조절할 수 있고, Ollama·LM Studio 기본 빌드로는 안 돌아 vLLM 플러그인이나 trust_remote_code가 필요합니다.",
+      "meta": "Apache 2.0 · 39.1B/96층 · 262K 문맥 · 약 8,800 GPU시간 · BF16 78.3GB",
+      "stars": null,
+      "url": "https://huggingface.co/Maincode/Matilda-Quokka-1-40B",
+      "urlLabel": "Hugging Face",
+      "source": "Maincode"
+    },
+    {
+      "id": "ai-2026-12-17-langchain-raven-1",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-17",
+      "title": "LangChain raven-1 (에이전트 실행 궤적만 읽는 평가 모델)",
+      "summary": "랭체인이 에이전트의 실행 기록(궤적)을 평가하도록 만든 전용 'Trajectory Model' raven-1을 공개했습니다. 수백만 토큰짜리 궤적을 한 번에 읽고 '사용자가 짜증났나', '에이전트가 루프에 빠졌나', '툴 실패에서 복구했나' 같은 여러 질문에 동시에 답하며, 판단 근거가 된 메시지·툴 호출 구간을 함께 돌려줘 바로 확인할 수 있습니다. 같은 정확도 기준으로 Opus 5.5의 90%를 450분의 1 비용에 낸다고 주장하며, 요청당 $0.00075에 입력 100만 토큰당 $0.0025(20만 토큰 초과분은 20% 요율)입니다. 공개 시점에 LangSmith 온라인 평가와 OpenRouter에서 무료로 쓸 수 있게 열었습니다.",
+      "meta": "$0.00075/요청 · Opus 5.5 정확도 90%를 1/450 비용 · 근거 구간 반환",
+      "stars": null,
+      "url": "https://www.langchain.com/blog/raven-1-evaluating-agent-trajectories",
+      "urlLabel": "LangChain Blog",
+      "source": "LangChain"
+    },
     {
       "id": "ai-2026-12-17-meta-muse-video-2-image-2",
       "cat": "frontier",
@@ -211,6 +280,45 @@
       "url": "https://cohere.com/blog/parse-5-1",
       "urlLabel": "Cohere Blog",
       "source": "Cohere"
+    },
+    {
+      "id": "ai-2026-12-16-naver-bird",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-16",
+      "title": "네이버 버드 (검색·예약·구매·길찾기까지 대신 하는 일상 AI 에이전트)",
+      "summary": "네이버가 개인형 AI 에이전트 앱 '버드(Bird)'를 12-16 구글플레이·앱스토어에 출시했습니다. 쇼핑·예약·지도·캘린더·메일을 네이버 자체 API로 묶어 한 대화창에서 처리하는 게 강점으로, 쿠폰 적용 최저가 비교나 예약 가능 객실·가격 조회에서 다른 AI 에이전트보다 최대 8배 빠른 실행력을 보였다고 회사가 밝혔습니다. 두 달마다 가는 미용실 예약을 먼저 제안하고, 예약이 끝나면 캘린더 등록과 지도 경로 안내까지 이어서 처리합니다. 결제·예약 확정·로그인·본인 인증은 반드시 사용자 최종 승인을 거치게 했고, 대화·기억·연결 정보는 사용자별로 분리한 키로 암호화해 보관합니다. 만 19세 이상 실명·휴대전화 인증이 필요하고 친구 초대 방식으로 이용자를 늘려 가며, 출시 첫날 시연 기사에서는 응답에 30초~1분이 걸리고 전화 대리 예약은 안 된다는 점이 한계로 지적됐습니다.",
+      "meta": "네이버 자체 API 연동 · 최대 8배 빠른 실행 · 결제는 최종 승인 · 19세 이상 초대제",
+      "stars": null,
+      "url": "https://www.navercorp.com/media/pressReleasesDetail?seq=10035002",
+      "urlLabel": "NAVER 보도자료",
+      "source": "네이버"
+    },
+    {
+      "id": "ai-2026-12-16-elevenlabs-voice-design-v4",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-16",
+      "title": "ElevenLabs Voice Design v4 (억양과 말버릇까지 잡는 보이스 설계 모델)",
+      "summary": "일레븐랩스가 ElevenCreative에 Voice Design v4를 넣었습니다. 설명문만 넣으면 Eleven v4용 목소리를 만들어 주는데, '영국식'·'미국식' 같은 큰 분류 대신 스코스·요크셔·호주 억양처럼 구체적인 지역 억양을 잡아내고, 속삭임·혀짧은 발음·쉰 목소리 같은 디테일이 다시 생성해도 유지됩니다. 이미 가진 목소리를 다른 억양·나이·캐릭터로 바꾸는 리믹스와 배경 소음을 지워 스튜디오 녹음처럼 만드는 리믹스도 지원합니다. 자체 블라인드 청취 테스트(7개 언어·2,646회 비교)에서 v3 대비 자연스러움 77% 승률 등으로 앞섰다고 밝혔습니다.",
+      "meta": "7개 언어 2,646회 블라인드 · v3 대비 자연스러움 77% · 리믹스·노이즈 제거",
+      "stars": null,
+      "url": "https://elevenlabs.io/blog/voice-design-v4",
+      "urlLabel": "ElevenLabs Blog",
+      "source": "ElevenLabs"
+    },
+    {
+      "id": "ai-2026-12-16-github-caramel-2",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-16",
+      "title": "naklecha/caramel-2 (맥북에서 오프라인으로 도는 1.1B 음성 합성)",
+      "summary": "맥북에서 인터넷 없이 도는 1.1B 텍스트→음성 모델입니다. 영어 남녀 목소리 두 개와 normal·thinking·happy·excited·serious·shout 6가지 톤, <p:200> 같은 일시정지 태그를 지원하고 웃음·한숨·더듬는 말투를 텍스트에 쓴 대로 냅니다. 파이썬에서 스트리밍으로 재생돼 애플 M3 Pro에서 첫 소리가 약 0.2초 만에 나고 48kHz WAV로 저장하며, 가중치는 허깅페이스에 올라가 있고 상업적 사용도 무료입니다. 저장소를 만든 2026-12-16 하루 만에 550★를 받았습니다.",
+      "meta": "1.1B · 오프라인 맥 실행 · 6톤·일시정지·웃음 · 550★",
+      "stars": 550,
+      "url": "https://github.com/naklecha/caramel-2",
+      "urlLabel": "GitHub",
+      "source": "GitHub"
     },
     {
       "id": "ai-2026-12-16-perplexity-hydra-1-flash",
