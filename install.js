@@ -33,25 +33,75 @@
       android: '開啟瀏覽器選單(⋮) →「安裝應用」(或「加入主畫面」)。',
       desktop: '點擊網址列右側的安裝圖示即可。',
       close: '關閉'
+    },
+    'zh-TW': {
+      btn: '加到手機',
+      ios: '點擊分享按鈕(□↑) →「加入主畫面」即可像應用一樣使用。',
+      android: '開啟瀏覽器選單(⋮) →「安裝應用」(或「加入主畫面」)。',
+      desktop: '點擊網址列右側的安裝圖示即可。',
+      close: '關閉'
+    },
+    es: {
+      btn: 'Añadir al teléfono',
+      ios: 'Toca Compartir (□↑) y luego «Añadir a pantalla de inicio».',
+      android: 'Abre el menú del navegador (⋮) y toca «Instalar aplicación» (o «Añadir a pantalla de inicio»).',
+      desktop: 'Haz clic en el icono de instalar a la derecha de la barra de direcciones.',
+      close: 'Cerrar'
+    },
+    ar: {
+      btn: 'أضف إلى الهاتف',
+      ios: 'اضغط مشاركة (□↑) ثم «إضافة إلى الشاشة الرئيسية».',
+      android: 'افتح قائمة المتصفح (⋮) واضغط «تثبيت التطبيق» (أو «إضافة إلى الشاشة الرئيسية»).',
+      desktop: 'اضغط أيقونة التثبيت على يمين شريط العنوان.',
+      close: 'إغلاق'
+    },
+    hi: {
+      btn: 'फ़ोन में जोड़ें',
+      ios: 'शेयर (□↑) दबाएँ, फिर «होम स्क्रीन में जोड़ें» चुनें।',
+      android: 'ब्राउज़र मेन्यू (⋮) खोलें और «ऐप इंस्टॉल करें» (या «होम स्क्रीन में जोड़ें») दबाएँ।',
+      desktop: 'ऐड्रेस बार के दाईं ओर इंस्टॉल आइकन दबाएँ।',
+      close: 'बंद करें'
+    },
+    pt: {
+      btn: 'Adicionar ao telefone',
+      ios: 'Toque em Compartilhar (□↑) e depois em «Adicionar à Tela de Início».',
+      android: 'Abra o menu do navegador (⋮) e toque em «Instalar app» (ou «Adicionar à tela inicial»).',
+      desktop: 'Clique no ícone de instalação à direita da barra de endereços.',
+      close: 'Fechar'
+    },
+    fr: {
+      btn: 'Ajouter au téléphone',
+      ios: 'Touchez Partager (□↑) puis « Sur l’écran d’accueil ».',
+      android: 'Ouvrez le menu du navigateur (⋮) et touchez « Installer l’application » (ou « Ajouter à l’écran d’accueil »).',
+      desktop: 'Cliquez sur l’icône d’installation à droite de la barre d’adresse.',
+      close: 'Fermer'
     }
   };
 
   function normLang(v) {
     if (!v) return null;
+    if (window.__LANGNORM) return window.__LANGNORM(v);
     v = String(v).toLowerCase();
+    if (v.indexOf('zh') === 0) return 'zh-TW';
     if (v.indexOf('ko') === 0) return 'ko';
     if (v.indexOf('en') === 0) return 'en';
     if (v.indexOf('ja') === 0) return 'ja';
-    if (v.indexOf('zh') === 0) return 'zh';
+    if (v.indexOf('es') === 0) return 'es';
+    if (v.indexOf('ar') === 0) return 'ar';
+    if (v.indexOf('hi') === 0) return 'hi';
+    if (v.indexOf('pt') === 0) return 'pt';
+    if (v.indexOf('fr') === 0) return 'fr';
     return null;
   }
 
+  /* 페이지가 정한 언어(9개국어 자동 감지 결과)를 그대로 쓴다 */
   function lang() {
-    var picked = normLang(new URLSearchParams(location.search).get('lang'));
+    var picked = normLang(window.__PICKED_LANG);
+    if (!picked) picked = normLang(new URLSearchParams(location.search).get('lang'));
     if (!picked) { try { picked = normLang(localStorage.getItem('invites-lang')); } catch (e) {} }
     if (!picked) {
       var list = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || ''];
-      for (var i = 0; i < list.length; i++) { var n = normLang(list[i]); if (n) { picked = n; break; } }
+      for (var j = 0; j < list.length; j++) { var n = normLang(list[j]); if (n) { picked = n; break; } }
     }
     return picked || 'ko';
   }
@@ -133,10 +183,10 @@
     btn.innerHTML = SVG + '<span>' + label() + '</span>';
     btn.addEventListener('click', onClick);
 
-    // 초대코드 보드: 제목·설명과 언어 버튼 사이(한국어 버튼 바로 왼쪽)
-    var langbar = document.querySelector('.ib-row .langbar');
-    if (langbar && langbar.parentNode) {
-      langbar.parentNode.insertBefore(btn, langbar);
+    // 초대코드 보드: 제목·설명과 🌐 언어 선택기 사이
+    var langbox = document.querySelector('.ib-row .langsel-wrap') || document.querySelector('.ib-row .langbar');
+    if (langbox && langbox.parentNode) {
+      langbox.parentNode.insertBefore(btn, langbox);
       return;
     }
 
@@ -172,7 +222,10 @@
     paint();
     if (standalone) { if (btn) btn.hidden = true; }
     else if (isIOS || isMobile || isChromium) showBtn();   // 프롬프트 전에도 버튼은 보여 주고, 없으면 안내로 잇는다
-    // 언어 버튼을 누르면 설치 버튼 라벨도 같이 바뀐다
+    // 언어를 바꾸면 설치 버튼 라벨도 같이 바뀐다(셀렉트 change + 예전 버튼 클릭 모두)
+    document.addEventListener('change', function (ev) {
+      if (ev.target && ev.target.id === 'langSel') setTimeout(paint, 0);
+    });
     document.addEventListener('click', function (ev) {
       var b = ev.target && ev.target.closest ? ev.target.closest('[data-lang]') : null;
       if (b) setTimeout(paint, 0);
