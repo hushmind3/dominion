@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-17T19:50:00+09:00",
-  "checkedWindow": "2026-12-02 ~ 12-17 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 2026-12-17 19:45 KST에 마지막으로 조회했습니다(이번 갱신은 2026-12-17 19:50 KST 기준, 신규 GitHub 1건 caramel-2 550★). PyTorch 2.16은 릴리스 예정일이 12-17이지만 이 시각까지 PyPI 정식 배포와 GitHub 릴리스 태그(v2.16.0)가 확인되지 않아(rc1~rc4만 존재) 넣지 않았습니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "generatedAt": "2026-12-18T07:50:00+09:00",
+  "checkedWindow": "2026-12-02 ~ 12-18 KST",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 2026-12-18 07:45 KST에 마지막으로 조회했습니다(이번 갱신은 2026-12-18 07:50 KST 기준, AI 모델·툴 4건과 GitHub 2건 Sharkode 301★·siri-llm 1,478★ 추가). Mistral 5 Nano·Flash와 Meta Muse Realtime Voice는 12-17 현지 발표라 이번 회차에 들어갔고, 12-18 보도로 도는 Baidu ERNIE 5.5 Flash Base(가중치 10-21)·Meituan LongCat-2.5(11-04)·Anthropic Claude Haiku 5.5(10-07)는 실제 공개일이 지난 모델이라 넣지 않았습니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -174,9 +174,99 @@
       "name": "GitHub API",
       "url": "https://api.github.com/repos/naklecha/caramel-2",
       "note": "caramel-2 스타 550개(12-17 19:45 KST 조회)"
+    },
+    {
+      "name": "Mistral AI",
+      "url": "https://mistral.ai/news/mistral-5/",
+      "note": "Mistral 5 Nano · Flash(NemoChonk) 공식 발표(12-17, 개정 MIT)"
+    },
+    {
+      "name": "Meta AI",
+      "url": "https://research.meta.ai/blog/muse-realtime-voice",
+      "note": "Muse Realtime Voice 공식 발표(12-17)"
+    },
+    {
+      "name": "Thinking Machines Lab",
+      "url": "https://thinkingmachines.ai/news/inkling-interaction/",
+      "note": "Inkling Interaction 공개(12-17, 무료 플레이그라운드·Interaction API 프리뷰)"
+    },
+    {
+      "name": "LlamaIndex",
+      "url": "https://www.llamaindex.ai/blog/introducing-ocria-1-7",
+      "note": "OCRia-1.7 발표(12-17, ParseBench-2 90.09)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/challmy/Sharkode",
+      "note": "Sharkode 301★ · siri-llm 1,478★(2026-12-18 07:45 KST 조회)"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-17-mistral-5-nano-flash",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-17",
+      "title": "Mistral 5 Nano · Flash (95B는 H100 한 장, 422B는 AA 40.4 네모총크)",
+      "summary": "미스트랄이 엔비디아와 함께 사전학습한 Mistral 5 첫 두 모델을 '네모총크(NemoChonk)'라는 이름으로 개정 MIT(Mistral 5 Ecosystem Open-Weight) 라이선스에 공개했습니다. 나노는 95B(7B 활성)로 H100 한 장에서 돌고, 플래시는 422B(24B 활성)로 AA 지능지수 40.4를 내 DeepSeek V4.1 Flash(40.6)·GLM·Qwen 최신 모델과 맞먹으면서 크기는 7분의 1 수준입니다. 둘 다 1M 문맥·이미지 입력·추론 강도 선택을 지원하고, API 가격은 플래시 $0.21/$0.60·나노 $0.105/$0.30(백만 토큰)이며 모델 서비스업이나 연매출 10억 달러 초과 기업만 별도 계약이 필요합니다.",
+      "meta": "개정 MIT · 95B(7B)/422B(24B) · 1M 문맥 · AA 40.4 · $0.21/$0.60(Flash)",
+      "stars": null,
+      "url": "https://mistral.ai/news/mistral-5/",
+      "urlLabel": "Mistral Blog",
+      "source": "Mistral AI"
+    },
+    {
+      "id": "ai-2026-12-17-meta-muse-realtime-voice",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-17",
+      "title": "Meta Muse Realtime Voice (일은 백엔드에 넘기고 대화는 계속하는 음성 모델)",
+      "summary": "메타가 Muse 앱 음성 대화를 굴리던 음성↔음성 모델을 Meta Model API로 열었습니다. 말하는 도중 깊은 추론·툴 호출이 필요한 요청만 Muse 텍스트 모델이나 자기 에이전트로 비동기 위임하고 대화는 끊지 않으며, 결과는 다음 발화에 합쳐 읽어 줍니다. 목소리 200여 개·한국어 포함 11개 언어·응답 지연 200~1000ms 조절을 지원하고, AA 음성대화 지수 87(Gemini Live Duplex 1은 91)로 세션 분당 $0.02이며 LiveKit·Pipecat에서도 바로 쓸 수 있습니다.",
+      "meta": "음성↔음성 · 200+ 목소리 · 11개 언어(한국어) · AA 87 · $0.02/분",
+      "stars": null,
+      "url": "https://research.meta.ai/blog/muse-realtime-voice",
+      "urlLabel": "Meta AI",
+      "source": "Meta Superintelligence Labs"
+    },
+    {
+      "id": "ai-2026-12-17-thinking-machines-inkling-interaction",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-17",
+      "title": "Thinking Machines Inkling Interaction (보고·듣고·말하며 동시에 툴을 돌리는 실시간 모델)",
+      "summary": "미라 무라티의 Thinking Machines가 5월 연구 프리뷰였던 상호작용 모델을 미국 18세 이상 무료 플레이그라운드로 열었습니다. Inkling 2 계열 ~410B(11.6B 활성) 모델이 마이크·카메라를 계속 보면서, 필요할 때 작업을 병렬 브랜치로 갈라 검색·MCP 툴 호출을 하고 결과만 다음 마이크로턴에 합쳐 말을 끊지 않습니다. Interaction API는 디자인 파트너 프리뷰이고 플레이그라운드는 하루 15세션(세션당 최대 6분)이며, 캔버스 산출물은 세션 안에서만 남습니다.",
+      "meta": "~410B(11.6B 활성) · 실시간 시청·청취·발화 · 병렬 툴 브랜치 · 미국 무료 플레이그라운드",
+      "stars": null,
+      "url": "https://thinkingmachines.ai/news/inkling-interaction/",
+      "urlLabel": "Thinking Machines",
+      "source": "Thinking Machines Lab"
+    },
+    {
+      "id": "ai-2026-12-17-llamaindex-ocria-1-7",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-17",
+      "title": "LlamaIndex OCRia-1.7 (차트·표 파싱을 끌어올린 4B·2B 문서 파서)",
+      "summary": "라마인덱스가 LlamaParse에 올린 문서 파싱 모델 OCRia-1.7을 공개했습니다. 4B(Agentic)와 2B(Cost Effective) 두 판으로 차트 판독을 각각 6.3·7.3점 끌어올리고, 값이 붙은 병합 셀·계층 헤더 표를 두 번 읽어 열을 복구하며 필기 주석도 바로잡습니다. 자체 ParseBench-2에서 Agentic이 처음 90점(90.09, 이전 87.49)을 넘었고, LlamaParse에서 페이지당 10크레딧(4B)·3크레딧(2B)에 쓸 수 있습니다.",
+      "meta": "4B/2B · ParseBench-2 90.09(이전 87.49) · 차트 +6.3 · 페이지당 10/3 크레딧",
+      "stars": null,
+      "url": "https://www.llamaindex.ai/blog/introducing-ocria-1-7",
+      "urlLabel": "LlamaIndex",
+      "source": "LlamaIndex"
+    },
+    {
+      "id": "ai-2026-12-17-github-sharkode",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-17",
+      "title": "challmy/Sharkode (폰에서 집 PC의 Codex·Cursor 세션 이어받기)",
+      "summary": "집에 켜 둔 맥·윈도우의 Codex나 Cursor 세션을 폰·태블릿에서 그대로 이어받는 앱입니다. 알림을 눌러 질문 창으로 들어가 음성으로 답하고, 가상 트랙패드·키보드로 파일명을 고치거나 스크린샷을 붙이며, 코드와 도구는 PC에 둔 채 WebRTC로 직접 연결합니다. 12-17 공개 뒤 하루 만에 301★를 받았고 개인·비상업용 라이선스입니다.",
+      "meta": "WebRTC 직결 · Codex/Cursor 원격 조작 · 음성 답변·라이브 액티비티 · 301★",
+      "stars": 301,
+      "url": "https://github.com/challmy/Sharkode",
+      "urlLabel": "GitHub",
+      "source": "GitHub API"
+    },
     {
       "id": "ai-2026-12-17-tencent-hy-image-3-5",
       "cat": "frontier",
@@ -280,6 +370,19 @@
       "url": "https://cohere.com/blog/parse-5-1",
       "urlLabel": "Cohere Blog",
       "source": "Cohere"
+    },
+    {
+      "id": "ai-2026-12-16-github-siri-llm",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-16",
+      "title": "SirilLM/siri-llm (아이폰 Siri 답변·그림을 내 LLM으로 바꾸는 MITM 모듈)",
+      "summary": "Surge·Loon·Quantumult X·Stash·Shadowrocket에서 쓰는 MITM 모듈로, 아이폰 Siri의 일반 질의응답과 이미지 생성을 Grok·Claude·GPT·Gemini·DeepSeek이나 OpenAI/Claude 호환 중계로 바꿔치기합니다. Writing Tools 작성·시각 지능까지 항목별로 켜고 끌 수 있고 검색 출처 카드와 사진 기반 편집도 붙으며 서버는 필요 없습니다. 12-16 공개 뒤 하루 반나절 만에 1,478★를 받았습니다.",
+      "meta": "iOS MITM 모듈 · Siri→자체 LLM · Grok/Claude/GPT/Gemini/DeepSeek · 1,478★",
+      "stars": 1478,
+      "url": "https://github.com/SirilLM/siri-llm",
+      "urlLabel": "GitHub",
+      "source": "GitHub API"
     },
     {
       "id": "ai-2026-12-16-naver-bird",
