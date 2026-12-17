@@ -156,25 +156,35 @@
   .ib-body { padding: 22px 0 52px; }
   /* 필터 탭: 오른쪽 끝이 잘리지 않도록 폭이 모자라면 다음 줄로 내려간다 */
   .tabs { display: flex; flex-wrap: wrap; gap: 6px; row-gap: 7px; padding-bottom: 2px; }
+  /* 서비스 탭 = 앱 아이콘 타일: 아이콘 위, 짧은 이름 아래 (세로 정렬) */
   .tab {
-    appearance: none; flex: 0 0 auto; border: 1px solid var(--line); background: var(--panel);
-    color: var(--muted); font-family: inherit; font-size: 12.8px; font-weight: 650; line-height: 1;
-    padding: 9px 13px; border-radius: 999px; cursor: pointer; white-space: nowrap;
-    display: inline-flex; align-items: center; gap: 6px;
+    appearance: none; flex: 0 0 auto; width: 76px; border: 1px solid var(--line); background: var(--panel);
+    color: var(--muted); font-family: inherit; font-size: 11.5px; font-weight: 700; line-height: 1.2;
+    padding: 9px 5px 7px; border-radius: 14px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 5px;
     transition: border-color .15s ease, color .15s ease, background .15s ease;
   }
   .tab:hover { color: var(--text); border-color: #3a4152; }
   .tab[aria-pressed="true"] { background: var(--accent-soft); border-color: rgba(125,140,255,.5); color: #cfd5ff; }
+  .tab .tab-nm {
+    display: block; width: 100%; text-align: center; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
   .tab .c {
-    margin-left: 1px; padding: 1px 5px; min-width: 17px; border-radius: 999px; text-align: center;
-    background: rgba(255,255,255,.10); color: var(--muted); font-size: 10.5px; font-weight: 700;
-    line-height: 1.3; font-variant-numeric: tabular-nums;
+    margin: 0; padding: 0 4px; min-width: 15px; border-radius: 999px; text-align: center;
+    background: rgba(255,255,255,.10); color: var(--dim); font-size: 10px; font-weight: 700;
+    line-height: 1.5; font-variant-numeric: tabular-nums;
   }
   .tab[aria-pressed="true"] .c { background: rgba(125,140,255,.30); color: #fff; }
 
   /* 서비스 아이콘 (공식 favicon 을 data URI 로 내장) */
   .sico { display: block; width: 16px; height: 16px; border-radius: 4px; object-fit: contain; flex: 0 0 auto; }
-  .tab .sico { width: 15px; height: 15px; }
+  .tab .sico { width: 26px; height: 26px; border-radius: 8px; }
+  .tab .tab-ico {
+    display: flex; align-items: center; justify-content: center; width: 26px; height: 26px;
+    border-radius: 8px; background: rgba(255,255,255,.07); color: var(--muted); font-size: 14px; line-height: 1;
+  }
+  .tab[aria-pressed="true"] .tab-ico { background: rgba(125,140,255,.22); color: #fff; }
   .feat-svc .sico { width: 15px; height: 15px; }
 
   /* 탭 + 정렬·개수: 한 줄에 두고, 폭이 모자라면 다음 줄로 */
@@ -187,7 +197,14 @@
   }
   .count { color: var(--dim); font-size: 12.5px; font-variant-numeric: tabular-nums; margin: 0; white-space: nowrap; }
 
-  .ib-grid { display: grid; grid-template-columns: minmax(0, 1fr) 336px; gap: 18px; align-items: start; }
+  /* 3단: [왼쪽 순위·후기] [가운데 보드] [오른쪽 등록 폼] — 셋 다 1행 상단에 나란히 선다
+     (등록 폼이 보드 아래로 밀리지 않도록 열마다 독립된 그리드 셀로 둔다) */
+  body { --wrap: 1240px; }
+  .ib-grid {
+    display: grid; grid-template-columns: 272px minmax(0, 1fr) 336px;
+    gap: 18px; align-items: start;
+  }
+  .ib-grid > * { min-width: 0; }
   .list { display: grid; gap: 10px; }
 
   .inv {
@@ -255,8 +272,87 @@
   .empty .svcs button:hover { color: var(--text); border-color: rgba(125,140,255,.5); }
   .loading { padding: 18px 4px; color: var(--dim); font-size: 13px; }
 
+  /* ── 왼쪽 AI 순위·후기 패널 ── */
+  .rvp {
+    min-width: 0; align-self: start; overflow: hidden;
+    border: 1px solid var(--line); border-radius: 16px;
+    background: linear-gradient(180deg, var(--panel), var(--bg-soft));
+  }
+  .rvp-head { display: flex; align-items: baseline; gap: 8px; padding: 12px 13px 11px; border-bottom: 1px solid var(--line-soft); }
+  .rvp-title { margin: 0; color: var(--text); font-size: 13.5px; font-weight: 800; letter-spacing: -.01em; }
+  .rvp-legend { margin-left: auto; color: var(--dim); font-size: 10.5px; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .rvp-list { list-style: none; margin: 0; padding: 0; }
+  .rvp-row {
+    display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 2px 6px;
+    padding: 7px 11px; border-top: 1px solid var(--line-soft);
+  }
+  .rvp-row:first-child { border-top: 0; }
+  .rvp-row.top { background: linear-gradient(90deg, rgba(255,205,110,.10), rgba(255,205,110,.01) 70%, transparent); }
+  .rvp-no { color: var(--dim); font-size: 11px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+  .rvp-no.medal { font-size: 15px; line-height: 1; }
+  /* 아이콘 위 · 짧은 이름 아래 */
+  .rvp-tile { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+  .rvp-tile .sico { width: 24px; height: 24px; border-radius: 7px; }
+  .rvp-nm {
+    max-width: 100%; color: var(--text); font-size: 11.5px; font-weight: 750; line-height: 1.25;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .rvp-meta { margin-top: 1px; display: flex; align-items: center; gap: 4px; color: var(--dim); font-size: 10px;
+    white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .rvp-stars { color: #ffcf6b; letter-spacing: .03em; }
+  .rvp-votes { justify-self: end; display: inline-flex; gap: 4px; }
+  .rvp-vb {
+    appearance: none; display: inline-flex; align-items: center; gap: 2px; min-height: 26px;
+    padding: 3px 5px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2);
+    color: var(--muted); font-family: inherit; font-size: 10px; font-weight: 700; line-height: 1; cursor: pointer;
+    transition: color .15s ease, border-color .15s ease;
+  }
+  .rvp-vb b { font-variant-numeric: tabular-nums; font-weight: 750; }
+  .rvp-vb:hover:not(:disabled) { color: var(--text); border-color: #3a4152; }
+  .rvp-vb.up:hover:not(:disabled) { color: #9ef0b4; border-color: rgba(120,240,150,.45); }
+  .rvp-vb.down:hover:not(:disabled) { color: #ff9b9b; border-color: rgba(255,120,120,.45); }
+  .rvp-vb.is-voted { opacity: .5; cursor: default; }
+  .rvp-vb:disabled { cursor: progress; }
+  .rvp-loading { padding: 12px 13px; color: var(--dim); font-size: 12px; }
+
+  .rvp-sec { padding: 10px 13px 12px; border-top: 1px solid var(--line-soft); }
+  .rvp-h3 { margin: 0 0 7px; color: var(--muted); font-size: 10.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+  .rvp-feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+  .rvp-fd { padding: 7px 0 0; border-top: 1px dashed var(--line-soft); }
+  .rvp-fd:first-child { border-top: 0; padding-top: 0; }
+  .rvp-fd-top { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; color: var(--dim); font-size: 10.5px; }
+  .rvp-fd-a { color: #cfd5ff; font-size: 11px; font-weight: 750; }
+  .rvp-fd-stars { color: #ffcf6b; letter-spacing: .03em; }
+  .rvp-fd-ai { padding: 0 5px; border: 1px solid rgba(140,255,200,.35); border-radius: 999px;
+    background: rgba(60,200,140,.1); color: #9ef0c4; font-size: 9px; font-weight: 800; }
+  .rvp-fd-when { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .rvp-fd-x { margin: 2px 0 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden; color: #d8dbe4; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+  .rvp-fd-empty { color: var(--dim); font-size: 11.5px; line-height: 1.6; }
+
+  .rvp-form { margin: 0 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+  .rvp-form > summary { list-style: none; display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 11px; cursor: pointer; font-size: 12px; font-weight: 750; color: var(--text); }
+  .rvp-form > summary::-webkit-details-marker { display: none; }
+  .rvp-form > summary .plus { color: var(--dim); }
+  .rvp-form[open] > summary { border-bottom: 1px solid var(--line-soft); }
+  .rvp-f { padding: 10px 11px 12px; display: grid; gap: 7px; }
+  .rvp-f select, .rvp-f input[type="text"] {
+    width: 100%; appearance: none; border: 1px solid var(--line); border-radius: 9px;
+    background: var(--bg-soft); color: var(--text); font-family: inherit; font-size: 12.5px; padding: 8px 9px; line-height: 1.3;
+  }
+  .rvp-f select:focus, .rvp-f input[type="text"]:focus { outline: 2px solid rgba(125,140,255,.45); outline-offset: 1px; }
+  .rvp-f .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+  .rvp-star-row { display: flex; gap: 3px; }
+  .rvp-star { appearance: none; flex: 1 1 0; height: 28px; border: 1px solid var(--line); border-radius: 7px;
+    background: var(--bg-soft); color: #5c6472; font-size: 13px; line-height: 1; cursor: pointer; }
+  .rvp-star[aria-checked="true"] { color: #ffcf6b; border-color: rgba(255,207,107,.5); background: rgba(255,207,107,.1); }
+  .rvp-submit { appearance: none; border: 0; border-radius: 9px; min-height: 34px; background: #fff; color: #0b0f1a;
+    font-family: inherit; font-size: 12.5px; font-weight: 750; cursor: pointer; }
+  .rvp-submit:disabled { opacity: .6; cursor: progress; }
+
   /* 등록 폼 */
-  .reg { position: static; }
+  .reg { position: static; align-self: start; }
   .reg-card {
     border: 1px solid var(--line); border-radius: 16px; background: var(--bg-soft);
     padding: 16px 16px 14px;
@@ -338,9 +434,16 @@
 
   html.i18n-hide .ib-head, html.i18n-hide .ib-body { opacity: 0; }
 
+  @media (max-width: 1180px) {
+    .ib-grid { grid-template-columns: 240px minmax(0, 1fr) 300px; gap: 14px; }
+    .tab { width: 70px; }
+  }
+  /* 1단으로 쌓일 때: 등록 폼 → 순위·후기 → 보드 (폼이 화면 아래로 사라지지 않게) */
   @media (max-width: 900px) {
-    .ib-grid { grid-template-columns: 1fr; }
-    .ib-grid > aside { order: -1; }
+    .ib-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    .ib-grid > .reg { order: 1; }
+    .ib-grid > .rvp { order: 2; }
+    .ib-grid > .boardcol { order: 3; }
   }
   @media (max-width: 560px) {
     .ib-head { padding-top: 18px; }
@@ -386,7 +489,9 @@
     .feat-side .guide { min-height: 40px; display: inline-flex; align-items: center; }
 
     .ib-grid { grid-template-columns: minmax(0, 1fr); }
-    .ib-grid > div, .ib-grid > aside, .list { min-width: 0; }
+    .ib-grid > div, .ib-grid > aside, .ib-grid > section, .list { min-width: 0; }
+    .tab { width: 68px; padding: 8px 4px 6px; }
+    .rvp-more-rows { display: none; }
 
     /* 필터는 한 줄 가로 스크롤 */
     .filterbar { margin-bottom: 10px; gap: 8px; }
@@ -472,7 +577,6 @@
     </a>
     <nav class="nav">
       <a href="/" aria-current="page" style="color:var(--text)">초대코드</a>
-      <a href="/download.html">다운로드</a>
       <a href="/prices.html">중고 시세</a>
       <a href="/ai-trends.html">AI 트렌드</a>
       <a href="/tips.html">팁/정보</a>
@@ -515,20 +619,44 @@
   </div>
 
   <section class="wrap ib-body">
-    <div class="filterbar">
-      <div class="tabs" role="group" aria-label="service filter" id="tabs"></div>
-      <div class="tools">
-        <select class="sort" id="sort" aria-label="sort">
-          <option value="new" data-i18n="sort.new">최신순</option>
-          <option value="used" data-i18n="sort.used">사용 많은 순</option>
-          <option value="left" data-i18n="sort.left">잔여 많은 순</option>
-        </select>
-        <p class="count" id="count"></p>
-      </div>
-    </div>
-
     <div class="ib-grid">
-      <div>
+      <section class="rvp" aria-labelledby="rvp-h">
+        <div class="rvp-head">
+          <h2 class="rvp-title" id="rvp-h" data-i18n="rvp.t">AI 순위 · 후기</h2>
+          <span class="rvp-legend" id="rvpLegend"></span>
+        </div>
+        <ol class="rvp-list" id="rvpRank" aria-live="polite">
+          <li class="rvp-loading" data-i18n="rvp.loading">불러오는 중…</li>
+        </ol>
+        <div class="rvp-sec">
+          <h3 class="rvp-h3" data-i18n="rvp.feed">최신 한 줄 후기</h3>
+          <ul class="rvp-feed" id="rvpFeed"></ul>
+        </div>
+        <details class="rvp-form" id="rvpFormBox">
+          <summary><span data-i18n="rvp.write">한 줄 후기 쓰기</span><span class="plus" aria-hidden="true">＋</span></summary>
+          <form class="rvp-f" id="rvpForm" novalidate>
+            <select id="rvpAgent" aria-label="agent"></select>
+            <div class="rvp-star-row" id="rvpStars" role="radiogroup" aria-label="rating"></div>
+            <input type="text" id="rvpText" maxlength="200" autocomplete="off" placeholder="한 줄 후기" data-i18n-ph="rvp.text.ph" />
+            <input class="hp" type="text" id="rvpHp" tabindex="-1" autocomplete="off" aria-hidden="true" />
+            <button class="rvp-submit" type="submit" id="rvpBtn" data-i18n="rvp.submit">등록</button>
+          </form>
+        </details>
+      </section>
+
+      <div class="boardcol">
+      <div class="filterbar">
+        <div class="tabs" role="group" aria-label="service filter" id="tabs"></div>
+        <div class="tools">
+          <select class="sort" id="sort" aria-label="sort">
+            <option value="new" data-i18n="sort.new">최신순</option>
+            <option value="used" data-i18n="sort.used">사용 많은 순</option>
+            <option value="left" data-i18n="sort.left">잔여 많은 순</option>
+          </select>
+          <p class="count" id="count"></p>
+        </div>
+      </div>
+
         <div class="list" id="list" aria-live="polite">
           <p class="loading" data-i18n="loading">불러오는 중…</p>
         </div>
@@ -653,7 +781,7 @@
     { k: 'vooy', a: ['부이'], l: { ko: 'vooy', en: 'vooy', ja: 'vooy', zh: 'vooy' } },
     { k: 'Click', a: ['클릭'], l: { ko: 'Click', en: 'Click', ja: 'Click', zh: 'Click' } },
     { k: 'Kydanet', a: ['키다넷'], l: { ko: 'Kydanet', en: 'Kydanet', ja: 'Kydanet', zh: 'Kydanet' } },
-    { k: 'Pine Computer', a: ['파인 컴퓨터', '파인컴퓨터'], l: { ko: 'Pine Computer', en: 'Pine Computer', ja: 'Pine Computer', zh: 'Pine Computer' } },
+    { k: 'Pine Computer', a: ['파인 컴퓨터', '파인컴퓨터', '파인', 'Pine'], l: { ko: 'Pine', en: 'Pine', ja: 'Pine', zh: 'Pine' } },
     { k: 'Hyv', a: ['하이브'], l: { ko: 'Hyv', en: 'Hyv', ja: 'Hyv', zh: 'Hyv' } },
     { k: 'Cue', a: ['큐'], l: { ko: 'Cue', en: 'Cue', ja: 'Cue', zh: 'Cue' } },
     { k: 'Claude', a: ['클로드', '클로드 듀엣', '클로드 프로', '클로드 코드'], l: { ko: 'Claude', en: 'Claude', ja: 'Claude', zh: 'Claude' } },
@@ -804,11 +932,11 @@
   }
   /* 서비스별 앱 아이콘: 공식 사이트 favicon(32px PNG 압축 / 원본 SVG)을 data URI 로 내장 */
   var ICONS = {
-    "Meta Muse": "data:image/webp;base64,UklGRgYEAABXRUJQVlA4IPoDAAAQEwCdASowADAAPkkcjEOioaETl2woBISxAE6ZQkFkknvM7W3g8ul5nzxXoN88DzZvZA3mKs8+C/iOBXtD+EP5IcjMurgf2ynHlR5/6D1M9A3z7/0/cJ/lv9I/3vAl/sAhQjjJDgBJHZP/KkrmU+++lqx6PAi/VxJUrio+bXc7UyYb+wkkYoRjqPrZqaPtsOMbiYt1Ip4+c2nISd0f0dF0wAD+/2oOOWaNJn7GvY6wPPfq2SXY01f2hOL/3e3/d/ZiIlUQoJrv1yOqY0pM237liIAdxmhfWhV7todbUWAG2RRoSc3B3HT0tBwZtoYFviQCXz0mIyAX/SARjSURcjBmKi1kdlmlrWoGKihdCK/4P5HkmOl+3/J7j//sxlVTc6irPiXXBjsPes8//yGPIGwNo/Y0pIwOrfd4PLZsmdkmvsQuE+L+oH06bwFzyLhcyDB7FUwL102Xg59hyhq476OkGS2I8L8v8Q78AaiyJ5aFVpzPFZ/0Fq5/vWLZXOP4lW70d847pV20MScy0DOp06l497b6gnuxA3KkFsyrGTO7GQLexfUrFHuL3lHZLbwqNBSuaf1+a+vHdyaj5OxKyzww2EYWNLnXU/pyhmt27emAwBk2nqcflf90557yUNbpfzeiMV43N2nYqa+vcaV+O9UTKXs+antx17rwekv2j70Ym/0Go3G2MfcUn1eQjoetZkKWYEjKmS9Pz81Itnh56HkRPkxwEkvUUO96EK6Iato+lFnqOrwnGEiaB+99cwY3UWsEizSnnAnzHnowsH7g3AcQA4WW9dIqnbWr7VCg8dVpZ+/+0TTwyIHDV0mzZz64S0RcGR2hJq9N3KidH0ohkzRB8bVDL5nB+pi2yS5zv2VXB1ZxJp2ff3kziUETUrJihR4yG+9EZSYZF6v8P34o8/txPSw+L86Uo4uckBTNjf/74zHvQPn09s1/P6aArzF0IcmaTZ/uom1gCm3HMF4cP2KWPvEbBe7Au46GlZl3oEunySFNph74cJbk4roYa7bpIMY9hb/v8o85LFvurbpu3XaQJWodfKM9dlfp3t/TYcxbdbFNU+FfsDrlNaT2zYPetByoOApv7xxn7S+w5z3I4achWDMgw3gydXpYmORgUJqm9Nt6Yhwdwa1qTsQh/Qk5BQ6vfS72l/mKlqsuFz3pSShZ8sfu3uzrbJZo53kwns6OSBOFUu+5diUbGW9xgd9qi0fFj/iZbELcc7L7iid9ZYkSCb3DgBAXKOZLVhAHroejpDjzmargvCsP/dybCCf99vq4+rv2I7LIo5cHDugQes+MGVe37qjKHTB9umqmmlbv/5KpIfgyllBiCQSFlgKUqFt7GiPQTH8PkgQA",
-    "Pickle": "data:image/webp;base64,UklGRpYCAABXRUJQVlA4IIoCAAAQEACdASowADAAPkkci0QioaEXGgZkKASEtgBWHKC/APwA5yS3vSfwz/ID5Iql/XfwjeGfaA26XigbsB1gHoAfsz6Yv7HfCp5JBgPsID1AP7fzGZpf+uPqA0m7tnc64upGhlZJqmDJH/TCLP7Z3dzNnAIKzLfV/mAWFudHywCXlUxTaAuYfK1CAAD+xOwSk9YXfGwdJuYmmuW/49/WepSlEtkjWHWfa6h9S3ndxPcvnbDkdh0dJ0l0XNquRS/4iTRIOSmnTTmGgjue+s7w0SHzyhYKuGe0SysLeQGMXHYdPTqq/2z+PeM/OShnk//GL9HbymLffMXOdN0XQG9vjJRRE3ka0EG4u9oHq+IWpB/WK4eGFKwrcVy7J4HM+7GHkr/9lCz+a/lX7edo4yBfdP5/NoSzswNaWJNwIpgvXvXsW43j7hRD7pnF3uPzFM9P3uLg6jE7XnRXgQ3v2EL/59cbjhBuISG43bZFUC9dLwu/80X9Zv+QG9zZKAPtEB9ZlyW5Y0Ohv4Gm9lzcptHCN2oqvMdOLiozT+uXmnLhNSOxnevmGL9v5x+rBLOa/+jmBIdIknD/U/h5/7zi/C67ZcHVXO+lPv2+H+GQ/DGb8SvpED9LNCClxO/6Uj87TPeUBmFv72E/l+3gzfzvwmWHf5yLqUinX6Sdh+YSz7hutQq10H8Mcbr06Rh5AvqJ3bztegS2O/OH/3Pkup8t52iP+N4/kjSBvqb4w5x+i01ZSwOv0NC0eYH3vKiy+2A4LWgv+Y6PeBU/0g+sIqydb4gPg6+W7CicHMGyYNPJvvLl9LkoRZ3ZgGKWPu6/ymu8tDv4oBBwWgtrXIw+u+4GOQxx/I/GU58G0SAOBTRAAA==",
+    "Meta Muse": "data:image/webp;base64,UklGRiQCAABXRUJQVlA4IBgCAACQCwCdASowADAAPjUWiEMiISEarq1UIANEsoBWGePBC8zws1OsiAPwAtSlimggEHAqbbWclllNfWVoJ+yrPEWS2Yc7Awms8Sg9VtchclZiVyz1/lsT7MHz54rjEm1rzyFM+GdKAAD+/5hOPYB9YTZywFVLmudfi4zrKkSOyu6nIo/h3SA0la9S6IKyaHe91L89+mUi5V2LmrRr7O+wjiC4AaEHDM3nMlqjPbVjVqoTd3MonK32ebtTR6zXeZ5kkPMBM3nzRRLh16KGvVuVCo/9++SEXCqqglRgsDa/lzq6rXEjWvZHalikEK1/q5INcfthCGNPNp+C4gX8/Zz/lX8p/3rPR1gzJaWju+YTkUbdpASMD82fboRJCcYFMm757QBkHNC45TwiqK1nUJ6CP8ky1n2hP4PK/hapt9a4/b2fir8Z7C/CtLywXanLtizRScrUGx3nLDeSHLbVi/j99MvK52F5wm4jFuLWo9CuFtecKMLmU4K9ZGc5RlrP3b/5jz/T+IbgP9ry/2Y1bsuqCO6yUdFPaWLgsqIb8OowE7fqDY8Z25kB7HaPRFVLH9jhdokOCp+8JINq/okt7vLq96SR7ftRlpnZRgOcyWyNCFhr7VnRXl0b3asD60mjeK2ROWS1jmrnLeWZoYZ7+JNPdH5Cv3HTXwovm1FBszLbbiS8fp7TFIly+8EvXBpSI/VpjU9xqALoawhAAA==",
+    "Pickle": "data:image/webp;base64,UklGRtoDAABXRUJQVlA4WAoAAAAQAAAALwAALwAAQUxQSDYAAAABUOO2baT/fzrp3Sprh4iYANbxmOMQ7oV0I7SLEE9CXSLkBeJ7jo0CuCiBibmHtYVtA8evWANWUDggfgMAABASAJ0BKjAAMAA+MRSJQqIhIRcaBZggAwS2AE6ZeNmH3PzIqg/a/vF+HeXF8nfk/qAeIZ0xvMT+wHob/sZ2AH9G/4HWR+g9+1Xpteyv+5/ob0g3GD/MA2Ne+j6D9gn9XP9wOiP1SgImc/4M0I2ps+gKX48JwoqoW3/Z1qV8cJPOXuOlF8xhhBvUNdE0xzzWM2zNB/JymOZfQAD+/+K8SXYBKEa2gh/NBnACex8iViAqyOA3ClE2bcYurn/zI8MNBYVNPa39phWf5WtnZlCZ58H/xe0QJNSpFTZ1EYQgz2rFjetfe8hcIdxg50gmJmjW9hsTuv8Iv2FxGXkecrgzWChvdVwU5B5hoF/jHzcqY2qQiGbcTQXa+1MQPgevbV+oF7OFPVYjMMZsU/VKh8BNzjVmARb76FvzUgfFfZo0q4RJegt5VGoIePinqbeSfvO/vln0ToRAS/lFPXpl//yic/yNPv8GZ5LpIqn1D7mNQ75q6SHsI/0uZoP5eIa3QQqRW+BeJoStL7nb7HbZyhKJH0JlpRu0zn3nNMcr9v6wmK0KabBbhMeaGv1en/cwLqiBj8gM0cBPEHqOOBdPG+L+bPa5G+Nbz4iyuLJv2fhZpXPxi7bV5KhVmu7uf/+cx9Kv/5fyRU+z//6fnSlThy/vT5bWsKl/zmOFX6ithMZXbxLtQ3H1ttn8QjK/f+giLdCNivm0NfXcB0Eo117p4cDJgwErjBRKCN1iF0HUfUFl++9Trv+W+kNfIf8YvmkbwWDxB+x3289L//19S0HxIzlKHK7z9tzvdiENchDPHJ1MP/Hb9RJ9tFTOHyr2ZBIvIUVwfawzSjGgF8Xwf2Jbk3o2YQLWJWeIEcC6me/gtJv08J+MYgtxr3urhhvvX8/waw2JqMc5bgCzZKsVhRvr8touPfwQet5Rn7dbE8YAfE6aHowcQb3WLhYxBvcGx0PBbXSB+hKy/uvYK5ATDIefzKuqvXhvuiRdcyR1xF3++2L7LZMIc3i8nZ5RE/k6BKoEYmNI2xtS20/j+/9DIgWeDanfUkPHx2kM3gf3JSD4WTbQ3F1ixAuhXNKE7hFl1WYnrzW4TqccrBR1jj/ykGip0aqsvLvJpaXEihSQ5d3qZFQQIDNRnNj6RDP9gfGgTDzg2sAwMWlIXxflzZev3S3wVVzNTliSDqjsrTbgmG9j2AAAAA==",
     "Manus": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEX+/v4aGBI2NC+XlpMsKiW3trTn5+fY19aKiYZaWFTHx8WpqKUkIhxMSkUAAABraWb///////96eXb///////9APjkKCAIhHxlgXlqCgX7AwL7g4N9FQz5hYFyhoJ7Av77g398AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uScRAAAAQHRSTlP+/////////////////wD/U8v/A37///////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAqZ6NEAAAAQ9JREFUeNqFU9mOhDAMy9m7FJhhzr3+/yu3g/ZlNQHygJBsJa4Tw2kYJ9ioaRxOMJxhp84DjLBbI0z7hH+wn/vnx22zvy4KTmYbTLl3KDMwZpvQLtEDVaiy0d4FJFCFOWwqUP6TqsnEvzmvQCh4ZQMP2OuDXcaYK73jvsSkgZCInnCTdy8SruI0CoOjaIyo2B5eM/fxTm4G4fmJQl2GNAcN1fRyEU7asPUW1oyuc5XRrh7q4tnSeV919mVEJDQcjcUDp9e2HFMxCHf0rsukV/OlGEtVrKoh+P6bRR6GTBakxsmBr0LmYXmO3QuqJPZD17tIIQpR4b1L7gPI7RG0IO+HQXUrGVZwDqN3GN6j+P8C3AoJMA0//f4AAAAASUVORK5CYII=",
-    "Instinct": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEX+/v7p6empqahqaWiWlZW2tbXIx8fa2tkFBAN5eHeJiYg3NTQsKypJSEdYV1YTEhBBQD9gX15hYF+BgH/AwL8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABD3xHnAAAAQHRSTlP///////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAZKcOoAAAAJtJREFUeNq9U0kSBCEIC6KIa8/2/7eO0302c2urPCVAEgrg7ichUdz88C6E0FRkPAmhf4AxCCG12ZyqkFi4SozKcfWDmUDwXiIjzPiQmPd4DnhBiIoi0AwLW7ytb0C0XUxL31wDhKgQV56D9UhzQK2JRzkzlO9qpclmWOIeYL/qQHbVTqH7Fm8/89q3KJeDvY9wNdfy73zs3mv9AtYnAvNw9p+zAAAAAElFTkSuQmCC",
-    "Keyring": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEXlX1DeKyTr5eiqn5/Zq2DmpoYzHhm1aE5eRDpbSkenhV/JRTz514q4sa/xyHTqJy794pf956b0yoe1rav40nvuNTTMyc/wuWz3SE/4VlI7KSNNNi/zOUL8uKz8eG/teEru1qHoRzTulFXrplb2qG36qI/oVDT8Z2fodz7tilL9w67mZDj6t4v8lYfqu1xCLiiIZU3YqU/ZtHTZwZL7hm71mmloSDmPclrJpHF1Uz1xWU2QRjeGd3OkdGOwgWDcKhyb6wPTAAAAQHRSTlP/////////////////////////////////////////////////////////////////////////////////////73leyQAAAg5JREFUeNqFk4l22jAQRUWApIvQEFmKJK94xcZmDVuWJv//VxnZJO2h7uk7gG296xktD3KPmv4h+iXBrMj9FfE/gPYC06n90isJS3By8XHgLwQBzrsWzTKcz8Oc9sgCdDnXgPLnvAdY5k2oQdZRVACYT4I3zeWWaG00lIpzzioJUTuYh3Y4bFpASg0R7/AKpMLLnvi2I+iDBUBC0dq702mErOJ7DXGVJpEEP6OclD4kbddvk4eNAWOMrUixYxaDZpRkEmxZevJubo7E98GHQr39sAhae4EA9sXH4/r5u2fg/R3g8DwcbrAmI2AYURKyRbAYe97aPeJ6SojvsJi3w6oJSEOEgXARBLnneS4uKasg3rivr+4ZgYMESezallhic+u+mEHJEoifXNddn7EvAkAEK0AvgwV/I3OcHldSvrje2msWnEcgB0QIFeMphPvQQGw3tICfrnv7KwiCzECZIiBULe3GDWrFu5ndPVk/D32ZKgsIlpZ1HaWs3VFcnB/meT7GI04wUUJcssU6H5df48lrjQmoVqqNHL71ZbdEFQ8AZJEy2mbSRg2B3xlhTKVJklKbNZuo6SXAdjbicq/UirZpRcAWmPE2EbNWtgs+dj4l+DN7+IdmFsCajw5qMsHPp5xOj2h2wKRPCOAW4VmwsdNrO46yfz3GVjvH6fWd3UqtiBptz5NropvCcLvdjj4AsmxRGhbP51cAAAAASUVORK5CYII=",
+    "Instinct": "data:image/webp;base64,UklGRqoBAABXRUJQVlA4IJ4BAABwCwCdASowADAAPjEWiUOiISETnAUkIAMEtIBpO7UvKA+oGTy+85lGbGf6j+RWyAfxn/D8v35Y/3HuDfxn+S/5H8vf7RyCn7VFwBcZdJkE/38Q26i5Kc4Z3fKIn5/ZM4HT5bAAAP7+mkTN6hagnemwEhyZ8MQ0ezfwTLFAZvqvjFPm7PwLMLiRJf+znX1/FCpl58iYvZP5nKL1qH47uR78jJV32JwQm0svGujfDehgWBufDwt30nf84kmpsuNNMm+n/P0Ef7+T8N+r/6wzzqlSxSd0bP6gwyp7dhuKAfKd6Y3q7QR6QJ3Q/BA6uJqn04UooaDRIsvN91hMPqJrhs13f4akU2Y2+etQutW7+UWZKCdvT/v/3B/DQHOmXGJjm92v4brI1iOVB4QOXD3kWUfTskwXP/6lzbO/wTsWTqlDV5wPBHUUnKEhLiS5NoEh8sgAkK+DSNuLUj40+P17Jn57wh47rA/t3fLge2zF+SZkfqy+n5TDckKluS3/ebE5bFaPycTGfYdVv95EZrT0Se3H8cd767BC0V9fc1VBAAA=",
+    "Keyring": "data:image/webp;base64,UklGRjgEAABXRUJQVlA4ICwEAAAwFQCdASowADAAPjEWiUMiISEVXVQAIAMEtgBOmaE688r/ETlXuLvAGTd9APKr76/Ujtm/MB+ufU99A/9dusA9ADysf3G+ET9r/239p+sU8zvqBIv93fz9e7ocf7L8o7mtjH/2Ppy/73mJ+jfYO/lH9Y/3aLw1urXZKw8lQfL7WctWJRi3mO4hcFmUsH0VnbOaehZGq7fNp2Z3jpIEQcKxWz0lTr5zgbzOl7+J1cDidLm4AP7//h3JsqGA1/VumJXHRB9f3uPh3Y7UJb9lev74sMBGa/QYJukPNcmH+auxCSeyv/XH9Ep/RyQqd7ueHUBFDpdveu7ssSC9xBxNeLKIPL/99it+vh7HFcUnvkRoMrH/5XJyNl2FZ/f30/PBlle5l9PgPwSgYtMUeS2+4g28dHXbQyJ5MiNKOA/uD9kpfybYhliInpIfMCwugXUxrTtEi3XgWdUDgA7Jj9J/SBWQhoBX8PnZd08IzM4Z7s/XiK1264nh7yVqIYLnxcjqLgLKIEvJ11LUkIy+fFgDTawd94KskChqf+Px68Jf5W4GycVgTgsiHzHD3G9SYESKsChG+lI8r/8elCg3fZv+Z6GZJ7dQJ3o8US21v3qpqzdTgQ7Zwr+aIbe7sAYGaucTTImYNTFcFxiR0kmoME/3cB/wfSx+8SYwEhY8k8JW3mDNTgaiiTC2Z4WL/nW7EJQdPH1t4SO6R/3wvyKo/R+kD27jzFfvke6ZvDAn5LDDHZfaZ1OtNL0+s5DVZkXwdrLOq8Vd/wjOn7+dONctEJJbTXH/OY+09Iwb5fI4LV8gbRrF9TnTlkkOpA9j/zSensLJYyrzWujLTi6ArHUPgasTKO5xn4o0S2+czZLMAtoTamBF6t64nkV1B5f2SFdpU5oVQnpXGRATo3kvbdb2J687Owt88BhOh2/IJ21UXJCO9AfbESj+2z/568TvR5xUnTTW8KLrlRProSsFEfFoTYjMl1nmLXiFDEm4+inSRLXekHBZ+LVnpv1+x3IhILw97JwANN//VD9z7YJ/f0OkvH6zAowhHm/0yGRbXAkzN5QfchXtdhAajMczKsD9ZHIxz4m32EVEgUfiratfQPv+ze7mcTAAXpgcfe8VGWHc7vN3mX7sorPbqBthwnuwaL7+VejrWMLXyvMOfQVfLp9QIHGZTzwaWmH2nPGdCpnKhQALCLHUxrZYy3tcdp+6W78V294F50r8tRiOXh98acGyUGnHqe6ORsgX8H1onmNc1fXLg9NV1BZXDv2jMin/7GL/JjONHv5sOoCKxazvFd3424DfaVmdyeYj2BWQGgdlJOEkXb4xCFyj5Ih0xRX++3i0XtNxe4nKXMZvw/cOmxu74jp6gTQeh5C6B2WexNuKOUaWwgLPghZGbumXdz6/4s7kVO7LDk4E88djfqOyYWvMQAA=",
     "vooy": "data:image/svg+xml,%3Csvg%20fill=%22none%22%20height=%221024%22%20viewBox=%220%200%201024%201024%22%20width=%221024%22%20xmlns=%22http://www.w3.org/2000/svg%22%20%3E%20%3Ctitle%3Evooy%3C/title%3E%20%3Crect%20fill=%22%2330E4BC%22%20height=%221024%22%20rx=%22200%22%20width=%221024%22%20/%3E%20%3Cpath%20d=%22M841.899%20376.863C808.598%20313.978%20769.029%20301.745%20733.726%20295.134C677.979%20284.692%20637.991%20306.111%20617.432%20346.24C600.23%20379.83%20604.023%20418.881%20604.771%20425.02C608.591%20456.177%20615.669%20512.54%20617.076%20529.486C618.243%20543.599%20615.162%20557.498%20601.566%20560.073C584.025%20563.396%20572.637%20555.885%20567.054%20536.275C546.593%20464.436%20537.449%20406.835%20521.565%20355.239C465.871%20174.283%20183.102%20187.086%20166.132%20344.663C156.765%20431.666%20177.021%20535.946%20251.813%20630.798C391.64%20808.137%20597.007%20800.786%20597.007%20800.786C597.007%20800.786%20727.315%20811.594%20810.797%20679.508C882.055%20566.755%20862.662%20416.075%20841.907%20376.881V376.863H841.899Z%22%20fill=%22black%22%20/%3E%20%3C/svg%3E",
     "Click": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEUAAADt7e3U1NT4+PjKysoUFBSFhYUoKChoaGinp6dFRUV2dnZZWVm5ubk3NzednZ0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACVgomGAAAAQHRSTlP/////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA++n6ggAAAONJREFUeNrFkluyhCAMBfMAlJfuf7djCErQmevnPVUKVppGUgC+BP4HYHmY2/gEjoJUXXb8zaBljAnAR/mYAXVTWKAl3IDuXj2cqTwA476y4AXc3D3ZbjG7Ne4CrNuHtc/S2YfZHZg3ne0KMNfTnWVtYY6qIm3UnsY/sRDE3Hxr7yRYObUCtzUV74A/2lQEzNoECZE9Vjy3Vx+1wNy5MpqATwD8OG3qdYIf2V8AT/Q3sOILUF8MGw2gbF+AgO4CkFzMab4K3hmDzBHDBJQhIJCXozoBkWgGjtjbuNATwGIvq9mBPqdZBjgbO1+ZAAAAAElFTkSuQmCC",
     "Kydanet": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEUJDSH9/f0BAxUNEiVkZnLZ2dx1d4Gwsbe+vsOUlZ3Gx8uJi5Soqa9CRFGYmaFUV2QCJJcUZvMlKDnm5ugFF04MR9IxNEMOEB4KJXMCMbUGO8IPRqgEHXACKqwLTOZwcn0AH4kdIDIRIkQSN3sOOYI0Mjw+QE9OUV6/wMXd3eAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACzjIlQAAAAQHRSTlP///////////////////////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAA4mF9dgAAAS5JREFUeNp1k1dyxSAMRUFyiQH37tfSy/43GARMBjvy/WKkw0USIEQkDBK8ECFIsIhNd0lhcpOVAMjlJyODVM2YQCYjGXvOYb+m+I/RulK0yuGQT2wwrX2ZJSF6Vwd0dDKCbxSAqpkiwh3QY4iQifWodhaplA8XsNuzqoMvtyHq0Fq+gM9bewVod5R/Fgi1C9JK5FStICyJgIT6QrtA16MdZSFl9g8I+f4DkAegS8m/G155B5h6N41L275BxQHf7hKW+3gfeQcqoIJlW9dVsMCndETTNNeTIksiChjwrAtPaJhPgPcLBoIHbHutCAQDGDFu27jQtdCsuTk0t+Y2zI6oWQCvzwPQ1SotTi4LZ//ifJGPPSDTnfq9Qy0ZJfGj1OrpIFVh/DWAE/fxY/nML1kkDxlCfwRZAAAAAElFTkSuQmCC",
@@ -899,6 +1027,23 @@
       'err.dupe': '이미 등록된 코드입니다.', 'err.rate': '잠시 후 다시 시도하세요.',
       'err.format': '형식이 맞지 않습니다',
       'ago.now': '방금 전', 'ago.min': '{n}분 전', 'ago.hour': '{n}시간 전', 'ago.day': '{n}일 전',
+      'rvp.t': 'AI 순위 · 후기',
+      'rvp.legend': '{n}개 서비스 · 후기 {r}',
+      'rvp.loading': '불러오는 중…',
+      'rvp.feed': '최신 한 줄 후기',
+      'rvp.none': '아직 후기가 없습니다. 첫 후기를 남겨 보세요.',
+      'rvp.write': '한 줄 후기 쓰기',
+      'rvp.text.ph': '예: 코드가 빨리 닳고 말을 잘 알아듣습니다',
+      'rvp.submit': '등록',
+      'rvp.count': '후기 {n}',
+      'rvp.voted': '투표했습니다',
+      'rvp.voted2': '이미 투표했습니다 · 24시간 뒤 다시',
+      'rvp.posted': '후기를 남겼습니다',
+      'rvp.err': '실패했습니다. 잠시 후 다시 시도하세요.',
+      'rvp.short': '두 글자 이상, 200자 이하로 써 주세요.',
+      'rvp.dupe': '방금 같은 후기를 남기셨어요.',
+      'rvp.rate': '잠시 후 다시 시도하세요.',
+      'rvp.badge': 'AI',
       'faq.h': '자주 묻는 질문',
       'faq.q1': 'AI 초대코드는 어디서 찾나요?',
       'faq.a1': '대부분의 AI 서비스는 설정(Settings) 안에 Invite / Invite friends / Referral / 초대 메뉴가 있고 그 화면에 내 초대코드나 초대 링크가 표시됩니다. 메뉴 이름은 서비스와 앱 버전마다 다릅니다.',
@@ -975,6 +1120,23 @@
       'err.dupe': 'That code is already posted.', 'err.rate': 'Please try again in a moment.',
       'err.format': 'That does not look like a valid code or link',
       'ago.now': 'just now', 'ago.min': '{n}m ago', 'ago.hour': '{n}h ago', 'ago.day': '{n}d ago',
+      'rvp.t': 'AI ranking · reviews',
+      'rvp.legend': '{n} services · {r} reviews',
+      'rvp.loading': 'Loading…',
+      'rvp.feed': 'Latest one-line reviews',
+      'rvp.none': 'No reviews yet. Be the first.',
+      'rvp.write': 'Write a one-liner',
+      'rvp.text.ph': 'e.g. codes run out fast and it follows what I ask',
+      'rvp.submit': 'Post',
+      'rvp.count': '{n} reviews',
+      'rvp.voted': 'Vote counted',
+      'rvp.voted2': 'Already voted · again in 24h',
+      'rvp.posted': 'Review posted',
+      'rvp.err': 'Something went wrong. Try again in a moment.',
+      'rvp.short': 'Use 2–200 characters.',
+      'rvp.dupe': 'You just posted the same review.',
+      'rvp.rate': 'Please try again in a moment.',
+      'rvp.badge': 'AI',
       'faq.h': 'FAQ',
       'faq.q1': 'Where do I find an invite code?',
       'faq.a1': 'Most AI services have an Invite / Invite friends / Referral menu under Settings, and that screen shows your code or invite link. Menu names differ by service and app version.',
@@ -1051,6 +1213,23 @@
       'err.dupe': 'すでに登録されているコードです。', 'err.rate': 'しばらくしてからお試しください。',
       'err.format': '入力形式が正しくありません',
       'ago.now': 'たった今', 'ago.min': '{n}分前', 'ago.hour': '{n}時間前', 'ago.day': '{n}日前',
+      'rvp.t': 'AI ランキング・レビュー',
+      'rvp.legend': '{n} サービス · レビュー {r}',
+      'rvp.loading': '読み込み中…',
+      'rvp.feed': '最新のひとことレビュー',
+      'rvp.none': 'まだレビューがありません。最初の1件をどうぞ。',
+      'rvp.write': 'ひとことレビューを書く',
+      'rvp.text.ph': '例：コードがすぐ尽きるが、指示をよく理解します',
+      'rvp.submit': '投稿',
+      'rvp.count': 'レビュー {n}',
+      'rvp.voted': '投票しました',
+      'rvp.voted2': '投票済み · 24時間後に再投票',
+      'rvp.posted': 'レビューを投稿しました',
+      'rvp.err': '失敗しました。しばらくしてからお試しください。',
+      'rvp.short': '2〜200文字で書いてください。',
+      'rvp.dupe': '同じレビューを続けて投稿しました。',
+      'rvp.rate': 'しばらくしてからもう一度お試しください。',
+      'rvp.badge': 'AI',
       'faq.h': 'よくある質問',
       'faq.q1': '招待コードはどこで見つけますか？',
       'faq.a1': 'ほとんどの AI サービスは設定（Settings）の中に Invite / Invite friends / Referral メニューがあり、そこに自分の招待コードや招待リンクが表示されます。メニュー名はサービスとアプリの版によって違います。',
@@ -1127,6 +1306,23 @@
       'err.dupe': '這個邀請碼已經有人張貼。', 'err.rate': '請稍後再試。',
       'err.format': '格式不正確',
       'ago.now': '剛剛', 'ago.min': '{n} 分鐘前', 'ago.hour': '{n} 小時前', 'ago.day': '{n} 天前',
+      'rvp.t': 'AI 排行 · 評價',
+      'rvp.legend': '{n} 個服務 · 評價 {r}',
+      'rvp.loading': '載入中…',
+      'rvp.feed': '最新一句評價',
+      'rvp.none': '還沒有評價，來留第一則吧。',
+      'rvp.write': '寫一句評價',
+      'rvp.text.ph': '例：邀請碼很快用完，但很聽得懂要求',
+      'rvp.submit': '送出',
+      'rvp.count': '{n} 則評價',
+      'rvp.voted': '已計入投票',
+      'rvp.voted2': '已投過票 · 24 小時後可再投',
+      'rvp.posted': '已送出評價',
+      'rvp.err': '失敗了，請稍後再試。',
+      'rvp.short': '請寫 2～200 個字。',
+      'rvp.dupe': '你剛剛送出了相同的評價。',
+      'rvp.rate': '請稍後再試。',
+      'rvp.badge': 'AI',
       'faq.h': '常見問題',
       'faq.q1': '邀請碼在哪裡找？',
       'faq.a1': '多數 AI 服務在設定（Settings）裡有 Invite / Invite friends / Referral 選單，該畫面會顯示自己的邀請碼或邀請連結。選單名稱依服務與 App 版本而異。',
@@ -1275,8 +1471,9 @@
       b.type = 'button';
       b.setAttribute('aria-pressed', state.service === pair[0] ? 'true' : 'false');
       b.dataset.service = pair[0];
-      if (ICONS[pair[0]]) b.appendChild(iconImg(pair[0], 15));
-      var label = el('span', null, pair[1]);
+      if (ICONS[pair[0]]) b.appendChild(iconImg(pair[0], 26));
+      else b.appendChild(el('span', 'tab-ico', pair[0] === 'all' ? '\u25A6' : '\uFF0B'));
+      var label = el('span', 'tab-nm', pair[1]);
       if (pair[0] === '__custom') {
         label.textContent = state.lang === 'ko' ? '기타' : (state.lang === 'ja' ? 'その他' : (state.lang === 'zh' ? '其他' : 'Other'));
       }
@@ -1537,6 +1734,206 @@
     });
   }
 
+  /* --- 왼쪽 AI 순위·후기 패널 (/api/reviews) --- */
+  var RVAPI = '/api/reviews';
+  var RV_VOTED_KEY = 'rv-voted';
+  var RV_MEDAL = ['\uD83E\uDD47', '\uD83E\uDD48', '\uD83E\uDD49']; /* 금·은·동 */
+  var RV = { ranking: [], reviews: [], loading: true, busy: false, rating: 5 };
+  var RV_ICO = { 'muse': 'Meta Muse', 'meta muse': 'Meta Muse' };
+
+  function rvKey(name) { return String(name == null ? '' : name).toLowerCase().replace(/\s+/g, ' ').trim(); }
+  /* 순위 이름 → 내장 아이콘 키 (Muse → Meta Muse) */
+  function rvIconKey(name) {
+    var k = canonSvc(name);
+    if (ICONS[k]) return k;
+    if (RV_ICO[rvKey(name)]) return RV_ICO[rvKey(name)];
+    return '';
+  }
+  function rvStars(n) {
+    var v = Math.max(0, Math.min(5, Math.round(Number(n) || 0)));
+    return '\u2605\u2605\u2605\u2605\u2605'.slice(0, v) + '\u2606\u2606\u2606\u2606\u2606'.slice(0, 5 - v);
+  }
+  function rvVotedMap() { try { return JSON.parse(localStorage.getItem(RV_VOTED_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function rvHasVoted(name) { var ts = Number(rvVotedMap()[rvKey(name)]) || 0; return ts && Date.now() - ts < 24 * 3600 * 1000; }
+  function rvMarkVoted(name) {
+    try { var m = rvVotedMap(); m[rvKey(name)] = Date.now(); localStorage.setItem(RV_VOTED_KEY, JSON.stringify(m)); } catch (e) {}
+  }
+  function rvApply(d) {
+    if (!d || !d.ok) return false;
+    if (Array.isArray(d.ranking)) RV.ranking = d.ranking;
+    if (Array.isArray(d.reviews)) RV.reviews = d.reviews;
+    return true;
+  }
+  function rvVoteBtn(a, dir) {
+    var b = el('button', 'rvp-vb ' + dir);
+    b.type = 'button';
+    b.appendChild(document.createTextNode((dir === 'up' ? '\uD83D\uDC4D' : '\uD83D\uDC4E') + ' '));
+    b.appendChild(el('b', null, String(dir === 'up' ? a.up : a.down)));
+    b.setAttribute('aria-label', (dir === 'up' ? '\uCD94\uCC9C ' : '\uBE44\uCD94 ') + (dir === 'up' ? a.up : a.down) + ' \u00B7 ' + a.name);
+    if (rvHasVoted(a.name)) { b.classList.add('is-voted'); b.disabled = true; b.title = t('rvp.voted2'); }
+    b.addEventListener('click', function () { rvVote(a.name, dir); });
+    return b;
+  }
+  function rvRenderStars() {
+    var box = document.getElementById('rvpStars');
+    if (!box) return;
+    box.replaceChildren();
+    for (var i = 1; i <= 5; i++) {
+      (function (n) {
+        var b = el('button', 'rvp-star', '\u2605');
+        b.type = 'button';
+        b.setAttribute('role', 'radio');
+        b.setAttribute('aria-checked', RV.rating === n ? 'true' : 'false');
+        b.setAttribute('aria-label', String(n));
+        b.addEventListener('click', function () { RV.rating = n; rvRenderStars(); });
+        box.appendChild(b);
+      })(i);
+    }
+  }
+  function rvFillAgents() {
+    var sel = document.getElementById('rvpAgent');
+    if (!sel) return;
+    var keep = sel.value;
+    sel.replaceChildren();
+    var names = RV.ranking.map(function (a) { return a.name; });
+    if (!names.length) names = SERVICES.slice(0, 8).map(function (s) { return s.k; });
+    names.forEach(function (n) {
+      var o = document.createElement('option');
+      o.value = n; o.textContent = n;
+      sel.appendChild(o);
+    });
+    if (keep) {
+      var has = false;
+      for (var i = 0; i < sel.options.length; i++) { if (sel.options[i].value === keep) has = true; }
+      if (has) sel.value = keep;
+    }
+  }
+  /* 순위판 + 최신 후기 + 작성 폼을 다시 그린다 (아이콘 위 · 짧은 이름 아래) */
+  function rvRender() {
+    var legend = document.getElementById('rvpLegend');
+    if (legend) legend.textContent = fmt(t('rvp.legend'), RV.ranking.length).replace('{r}', RV.reviews.length);
+    var list = document.getElementById('rvpRank');
+    if (list) {
+      list.replaceChildren();
+      if (RV.loading) {
+        list.appendChild(el('li', 'rvp-loading', t('rvp.loading')));
+      } else if (!RV.ranking.length) {
+        list.appendChild(el('li', 'rvp-loading', t('err.load')));
+      } else {
+        RV.ranking.forEach(function (a, i) {
+          var li = el('li', 'rvp-row' + (i < 3 ? ' top' : ''));
+          li.appendChild(el('span', 'rvp-no' + (i < 3 ? ' medal' : ''), i < 3 ? RV_MEDAL[i] : String(i + 1)));
+          var tile = el('div', 'rvp-tile');
+          var ik = rvIconKey(a.name);
+          if (ik) tile.appendChild(iconImg(ik, 24));
+          var nm = el('span', 'rvp-nm', a.name);
+          nm.title = a.name;
+          tile.appendChild(nm);
+          if (a.rating || a.count) {
+            var meta = el('div', 'rvp-meta');
+            if (a.rating) {
+              meta.appendChild(el('span', 'rvp-stars', rvStars(a.rating)));
+              meta.appendChild(el('span', null, a.rating.toFixed(1)));
+            }
+            meta.appendChild(el('span', null, fmt(t('rvp.count'), a.count)));
+            tile.appendChild(meta);
+          }
+          li.appendChild(tile);
+          var votes = el('span', 'rvp-votes');
+          votes.appendChild(rvVoteBtn(a, 'up'));
+          votes.appendChild(rvVoteBtn(a, 'down'));
+          li.appendChild(votes);
+          list.appendChild(li);
+        });
+      }
+    }
+    var feed = document.getElementById('rvpFeed');
+    if (feed) {
+      feed.replaceChildren();
+      if (RV.loading) {
+        feed.appendChild(el('li', 'rvp-fd-empty', t('rvp.loading')));
+      } else if (!RV.reviews.length) {
+        feed.appendChild(el('li', 'rvp-fd-empty', t('rvp.none')));
+      } else {
+        RV.reviews.slice(0, 4).forEach(function (r) {
+          var li = el('li', 'rvp-fd');
+          var top = el('div', 'rvp-fd-top');
+          top.appendChild(el('span', 'rvp-fd-a', r.a));
+          top.appendChild(el('span', 'rvp-fd-stars', rvStars(r.r)));
+          if (r.ai) top.appendChild(el('span', 'rvp-fd-ai', t('rvp.badge')));
+          top.appendChild(el('span', 'rvp-fd-when', ago(r.t)));
+          li.appendChild(top);
+          li.appendChild(el('p', 'rvp-fd-x', r.x));
+          feed.appendChild(li);
+        });
+      }
+    }
+    rvFillAgents();
+    rvRenderStars();
+  }
+  function rvLoad() {
+    RV.loading = true;
+    rvRender();
+    fetch(RVAPI, { headers: { accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { RV.loading = false; rvApply(d); rvRender(); })
+      .catch(function () { RV.loading = false; rvRender(); });
+  }
+  function rvVote(agent, dir) {
+    if (RV.busy) return;
+    RV.busy = true;
+    fetch(RVAPI, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'vote', agent: agent, vote: dir })
+    }).then(function (r) { return r.json().then(function (d) { return { status: r.status, d: d }; }); })
+      .then(function (res) {
+        RV.busy = false;
+        var e = res.d && res.d.error;
+        if (res.status === 200 && rvApply(res.d)) { rvMarkVoted(agent); rvRender(); toast(t('rvp.voted')); return; }
+        if (e === 'voted') { rvMarkVoted(agent); rvRender(); toast(t('rvp.voted2')); return; }
+        toast(e === 'rate' ? t('rvp.rate') : t('rvp.err'));
+      })
+      .catch(function () { RV.busy = false; toast(t('rvp.err')); });
+  }
+  function initRvForm() {
+    var form = document.getElementById('rvpForm');
+    if (!form) return;
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var sel = document.getElementById('rvpAgent');
+      var agent = sel ? sel.value : '';
+      var text = document.getElementById('rvpText').value.trim();
+      if (!agent) { toast(t('rvp.err')); return; }
+      if (text.length < 2 || text.length > 200) { toast(t('rvp.short')); return; }
+      var btn = document.getElementById('rvpBtn');
+      btn.disabled = true;
+      fetch(RVAPI, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action: 'review', agent: agent, rating: RV.rating, text: text,
+          is_ai: false, hp: document.getElementById('rvpHp').value, t0: T0
+        })
+      }).then(function (r) { return r.json().then(function (d) { return { status: r.status, d: d }; }); })
+        .then(function (res) {
+          btn.disabled = false;
+          var e = res.d && res.d.error;
+          if (res.status === 201 && rvApply(res.d)) {
+            document.getElementById('rvpText').value = '';
+            rvRender();
+            toast(t('rvp.posted'));
+            return;
+          }
+          if (e === 'dupe') { toast(t('rvp.dupe')); return; }
+          if (e === 'rating' || e === 'rate') { toast(t('rvp.rate')); return; }
+          if (e === 'text') { toast(t('rvp.short')); return; }
+          toast(t('rvp.err'));
+        })
+        .catch(function () { btn.disabled = false; toast(t('rvp.err')); });
+    });
+  }
+
   /* --- i18n --- */
   function applyLang(lang) {
     state.lang = lang;
@@ -1584,6 +1981,7 @@
     buildTabs();
     render();
     renderComments();
+    rvRender();
     try {
       var u = new URL(location.href);
       if (lang === 'ko') u.searchParams.delete('lang'); else u.searchParams.set('lang', lang);
@@ -1737,9 +2135,11 @@
     }
     initForm();
     initComments();
+    initRvForm();
     applyLang(picked);
     load();
     loadComments();
+    rvLoad();
   })();
 })();
 </script>
