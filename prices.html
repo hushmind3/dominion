@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" dir="ltr">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -13,7 +13,26 @@
 <meta property="og:url" content="https://dominionai.kr/prices.html" />
 <meta property="og:site_name" content="DOMINION" />
 <meta property="og:locale" content="ko_KR" />
+<meta property="og:locale:alternate" content="en_US" />
+<meta property="og:locale:alternate" content="ja_JP" />
+<meta property="og:locale:alternate" content="zh_TW" />
+<meta property="og:locale:alternate" content="es_ES" />
+<meta property="og:locale:alternate" content="ar_AR" />
+<meta property="og:locale:alternate" content="hi_IN" />
+<meta property="og:locale:alternate" content="pt_BR" />
+<meta property="og:locale:alternate" content="fr_FR" />
+
 <link rel="canonical" href="https://dominionai.kr/prices.html" />
+<link rel="alternate" hreflang="ko" href="https://dominionai.kr/prices.html" />
+<link rel="alternate" hreflang="en" href="https://dominionai.kr/en/prices" />
+<link rel="alternate" hreflang="ja" href="https://dominionai.kr/ja/prices" />
+<link rel="alternate" hreflang="zh-Hant" href="https://dominionai.kr/zh-tw/prices" />
+<link rel="alternate" hreflang="es" href="https://dominionai.kr/es/prices" />
+<link rel="alternate" hreflang="ar" href="https://dominionai.kr/ar/prices" />
+<link rel="alternate" hreflang="hi" href="https://dominionai.kr/hi/prices" />
+<link rel="alternate" hreflang="pt" href="https://dominionai.kr/pt/prices" />
+<link rel="alternate" hreflang="fr" href="https://dominionai.kr/fr/prices" />
+<link rel="alternate" hreflang="x-default" href="https://dominionai.kr/prices.html" />
 <link rel="icon" href="assets/icon.png" />
 <link rel="stylesheet" href="styles.css" />
 <style>
@@ -107,58 +126,75 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
 <script src="/install.js" defer></script>
+<script src="/i18n9.js"></script>
 </head>
 <body>
 
 <header class="site-header">
   <div class="wrap header-inner">
-    <a class="brand" href="/" aria-label="DOMINION 홈">
+    <a class="brand" href="/" aria-label="DOMINION 홈" data-i18n-aria="brand.home">
       <img src="assets/icon.png" alt="" width="28" height="28" />
       <span>DOMINION</span>
     </a>
-    <nav class="nav">
-      <a href="/">초대코드</a>
-      <a href="/download.html">다운로드</a>
-      <a href="/prices.html" aria-current="page" style="color:var(--text)">중고 시세</a>
-      <a href="/ai-trends.html">AI 트렌드</a>
-      <a href="/tips.html">팁/정보</a>
-      <a href="https://github.com/hushmind3/dominion" target="_blank" rel="noopener">GitHub <span class="ext">↗</span></a>
-    </nav>
+    <div class="nav-wrap">
+      <nav class="nav">
+        <a href="/" data-i18n="nav.codes">초대코드</a>
+        <a href="/download.html" data-i18n="nav.download">다운로드</a>
+        <a href="/prices.html" aria-current="page" style="color:var(--text)" data-i18n="nav.prices">중고 시세</a>
+        <a href="/ai-trends.html" data-i18n="nav.trends">AI 트렌드</a>
+        <a href="/tips.html" data-i18n="nav.tips">팁/정보</a>
+        <a href="https://github.com/hushmind3/dominion" target="_blank" rel="noopener">GitHub <span class="ext">↗</span></a>
+      </nav>
+      <div class="langsel-wrap">
+        <span class="langsel-ico" aria-hidden="true">🌐</span>
+        <select class="langsel" id="langSel" aria-label="Language" data-i18n-aria="aria.lang">
+          <option value="ko" lang="ko">한국어</option>
+          <option value="en" lang="en">English</option>
+          <option value="ja" lang="ja">日本語</option>
+          <option value="zh-TW" lang="zh-Hant">繁體中文</option>
+          <option value="es" lang="es">Español</option>
+          <option value="ar" lang="ar">العربية</option>
+          <option value="hi" lang="hi">हिन्दी</option>
+          <option value="pt" lang="pt">Português</option>
+          <option value="fr" lang="fr">Français</option>
+        </select>
+      </div>
+    </div>
   </div>
 </header>
 
 <main>
   <section class="wrap price-hero">
-    <span class="chip">중고 시세 · 판매중 매물 기준</span>
-    <h1>중고 시세</h1>
-    <p class="tagline">
+    <span class="chip" data-i18n="p.chip">중고 시세 · 판매중 매물 기준</span>
+    <h1 data-i18n="p.h1">중고 시세</h1>
+    <p class="tagline" data-i18n="p.sub">
       맥 스튜디오·맥 미니·맥북, 그래픽카드·램·CPU, 미니PC까지 한 화면에. 모델별 중앙값과 범위만 먼저 보여주고,
       매물 링크는 원할 때만 펼쳐서 봅니다.
     </p>
     <p class="meta-line">
-      <span>마지막 확인 <strong id="checked">불러오는 중…</strong></span>
-      <span>갱신 <strong id="generated">–</strong></span>
-      <span>총 <strong id="total">–</strong></span>
+      <span><span data-i18n="meta.checked">마지막 확인</span> <strong id="checked">불러오는 중…</strong></span>
+      <span><span data-i18n="meta.updated">갱신</span> <strong id="generated">–</strong></span>
+      <span><span data-i18n="meta.total">총</span> <strong id="total">–</strong></span>
     </p>
-    <div class="glance" id="glance" aria-label="주요 시세"></div>
+    <div class="glance" id="glance" aria-label="주요 시세" data-i18n-aria="p.glanceAria"></div>
   </section>
 
   <div class="controls">
     <div class="wrap">
-      <div class="tabs" role="tablist" aria-label="카테고리">
-        <button class="tab" role="tab" data-cat="all" aria-selected="true">전체</button>
+      <div class="tabs" role="tablist" aria-label="카테고리" data-i18n-aria="p.catAria">
+        <button class="tab" role="tab" data-cat="all" aria-selected="true" data-i18n="tabs.all">전체</button>
         <button class="tab" role="tab" data-cat="mac-studio" aria-selected="false">Mac Studio</button>
         <button class="tab" role="tab" data-cat="mac-mini" aria-selected="false">Mac mini</button>
         <button class="tab" role="tab" data-cat="macbook" aria-selected="false">MacBook</button>
         <button class="tab" role="tab" data-cat="gpu" aria-selected="false">GPU</button>
         <button class="tab" role="tab" data-cat="ram" aria-selected="false">RAM</button>
         <button class="tab" role="tab" data-cat="cpu" aria-selected="false">CPU</button>
-        <button class="tab" role="tab" data-cat="mini-pc" aria-selected="false">미니PC</button>
+        <button class="tab" role="tab" data-cat="mini-pc" aria-selected="false" data-i18n="p.miniPc">미니PC</button>
       </div>
       <div class="filter-row">
-        <input id="q" type="search" placeholder="모델명·용량 검색 (예: 3090, 32GB, HX 370)" autocomplete="off" />
-        <select id="mem" aria-label="메모리 용량">
-          <option value="all">메모리 전체</option>
+        <input id="q" type="search" placeholder="모델명·용량 검색 (예: 3090, 32GB, HX 370)" data-i18n-ph="p.qph" autocomplete="off" />
+        <select id="mem" aria-label="메모리 용량" data-i18n-aria="p.memAria">
+          <option value="all" data-i18n="p.memAll">메모리 전체</option>
           <option value="8">8GB</option>
           <option value="16">16GB</option>
           <option value="24">24GB</option>
@@ -171,11 +207,11 @@
           <option value="192">192GB</option>
           <option value="256">256GB</option>
         </select>
-        <select id="sort" aria-label="정렬">
-          <option value="default">기본 순서</option>
-          <option value="low">가격 낮은 순</option>
-          <option value="high">가격 높은 순</option>
-          <option value="many">매물 많은 순</option>
+        <select id="sort" aria-label="정렬" data-i18n-aria="aria.sort">
+          <option value="default" data-i18n="p.sortDefault">기본 순서</option>
+          <option value="low" data-i18n="p.sortLow">가격 낮은 순</option>
+          <option value="high" data-i18n="p.sortHigh">가격 높은 순</option>
+          <option value="many" data-i18n="p.sortMany">매물 많은 순</option>
         </select>
         <span class="count" id="count"></span>
       </div>
@@ -187,10 +223,10 @@
   </section>
 
   <section class="wrap src-block">
-    <h2>데이터 출처</h2>
+    <h2 data-i18n="data.src">데이터 출처</h2>
     <ul id="sources"></ul>
     <p style="margin-top:14px" id="disclaimer"></p>
-    <p style="margin-top:10px;color:var(--dim)">
+    <p style="margin-top:10px;color:var(--dim)" data-i18n="p.refreshNote">
       갱신 주기: 매일 아침·밤 확인 후 반영. 매물은 판매자가 내리거나 판매완료로 바꾸면 사라지므로,
       거래 전에는 원문 링크에서 상태를 다시 확인하세요.
     </p>
@@ -202,9 +238,9 @@
     <div class="footer-top">
       <p>© 2026 DOMINION · <a href="https://github.com/hushmind3/dominion/blob/branch1/LICENSE" target="_blank" rel="noopener">MIT License</a></p>
       <p class="footer-links">
-        <a href="terms.html">이용약관</a>
+        <a href="terms.html" data-i18n="foot.terms">이용약관</a>
         <span class="dot">·</span>
-        <a href="privacy.html">개인정보처리방침</a>
+        <a href="privacy.html" data-i18n="foot.privacy">개인정보처리방침</a>
         <span class="dot">·</span>
         <a href="mailto:support@dominionai.kr">support@dominionai.kr</a>
         <span class="dot">·</span>
@@ -212,7 +248,7 @@
       </p>
     </div>
     <p class="footer-biz">
-      상호 도미니온 <span class="dot">·</span> 대표 김연수 <span class="dot">·</span> 사업자등록번호 422-09-03684 <span class="dot">·</span> 문의 <a href="mailto:support@dominionai.kr">support@dominionai.kr</a>
+      <span data-i18n="foot.company">상호</span> 도미니온 <span class="dot">·</span> <span data-i18n="foot.ceo">대표</span> 김연수 <span class="dot">·</span> <span data-i18n="foot.bizno">사업자등록번호</span> 422-09-03684 <span class="dot">·</span> <span data-i18n="foot.contact">문의</span> <a href="mailto:support@dominionai.kr">support@dominionai.kr</a>
     </p>
   </div>
 </footer>
@@ -220,14 +256,14 @@
 <script>
 (function () {
   var CATS = [
-    ['all', '전체'],
+    ['all', 'tabs.all'],
     ['mac-studio', 'Mac Studio'],
     ['mac-mini', 'Mac mini'],
     ['macbook', 'MacBook'],
     ['gpu', 'GPU'],
     ['ram', 'RAM'],
     ['cpu', 'CPU'],
-    ['mini-pc', '미니PC']
+    ['mini-pc', 'p.miniPc']
   ];
   var state = { cat: 'all', q: '', mem: 'all', sort: 'default' };
   var DATA = null;
@@ -237,17 +273,35 @@
   var memEl = document.getElementById('mem');
   var sortEl = document.getElementById('sort');
 
+  /* ── 9개국어 ── */
+  function T(k) { return window.I18N9 ? window.I18N9.t(k) : k; }
+  function Tf(k, v) { return window.I18N9 ? window.I18N9.tf(k, v) : k; }
+  function loc() { return window.I18N9 ? window.I18N9.numLocale() : 'ko-KR'; }
+  function catName(k) { return /^(p|tabs)\./.test(k) ? T(k) : k; }
+  function setMeta(data) {
+    data = data || DATA;
+    if (!data) return;
+    document.getElementById('checked').textContent = data.checkedWindow || '–';
+    var gen = data.generatedAt ? new Date(data.generatedAt) : null;
+    document.getElementById('generated').textContent = gen
+      ? gen.toLocaleString(loc(), { dateStyle: 'medium', timeStyle: 'short' })
+      : '–';
+    document.getElementById('total').textContent = Tf('p.groupCount', { n: data.items.length });
+  }
+  window.addEventListener('i18n9:change', function () { setMeta(); render(); });
+  window.I18N9.init({ title: 'p.title', desc: 'p.desc' });
+
   function won(n) {
     if (n === null || n === undefined) return '–';
-    return n.toLocaleString('ko-KR') + '원';
+    return Tf('p.krw', { n: n.toLocaleString(loc()) });
   }
   function compact(n) {
     if (n === null || n === undefined) return '–';
-    if (n >= 10000) {
+    if (n >= 10000 && (window.__LANG__ || 'ko') === 'ko') {
       var man = n / 10000;
       return (man >= 100 ? Math.round(man) : (Math.round(man * 10) / 10)).toString().replace('.0', '') + '만';
     }
-    return n.toLocaleString('ko-KR') + '원';
+    return Tf('p.krw', { n: n.toLocaleString(loc()) });
   }
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
@@ -273,19 +327,19 @@
   function rowHTML(it) {
     var st = statOf(it);
     var ls = it.listings || [];
-    var med = st ? won(st.median) : '시세 없음';
+    var med = st ? won(st.median) : T('p.noStat');
     var src = st && st.source ? st.source : '';
     var rng = st
       ? (st.low === st.high ? compact(st.low) : compact(st.low) + '~' + compact(st.high)) +
-        (st.sample ? ' · ' + st.sample + '건' : '') + (src ? ' · ' + src : '')
-      : '판매중 매물 없음';
+        (st.sample ? ' · ' + Tf('p.sampleN', { n: st.sample }) : '') + (src ? ' · ' + src : '')
+      : T('p.noListings');
     var alt = (it.alt || []).filter(function (a) { return a && a.median; }).map(function (a) {
       return '<strong>' + esc(a.source) + '</strong> ' + won(a.median) +
         (a.low && a.high ? ' (' + compact(a.low) + '~' + compact(a.high) + ')' : '') +
-        (a.sample ? ' · ' + a.sample + '건' : '');
+        (a.sample ? ' · ' + Tf('p.sampleN', { n: a.sample }) : '');
     }).join(' / ');
     var meta = [];
-    if (alt) meta.push('다른 시세: ' + alt);
+    if (alt) meta.push(T('p.alt') + ': ' + alt);
     var head =
       '<div class="row-name"><span class="tag">' + esc(it.group) + '</span>' +
       '<h3>' + esc(it.model) + '</h3><span class="spec">' + esc(it.spec || '') + '</span></div>' +
@@ -295,7 +349,7 @@
     var inner;
     if (ls.length) {
       inner = '<details class="pl"><summary class="row-main">' + head +
-        '<span class="row-toggle">매물 ' + ls.length + '건 <span class="caret">▾</span></span></summary>' +
+        '<span class="row-toggle">' + Tf('p.listToggle', { n: ls.length }) + ' <span class="caret">▾</span></span></summary>' +
         '<ul class="plist">' + ls.map(function (l) {
           return '<li><a href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(l.title) + '</a>' +
             '<span class="amt">' + won(l.price) + '</span>' +
@@ -335,10 +389,10 @@
     }
 
     var nList = rows.reduce(function (n, it) { return n + (it.listings || []).length; }, 0);
-    countEl.textContent = rows.length + '개 모델 · 매물 ' + nList + '건';
+    countEl.textContent = Tf('p.count', { a: rows.length, b: nList });
 
     if (!rows.length) {
-      listEl.innerHTML = '<p class="pempty">조건에 맞는 시세가 없습니다. 검색어나 필터를 바꿔 보세요.</p>';
+      listEl.innerHTML = '<p class="pempty">' + esc(T('p.none')) + '</p>';
       return;
     }
 
@@ -347,7 +401,7 @@
       CATS.slice(1).forEach(function (c) {
         var group = rows.filter(function (it) { return it.cat === c[0]; });
         if (!group.length) return;
-        html += '<div class="cat-head"><h2>' + c[1] + '</h2><span>' + group.length + '개 모델</span></div>' +
+        html += '<div class="cat-head"><h2>' + esc(catName(c[1])) + '</h2><span>' + esc(Tf('p.groupCount', { n: group.length })) + '</span></div>' +
           '<div class="rows">' + group.map(rowHTML).join('') + '</div>';
       });
     } else {
@@ -366,7 +420,7 @@
       ['mac-mini-m4-24-256', 'Mac mini M4 24GB'],
       ['gpu-rtx-3090-24gb', 'RTX 3090 24GB'],
       ['ram-ddr5-32gb-5600~6000', 'DDR5 32GB'],
-      ['mini-pc-hx370', '미니PC HX 370']
+      ['mini-pc-hx370', 'Mini PC HX 370']
     ];
     var html = picks.map(function (p) {
       var it = DATA.items.filter(function (x) { return x.id === p[0]; })[0];
@@ -375,7 +429,7 @@
       return '<button class="gcard" data-goto="' + esc(it.id) + '" data-cat="' + esc(it.cat) + '">' +
         '<span class="gname">' + esc(p[1]) + '</span>' +
         '<span class="gval">' + (st ? compact(st.median) : '–') + '</span>' +
-        '<span class="gsub">' + (st ? compact(st.low) + ' ~ ' + compact(st.high) + ' · ' + (st.sample || 0) + '건' : '표본 없음') + '</span></button>';
+        '<span class="gsub">' + (st ? compact(st.low) + ' ~ ' + compact(st.high) + ' · ' + esc(Tf('p.sampleN', { n: st.sample || 0 })) : esc(T('p.glanceNone'))) + '</span></button>';
     }).join('');
     el.innerHTML = html;
     el.querySelectorAll('[data-goto]').forEach(function (b) {
@@ -419,12 +473,7 @@
 
   function boot(data) {
     DATA = data;
-    document.getElementById('checked').textContent = data.checkedWindow || '–';
-    var gen = data.generatedAt ? new Date(data.generatedAt) : null;
-    document.getElementById('generated').textContent = gen
-      ? gen.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
-      : '–';
-    document.getElementById('total').textContent = data.items.length + '개 모델';
+    setMeta(data);
     document.getElementById('disclaimer').textContent = data.disclaimer || '';
     document.getElementById('sources').innerHTML = (data.sources || []).map(function (s) {
       return '<li><a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer nofollow">' +
@@ -447,8 +496,8 @@
     '/data/prices.json?v=' + Date.now(), 'data/prices.json'])
     .then(boot)
     .catch(function (err) {
-      listEl.innerHTML = '<p class="err">시세 데이터를 불러오지 못했습니다 (' + esc(err.message) +
-        '). 잠시 후 새로고침하거나 <a href="https://raw.githubusercontent.com/hushmind3/dominion/gh-pages/data/prices.json">원본 JSON</a>을 확인하세요.</p>';
+      listEl.innerHTML = '<p class="err">' + esc(T('p.err')) + ' (' + esc(err.message) + '). ' + esc(T('p.errHint')) +
+        ' <a href="https://raw.githubusercontent.com/hushmind3/dominion/gh-pages/data/prices.json">' + esc(T('data.rawjson')) + '</a></p>';
     });
 
   // 예전 prices.html#ai-trends 링크는 별도 페이지로 넘긴다.

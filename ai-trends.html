@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" dir="ltr">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -13,7 +13,26 @@
 <meta property="og:url" content="https://dominionai.kr/ai-trends.html" />
 <meta property="og:site_name" content="DOMINION" />
 <meta property="og:locale" content="ko_KR" />
+<meta property="og:locale:alternate" content="en_US" />
+<meta property="og:locale:alternate" content="ja_JP" />
+<meta property="og:locale:alternate" content="zh_TW" />
+<meta property="og:locale:alternate" content="es_ES" />
+<meta property="og:locale:alternate" content="ar_AR" />
+<meta property="og:locale:alternate" content="hi_IN" />
+<meta property="og:locale:alternate" content="pt_BR" />
+<meta property="og:locale:alternate" content="fr_FR" />
+
 <link rel="canonical" href="https://dominionai.kr/ai-trends.html" />
+<link rel="alternate" hreflang="ko" href="https://dominionai.kr/ai-trends.html" />
+<link rel="alternate" hreflang="en" href="https://dominionai.kr/en/ai-trends" />
+<link rel="alternate" hreflang="ja" href="https://dominionai.kr/ja/ai-trends" />
+<link rel="alternate" hreflang="zh-Hant" href="https://dominionai.kr/zh-tw/ai-trends" />
+<link rel="alternate" hreflang="es" href="https://dominionai.kr/es/ai-trends" />
+<link rel="alternate" hreflang="ar" href="https://dominionai.kr/ar/ai-trends" />
+<link rel="alternate" hreflang="hi" href="https://dominionai.kr/hi/ai-trends" />
+<link rel="alternate" hreflang="pt" href="https://dominionai.kr/pt/ai-trends" />
+<link rel="alternate" hreflang="fr" href="https://dominionai.kr/fr/ai-trends" />
+<link rel="alternate" hreflang="x-default" href="https://dominionai.kr/ai-trends.html" />
 <link rel="icon" href="assets/icon.png" />
 <link rel="stylesheet" href="styles.css" />
 <style>
@@ -117,23 +136,40 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
 <script src="/install.js" defer></script>
+<script src="/i18n9.js"></script>
 </head>
 <body>
 
 <header class="site-header">
   <div class="wrap header-inner">
-    <a class="brand" href="/" aria-label="DOMINION 홈">
+    <a class="brand" href="/" aria-label="DOMINION 홈" data-i18n-aria="brand.home">
       <img src="assets/icon.png" alt="" width="28" height="28" />
       <span>DOMINION</span>
     </a>
-    <nav class="nav">
-      <a href="/">초대코드</a>
-      <a href="/download.html">다운로드</a>
-      <a href="/prices.html">중고 시세</a>
-      <a href="/ai-trends.html" aria-current="page" style="color:var(--text)">AI 트렌드</a>
-      <a href="/tips.html">팁/정보</a>
-      <a href="https://github.com/hushmind3/dominion" target="_blank" rel="noopener">GitHub <span class="ext">↗</span></a>
-    </nav>
+    <div class="nav-wrap">
+      <nav class="nav">
+        <a href="/" data-i18n="nav.codes">초대코드</a>
+        <a href="/download.html" data-i18n="nav.download">다운로드</a>
+        <a href="/prices.html" data-i18n="nav.prices">중고 시세</a>
+        <a href="/ai-trends.html" aria-current="page" style="color:var(--text)" data-i18n="nav.trends">AI 트렌드</a>
+        <a href="/tips.html" data-i18n="nav.tips">팁/정보</a>
+        <a href="https://github.com/hushmind3/dominion" target="_blank" rel="noopener">GitHub <span class="ext">↗</span></a>
+      </nav>
+      <div class="langsel-wrap">
+        <span class="langsel-ico" aria-hidden="true">🌐</span>
+        <select class="langsel" id="langSel" aria-label="Language" data-i18n-aria="aria.lang">
+          <option value="ko" lang="ko">한국어</option>
+          <option value="en" lang="en">English</option>
+          <option value="ja" lang="ja">日本語</option>
+          <option value="zh-TW" lang="zh-Hant">繁體中文</option>
+          <option value="es" lang="es">Español</option>
+          <option value="ar" lang="ar">العربية</option>
+          <option value="hi" lang="hi">हिन्दी</option>
+          <option value="pt" lang="pt">Português</option>
+          <option value="fr" lang="fr">Français</option>
+        </select>
+      </div>
+    </div>
   </div>
 </header>
 
@@ -141,37 +177,37 @@
   <section class="wrap radar">
     <div class="eyebrow">
       <span class="live">LIVE</span>
-      <span>누적 전체 · 확인 구간 <strong id="checked" style="color:var(--muted);font-weight:600">불러오는 중…</strong></span>
+      <span><span data-i18n="t.eyebrow">누적 전체 · 확인 구간</span> <strong id="checked" style="color:var(--muted);font-weight:600">불러오는 중…</strong></span>
     </div>
-    <h1>오늘의 AI 트렌드</h1>
-    <p class="tagline">
+    <h1 data-i18n="t.h1">오늘의 AI 트렌드</h1>
+    <p class="tagline" data-i18n="t.sub">
       새로 나온 프론티어·오픈웨이트 모델, GitHub에서 급상승한 AI 툴만 굵직하게.
       오늘의 픽에서 흐름을 잡고, 분야별 보드에서 원문으로 넘어갑니다.
     </p>
-    <div class="kpi-chips" id="kpis" aria-label="요약"></div>
+    <div class="kpi-chips" id="kpis" aria-label="요약" data-i18n-aria="t.kpiAria"></div>
   </section>
 
   <section class="wrap sec">
     <div class="sec-head">
       <span class="no">TODAY'S PICK</span>
-      <h2>오늘의 픽</h2>
-      <span class="hint" id="pick-hint">가장 굵직한 3건</span>
+      <h2 data-i18n="t.picksH">오늘의 픽</h2>
+      <span class="hint" id="pick-hint" data-i18n="t.picksHint">가장 최근 3건</span>
     </div>
-    <div class="picks" id="picks" aria-label="오늘의 픽"></div>
+    <div class="picks" id="picks" aria-label="오늘의 픽" data-i18n-aria="t.picksAria"></div>
   </section>
 
   <section class="wrap sec">
     <div class="sec-head">
       <span class="no">01</span>
-      <h2>프론티어 &amp; 오픈웨이트 신모델</h2>
+      <h2 data-i18n="t.sec1">프론티어 &amp; 오픈웨이트 신모델</h2>
       <span class="n" id="models-n"></span>
     </div>
     <div class="boards">
       <div class="panel" id="models-panel">
         <div class="panel-head">
-          <h3>신모델</h3>
+          <h3 data-i18n="t.panelModels">신모델</h3>
           <span class="pn" id="models-head-n"></span>
-          <span class="pd">최신 공개순</span>
+          <span class="pd" data-i18n="t.panelNewest">최신 공개순</span>
         </div>
         <ul id="models"></ul>
       </div>
@@ -181,15 +217,15 @@
   <section class="wrap sec">
     <div class="sec-head">
       <span class="no">02</span>
-      <h2>GitHub 급상승 &amp; AI 툴</h2>
+      <h2 data-i18n="t.sec2">GitHub 급상승 &amp; AI 툴</h2>
       <span class="n" id="tools-n"></span>
     </div>
     <div class="boards">
       <div class="panel" id="tools-panel">
         <div class="panel-head">
-          <h3>급상승 레포 · 툴</h3>
+          <h3 data-i18n="t.panelTools">급상승 레포 · 툴</h3>
           <span class="pn" id="tools-head-n"></span>
-          <span class="pd">최신순</span>
+          <span class="pd" data-i18n="t.panelToolsD">최신순</span>
         </div>
         <ul id="tools"></ul>
       </div>
@@ -197,10 +233,10 @@
   </section>
 
   <section class="wrap src-block">
-    <h2>데이터 출처</h2>
+    <h2 data-i18n="data.src">데이터 출처</h2>
     <ul id="sources"></ul>
     <p style="margin-top:14px" id="disclaimer"></p>
-    <p style="margin-top:10px;color:var(--dim)">
+    <p style="margin-top:10px;color:var(--dim)" data-i18n="t.refreshNote">
       갱신 주기: 12시간마다 새 소식을 누적 반영합니다. 기존 항목은 지워지지 않고 전체 목록으로 이어집니다.
     </p>
   </section>
@@ -211,9 +247,9 @@
     <div class="footer-top">
       <p>© 2026 DOMINION · <a href="https://github.com/hushmind3/dominion/blob/branch1/LICENSE" target="_blank" rel="noopener">MIT License</a></p>
       <p class="footer-links">
-        <a href="terms.html">이용약관</a>
+        <a href="terms.html" data-i18n="foot.terms">이용약관</a>
         <span class="dot">·</span>
-        <a href="privacy.html">개인정보처리방침</a>
+        <a href="privacy.html" data-i18n="foot.privacy">개인정보처리방침</a>
         <span class="dot">·</span>
         <a href="mailto:support@dominionai.kr">support@dominionai.kr</a>
         <span class="dot">·</span>
@@ -221,7 +257,7 @@
       </p>
     </div>
     <p class="footer-biz">
-      상호 도미니온 <span class="dot">·</span> 대표 김연수 <span class="dot">·</span> 사업자등록번호 422-09-03684 <span class="dot">·</span> 문의 <a href="mailto:support@dominionai.kr">support@dominionai.kr</a>
+      <span data-i18n="foot.company">상호</span> 도미니온 <span class="dot">·</span> <span data-i18n="foot.ceo">대표</span> 김연수 <span class="dot">·</span> <span data-i18n="foot.bizno">사업자등록번호</span> 422-09-03684 <span class="dot">·</span> <span data-i18n="foot.contact">문의</span> <a href="mailto:support@dominionai.kr">support@dominionai.kr</a>
     </p>
   </div>
 </footer>
@@ -237,6 +273,21 @@
   var checkedEl = document.getElementById('checked');
   var sourcesEl = document.getElementById('sources');
   var disclaimerEl = document.getElementById('disclaimer');
+
+  /* ── 9개국어 ── */
+  function T(k) { return window.I18N9 ? window.I18N9.t(k) : k; }
+  function Tf(k, v) { return window.I18N9 ? window.I18N9.tf(k, v) : k; }
+  var CATKEY = { frontier: 't.catFrontier', 'open-weight': 't.catOpen', tool: 't.catTool',
+    agent: 't.catTool', repo: 't.catGithub', github: 't.catGithub' };
+  function catName(it) {
+    var k = CATKEY[it.cat];
+    return k ? T(k) : (it.catLabel || '');
+  }
+  window.addEventListener('i18n9:change', function () {
+    if (!DATA) return;
+    renderKPIs(); renderPicks(); renderBoards();
+  });
+  window.I18N9.init({ title: 't.title', desc: 't.desc' });
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
@@ -263,7 +314,7 @@
     DATA.items.forEach(function (it) { if (c[it.cat] !== undefined) c[it.cat] += 1; });
     return c;
   }
-  function byDate(a, b) { return String(b.date).localeCompare(String(a.date)); }
+  function byDate(a, b) { return String(b.date).localeCompare(String(a.date)) || (b.stars || 0) - (a.stars || 0); }
   function byStars(a, b) { return (b.stars || 0) - (a.stars || 0) || byDate(a, b); }
 
   function updatedKST() {
@@ -279,18 +330,18 @@
     var models = c.frontier + c['open-weight'];
     var tools = c.tool + c.github;
     kpiEl.innerHTML =
-      '<span class="kchip k-accent">총 <b>' + c.all + '</b>건</span>' +
-      '<span class="kchip">신모델 <b>' + models + '</b>건</span>' +
-      '<span class="kchip">급상승 툴·레포 <b>' + tools + '</b>건</span>' +
-      '<span class="kchip k-time">마지막 업데이트 <b>' + esc(updatedKST()) + ' KST</b></span>' +
-      '<span class="kchip">12시간 주기 자동 갱신</span>';
+      '<span class="kchip k-accent">' + esc(Tf('t.kpiAll', { n: c.all })) + '</span>' +
+      '<span class="kchip">' + esc(Tf('t.kpiModels', { n: models })) + '</span>' +
+      '<span class="kchip">' + esc(Tf('t.kpiTools', { n: tools })) + '</span>' +
+      '<span class="kchip k-time">' + esc(Tf('t.kpiUpdated', { d: updatedKST() })) + '</span>' +
+      '<span class="kchip">' + esc(T('t.kpiCron')) + '</span>';
   }
 
   function pickCard(it, no) {
     return '<article class="pick cat-' + esc(it.cat) + '">' +
       '<div class="pick-top">' +
         '<span class="pick-no">PICK ' + pad(no) + '</span>' +
-        '<span class="ai-badge">' + esc(it.catLabel || '') + '</span>' +
+        '<span class="ai-badge">' + esc(catName(it)) + '</span>' +
         '<span class="fc-date">' + esc(fmtDate(it.date)) + '</span>' +
         (it.stars ? '<span class="fc-stars">' + starText(it.stars) + '</span>' : '') +
       '</div>' +
@@ -298,7 +349,7 @@
       '<p class="pick-sum">' + esc(it.summary) + '</p>' +
       '<div class="pick-foot">' +
         '<span>' + esc(it.meta || it.source || '') + '</span>' +
-        '<a class="go" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(it.urlLabel || '원문') + ' ↗</a>' +
+        '<a class="go" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(it.urlLabel || T('t.original')) + ' ↗</a>' +
       '</div>' +
     '</article>';
   }
@@ -314,11 +365,10 @@
     }
     take(dated.filter(function (x) { return x.cat === 'frontier'; })[0]);
     take(dated.filter(function (x) { return x.cat === 'open-weight'; })[0]);
-    take(DATA.items.slice().sort(byStars)[0]);
+    /* 3번째도 최신 순서에서 고른다(툴·레포·에이전트 포함). 같은 날이면 byDate가 별 순으로 가른다 */
+    take(dated.filter(function (x) { return MODEL_CATS.indexOf(x.cat) === -1; })[0]);
     if (picks.length < 3) {
-      dated.forEach(function (it) {
-        if (picks.length < 3 && MODEL_CATS.indexOf(it.cat) !== -1) take(it);
-      });
+      dated.forEach(function (it) { if (picks.length < 3) take(it); });
     }
     picksEl.innerHTML = picks.map(function (it, i) { return pickCard(it, i + 1); }).join('');
   }
@@ -326,7 +376,7 @@
   function feedCard(it) {
     return '<li><div class="fc cat-' + esc(it.cat) + '">' +
       '<div class="fc-top">' +
-        '<span class="ai-badge">' + esc(it.catLabel || '') + '</span>' +
+        '<span class="ai-badge">' + esc(catName(it)) + '</span>' +
         '<span class="fc-date">' + esc(shortDate(it.date)) + '</span>' +
         (it.stars ? '<span class="fc-stars">' + starText(it.stars) + '</span>' : '') +
       '</div>' +
@@ -334,7 +384,7 @@
       '<p class="fc-sum">' + esc(it.summary) + '</p>' +
       '<div class="fc-foot">' +
         '<span class="meta">' + esc(it.meta || it.source || '') + '</span>' +
-        '<a class="go" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(it.urlLabel || '원문') + ' ↗</a>' +
+        '<a class="go" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(it.urlLabel || T('t.original')) + ' ↗</a>' +
       '</div>' +
     '</div></li>';
   }
@@ -347,14 +397,15 @@
       .sort(function (a, b) { return byDate(a, b) || (b.stars || 0) - (a.stars || 0); });
 
     modelsEl.innerHTML = models.length ? models.map(feedCard).join('') :
-      '<li><p class="empty">최근 확인된 신모델이 없습니다.</p></li>';
+      '<li><p class="empty">' + esc(T('t.emptyModels')) + '</p></li>';
     toolsEl.innerHTML = tools.length ? tools.map(feedCard).join('') :
-      '<li><p class="empty">최근 확인된 툴·레포가 없습니다.</p></li>';
+      '<li><p class="empty">' + esc(T('t.emptyTools')) + '</p></li>';
 
-    document.getElementById('models-n').textContent = models.length + '건';
-    document.getElementById('models-head-n').textContent = models.length + '건';
-    document.getElementById('tools-n').textContent = tools.length + '건';
-    document.getElementById('tools-head-n').textContent = tools.length + '건';
+    var mN = Tf('t.n', { n: models.length }), tN = Tf('t.n', { n: tools.length });
+    document.getElementById('models-n').textContent = mN;
+    document.getElementById('models-head-n').textContent = mN;
+    document.getElementById('tools-n').textContent = tN;
+    document.getElementById('tools-head-n').textContent = tN;
   }
 
   function boot(data) {
@@ -385,8 +436,8 @@
     '/data/ai-trends.json?v=' + Date.now(), 'data/ai-trends.json'])
     .then(boot)
     .catch(function (err) {
-      picksEl.innerHTML = '<p class="err">AI 트렌드 데이터를 불러오지 못했습니다 (' + esc(err.message) +
-        '). 잠시 후 새로고침하거나 <a href="https://raw.githubusercontent.com/hushmind3/dominion/gh-pages/data/ai-trends.json">원본 JSON</a>을 확인하세요.</p>';
+      picksEl.innerHTML = '<p class="err">' + esc(T('t.err')) + ' (' + esc(err.message) + '). ' + esc(T('p.errHint')) +
+        ' <a href="https://raw.githubusercontent.com/hushmind3/dominion/gh-pages/data/ai-trends.json">' + esc(T('data.rawjson')) + '</a></p>';
     });
 })();
 </script>

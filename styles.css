@@ -647,3 +647,64 @@ h1 {
 @media (max-width: 480px) {
   .install-hint { font-size: 13px; }
 }
+
+/* 머리말이 한 줄에 들어가도록 내비 간격만 줄인다(기존 구조 유지) */
+.nav-wrap .nav { gap: 6px 18px; font-size: 13.5px; }
+@media (min-width: 900px) { .nav-wrap { flex-wrap: nowrap; } }
+/* RTL: 금액·범위·날짜는 라틴 숫자라 왼쪽→오른쪽으로 읽혀야 한다 */
+[dir="rtl"] .row-price, [dir="rtl"] .gval, [dir="rtl"] .gsub, [dir="rtl"] .amt,
+[dir="rtl"] .fc-date, [dir="rtl"] .count, [dir="rtl"] .kchip, [dir="rtl"] .pick-no,
+[dir="rtl"] .meta-line strong, [dir="rtl"] .version-line { direction: ltr; unicode-bidi: isolate; }
+[dir="rtl"] .row-price { text-align: left; }
+
+/* ── 9개국어 하위 페이지 공통(🌐 언어 셀렉트 · RTL) ─────────────── */
+.nav-wrap { display: flex; align-items: center; justify-content: flex-end; gap: 6px 16px; flex-wrap: wrap; }
+.langsel-wrap { position: relative; display: inline-flex; align-items: center; flex: 0 0 auto; }
+.langsel-ico {
+  position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+  font-size: 13px; line-height: 1; pointer-events: none; opacity: .85;
+}
+.langsel {
+  appearance: none; -webkit-appearance: none; -moz-appearance: none;
+  background-color: rgba(255,255,255,.04); border: 1px solid var(--line); color: var(--text);
+  font-family: inherit; font-size: 12.5px; font-weight: 650; line-height: 1;
+  padding: 8px 26px 8px 30px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+  min-height: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a93a8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 9px 6px;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+.langsel:hover { color: var(--text); background-color: rgba(255,255,255,.07); }
+.langsel:focus-visible { outline: 2px solid rgba(125,140,255,.6); outline-offset: 1px; }
+.langsel option { background: #0f1420; color: #e8ecf6; }
+[dir="rtl"] .langsel-ico { left: auto; right: 10px; }
+[dir="rtl"] .langsel { padding: 8px 30px 8px 26px; background-position: left 10px center; }
+[dir="rtl"] .code, [dir="rtl"] .feat-code, [dir="rtl"] code { direction: ltr; unicode-bidi: embed; }
+[dir="rtl"] .doc ol, [dir="rtl"] .doc ul { padding-left: 0; padding-right: 18px; }
+/* 언어가 다르면 첫 페인트 전에 잠깐 가린다 */
+html.i18n-hide body { opacity: 0; }
+/* 법정 문서의 번역 안내 */
+.doc-trans {
+  margin: 14px 0 0; padding: 10px 13px; border: 1px solid var(--line); border-radius: 10px;
+  background: rgba(125,140,255,.06); color: var(--muted); font-size: 12.5px; line-height: 1.55;
+}
+@media (max-width: 760px) {
+  .header-inner { height: auto; min-height: 56px; padding: 8px 0; flex-wrap: wrap; gap: 6px 10px; }
+  .nav-wrap { gap: 6px 10px; }
+  .nav { gap: 12px 14px; font-size: 13px; }
+  .langsel { min-height: 32px; padding: 6px 24px 6px 28px; font-size: 12px; }
+}
+
+/* 모바일: 머리말 높이(62px)를 유지하고 내비만 가로 스크롤 한 줄로 */
+@media (max-width: 860px) {
+  .header-inner { height: 62px; min-height: 62px; padding: 0; flex-wrap: nowrap; gap: 8px; }
+  .nav-wrap { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; gap: 8px; justify-content: flex-end; }
+  .nav {
+    flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto;
+    justify-content: flex-start; gap: 16px; font-size: 12.5px;
+    scrollbar-width: none; -ms-overflow-style: none;
+  }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav a { white-space: nowrap; }
+  .langsel { min-height: 30px; padding: 5px 22px 5px 26px; font-size: 11.5px; }
+}

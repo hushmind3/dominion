@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" dir="ltr">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -17,8 +17,27 @@
 <meta property="og:locale:alternate" content="en_US" />
 <meta property="og:locale:alternate" content="ja_JP" />
 <meta property="og:locale:alternate" content="zh_TW" />
+<meta property="og:locale:alternate" content="es_ES" />
+<meta property="og:locale:alternate" content="ar_AR" />
+<meta property="og:locale:alternate" content="hi_IN" />
+<meta property="og:locale:alternate" content="pt_BR" />
+<meta property="og:locale:alternate" content="fr_FR" />
+
+<meta property="og:locale:alternate" content="en_US" />
+<meta property="og:locale:alternate" content="ja_JP" />
+<meta property="og:locale:alternate" content="zh_TW" />
 <meta name="twitter:card" content="summary" />
 <link rel="canonical" href="https://dominionai.kr/tips.html" />
+<link rel="alternate" hreflang="ko" href="https://dominionai.kr/tips.html" />
+<link rel="alternate" hreflang="en" href="https://dominionai.kr/en/tips" />
+<link rel="alternate" hreflang="ja" href="https://dominionai.kr/ja/tips" />
+<link rel="alternate" hreflang="zh-Hant" href="https://dominionai.kr/zh-tw/tips" />
+<link rel="alternate" hreflang="es" href="https://dominionai.kr/es/tips" />
+<link rel="alternate" hreflang="ar" href="https://dominionai.kr/ar/tips" />
+<link rel="alternate" hreflang="hi" href="https://dominionai.kr/hi/tips" />
+<link rel="alternate" hreflang="pt" href="https://dominionai.kr/pt/tips" />
+<link rel="alternate" hreflang="fr" href="https://dominionai.kr/fr/tips" />
+<link rel="alternate" hreflang="x-default" href="https://dominionai.kr/tips.html" />
 <link rel="icon" href="assets/icon.png" />
 <link rel="stylesheet" href="styles.css" />
 <style>
@@ -90,34 +109,6 @@
     .go { margin-left: 0; }
   }
 </style>
-<script>
-/* 언어 결정(첫 페인트 전): ?lang > 저장된 선택 > 브라우저 언어 > en */
-(function () {
-  function norm(v) {
-    if (!v) return null;
-    v = String(v).toLowerCase();
-    if (v.indexOf('ko') === 0) return 'ko';
-    if (v.indexOf('en') === 0) return 'en';
-    if (v.indexOf('ja') === 0) return 'ja';
-    if (v.indexOf('zh') === 0) return 'zh';
-    return null;
-  }
-  var picked = norm(new URLSearchParams(location.search).get('lang'));
-  if (!picked) { try { picked = norm(localStorage.getItem('tips-lang')); } catch (e) {} }
-  if (!picked) {
-    var list = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || ''];
-    for (var i = 0; i < list.length; i++) {
-      var n = norm(list[i]);
-      if (n) { picked = n; break; }
-    }
-  }
-  if (!picked) picked = 'en';
-  if (picked !== 'ko') {
-    document.documentElement.classList.add('i18n-hide');
-    setTimeout(function () { document.documentElement.classList.remove('i18n-hide'); }, 1500);
-  }
-})();
-</script>
 <link rel="manifest" href="/manifest.webmanifest" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -126,23 +117,40 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
 <script src="/install.js" defer></script>
+<script src="/i18n9.js"></script>
 </head>
 <body>
 
 <header class="site-header">
   <div class="wrap header-inner">
-    <a class="brand" href="/" aria-label="DOMINION 홈">
+    <a class="brand" href="/" aria-label="DOMINION 홈" data-i18n-aria="brand.home">
       <img src="assets/icon.png" alt="" width="28" height="28" />
       <span>DOMINION</span>
     </a>
-    <nav class="nav">
-      <a href="/">초대코드</a>
-      <a href="/download.html">다운로드</a>
-      <a href="/prices.html">중고 시세</a>
-      <a href="/ai-trends.html">AI 트렌드</a>
-      <a href="/tips.html" aria-current="page" style="color:var(--text)">팁/정보</a>
-      <a href="https://github.com/hushmind3/dominion" target="_blank" rel="noopener">GitHub <span class="ext">↗</span></a>
-    </nav>
+    <div class="nav-wrap">
+      <nav class="nav">
+        <a href="/" data-i18n="nav.codes">초대코드</a>
+        <a href="/download.html" data-i18n="nav.download">다운로드</a>
+        <a href="/prices.html" data-i18n="nav.prices">중고 시세</a>
+        <a href="/ai-trends.html" data-i18n="nav.trends">AI 트렌드</a>
+        <a href="/tips.html" aria-current="page" style="color:var(--text)" data-i18n="nav.tips">팁/정보</a>
+        <a href="https://github.com/hushmind3/dominion" target="_blank" rel="noopener">GitHub <span class="ext">↗</span></a>
+      </nav>
+      <div class="langsel-wrap">
+        <span class="langsel-ico" aria-hidden="true">🌐</span>
+        <select class="langsel" id="langSel" aria-label="Language" data-i18n-aria="aria.lang">
+          <option value="ko" lang="ko">한국어</option>
+          <option value="en" lang="en">English</option>
+          <option value="ja" lang="ja">日本語</option>
+          <option value="zh-TW" lang="zh-Hant">繁體中文</option>
+          <option value="es" lang="es">Español</option>
+          <option value="ar" lang="ar">العربية</option>
+          <option value="hi" lang="hi">हिन्दी</option>
+          <option value="pt" lang="pt">Português</option>
+          <option value="fr" lang="fr">Français</option>
+        </select>
+      </div>
+    </div>
   </div>
 </header>
 
@@ -150,14 +158,8 @@
   <div class="wrap hub-head">
     <div class="hub-row">
       <div>
-        <h1 data-i18n="hub.h1">팁/정보</h1>
-        <p class="hub-sub" data-i18n="hub.sub">직접 써 보고 확인한 AI 도구 가이드만 모았습니다.</p>
-      </div>
-      <div class="langbar" role="group" aria-label="Language / 언어 / 言語 / 語言">
-        <button class="lang" type="button" data-lang="ko" aria-pressed="true" lang="ko">한국어</button>
-        <button class="lang" type="button" data-lang="en" aria-pressed="false" lang="en">English</button>
-        <button class="lang" type="button" data-lang="ja" aria-pressed="false" lang="ja">日本語</button>
-        <button class="lang" type="button" data-lang="zh" aria-pressed="false" lang="zh-Hant">繁體中文</button>
+        <h1 data-i18n="tips.h1">팁/정보</h1>
+        <p class="hub-sub" data-i18n="tips.sub">직접 써 보고 확인한 AI 도구 가이드만 모았습니다.</p>
       </div>
     </div>
   </div>
@@ -165,7 +167,7 @@
   <section class="wrap hub-list">
     <div class="list-head">
       <span class="no">TIPS</span>
-      <h2 data-i18n="list.h">글 목록</h2>
+      <h2 data-i18n="tips.list">글 목록</h2>
       <span class="n">1</span>
     </div>
 
@@ -176,143 +178,52 @@
             <span class="badge">Meta Muse</span>
             <span class="post-date">2026-12-15</span>
           </div>
-          <h3 class="post-title" data-i18n="post.title">메타 뮤즈 기존 페북·인스타 막힘 우회법 &amp; 초대코드</h3>
-          <p class="post-sum" data-i18n="post.sum">“Muse은(는) 일부 사용자에게만 제공됩니다”로 막힐 때 새 이메일로 뚫는 연령 확인 경로와, 가입 후 48시간 안에 <b>HZIVTM</b>을 넣어 양쪽 10억 토큰을 받는 방법을 정리했습니다.</p>
+          <h3 class="post-title" data-i18n="tips.postTitle">메타 뮤즈 기존 페북·인스타 막힘 우회법 &amp; 초대코드</h3>
+          <p class="post-sum" data-i18n-html="tips.postSum">“Muse은(는) 일부 사용자에게만 제공됩니다”로 막힐 때 새 이메일로 뚫는 연령 확인 경로와, 가입 후 48시간 안에 <b>HZIVTM</b>을 넣어 양쪽 10억 토큰을 받는 방법을 정리했습니다.</p>
           <div class="post-foot">
             <span class="tag">HZIVTM</span>
-            <span class="tag" data-i18n="tag.tokens">10억 토큰</span>
-            <span class="tag" data-i18n="tag.time">48시간</span>
-            <span class="go" data-i18n="post.go">가이드 보기 →</span>
+            <span class="tag" data-i18n="tips.tagTokens">10억 토큰</span>
+            <span class="tag" data-i18n="tips.tagTime">48시간</span>
+            <span class="go" data-i18n="tips.go">가이드 보기 →</span>
           </div>
         </a>
       </li>
     </ul>
 
-    <p class="list-note" data-i18n="list.note">새 글은 직접 써 보고 확인한 뒤에 하나씩 올립니다.</p>
+    <p class="list-note" data-i18n="tips.note">새 글은 직접 써 보고 확인한 뒤에 하나씩 올립니다.</p>
   </section>
 </main>
 
 <footer class="site-footer">
   <div class="wrap footer-inner">
     <div class="footer-top">
-      <p>© 2026 DOMINION</p>
+      <p>© 2026 DOMINION · <a href="https://github.com/hushmind3/dominion/blob/branch1/LICENSE" target="_blank" rel="noopener">MIT License</a></p>
       <p class="footer-links">
-        <a href="terms.html">이용약관</a>
+        <a href="terms.html" data-i18n="foot.terms">이용약관</a>
         <span class="dot">·</span>
-        <a href="privacy.html">개인정보처리방침</a>
+        <a href="privacy.html" data-i18n="foot.privacy">개인정보처리방침</a>
         <span class="dot">·</span>
         <a href="mailto:support@dominionai.kr">support@dominionai.kr</a>
+        <span class="dot">·</span>
+        <a href="https://github.com/hushmind3/dominion" target="_blank" rel="noopener">GitHub ↗</a>
       </p>
     </div>
+    <p class="footer-biz">
+      <span data-i18n="foot.company">상호</span> 도미니온 <span class="dot">·</span> <span data-i18n="foot.ceo">대표</span> 김연수 <span class="dot">·</span> <span data-i18n="foot.bizno">사업자등록번호</span> 422-09-03684 <span class="dot">·</span> <span data-i18n="foot.contact">문의</span> <a href="mailto:support@dominionai.kr">support@dominionai.kr</a>
+    </p>
   </div>
 </footer>
 
 <script>
 (function () {
-  var D = {
-    ko: {
-      'hub.h1': '팁/정보',
-      'hub.sub': '직접 써 보고 확인한 AI 도구 가이드만 모았습니다.',
-      'list.h': '글 목록',
-      'post.title': '메타 뮤즈 기존 페북·인스타 막힘 우회법 &amp; 초대코드',
-      'post.sum': '“Muse은(는) 일부 사용자에게만 제공됩니다”로 막힐 때 새 이메일로 뚫는 연령 확인 경로와, 가입 후 48시간 안에 <b>HZIVTM</b>을 넣어 양쪽 10억 토큰을 받는 방법을 정리했습니다.',
-      'tag.tokens': '10억 토큰',
-      'tag.time': '48시간',
-      'post.go': '가이드 보기 →',
-      'list.note': '새 글은 직접 써 보고 확인한 뒤에 하나씩 올립니다.'
-    },
-    en: {
-      'hub.h1': 'Tips &amp; Guides',
-      'hub.sub': 'Only the AI tool guides I have actually used and checked myself.',
-      'list.h': 'Articles',
-      'post.title': 'Meta Muse: getting past the old Facebook / Instagram block &amp; the invite code',
-      'post.sum': 'How to get through the age check with a fresh email when “Muse is only available to some users” blocks your old account — and how to redeem <b>HZIVTM</b> within 48 hours of signing up so both sides get 1B tokens.',
-      'tag.tokens': '1B tokens',
-      'tag.time': '48 hours',
-      'post.go': 'Read the guide →',
-      'list.note': 'New articles go up one at a time, after I have used and checked them myself.'
-    },
-    ja: {
-      'hub.h1': 'ヒント／情報',
-      'hub.sub': '実際に使って確認した AI ツールのガイドだけをまとめています。',
-      'list.h': '記事一覧',
-      'post.title': 'Meta Muse 既存のFacebook・Instagramでブロックされた場合の回避法と招待コード',
-      'post.sum': '「Museは一部のユーザーのみ利用できます」で既存アカウントが止まったときに、新しいメールで年齢確認を通過する手順と、登録後48時間以内に <b>HZIVTM</b> を入力して双方10億トークンを受け取る方法。',
-      'tag.tokens': '10億トークン',
-      'tag.time': '48時間',
-      'post.go': 'ガイドを読む →',
-      'list.note': '新しい記事は、実際に使って確認できたものから1本ずつ追加します。'
-    },
-    zh: {
-      'hub.h1': '技巧／資訊',
-      'hub.sub': '只收錄實際用過並確認過的 AI 工具指南。',
-      'list.h': '文章列表',
-      'post.title': 'Meta Muse：原有 Facebook／Instagram 被封鎖時的繞過方法與邀請碼',
-      'post.sum': '出現「Muse 僅開放部分使用者」而原有帳號被擋時，用新電子郵件通過年齡驗證的步驟，以及註冊後 48 小時內輸入 <b>HZIVTM</b>、雙方各得 10 億代幣的方法。',
-      'tag.tokens': '10 億代幣',
-      'tag.time': '48 小時',
-      'post.go': '閱讀指南 →',
-      'list.note': '新文章會在我實際用過並確認之後，一篇一篇補上。'
-    }
-  };
-  var TITLES = {
-    ko: '팁/정보 — AI 실사용 가이드 모음 | DOMINION',
-    en: 'Tips & Guides — hands-on AI tool guides | DOMINION',
-    ja: 'ヒント／情報 — AI 実使用ガイド | DOMINION',
-    zh: '技巧／資訊 — AI 實用指南 | DOMINION'
-  };
-  var nodes = [].slice.call(document.querySelectorAll('[data-i18n]'));
-  var buttons = [].slice.call(document.querySelectorAll('.lang'));
-
-  function norm(v) {
-    if (!v) return null;
-    v = String(v).toLowerCase();
-    if (v.indexOf('ko') === 0) return 'ko';
-    if (v.indexOf('en') === 0) return 'en';
-    if (v.indexOf('ja') === 0) return 'ja';
-    if (v.indexOf('zh') === 0) return 'zh';
-    return null;
+  function setLink() {
+    var l = window.__LANG__ || 'ko';
+    var a = document.querySelector('[data-postlink]');
+    if (a) a.setAttribute('href', l === 'ko' ? '/tips/muse.html' : '/' + (window.I18N9.pathOut[l] || l) + '/tips/muse');
   }
-
-  function apply(lang, syncUrl) {
-    if (!D[lang]) lang = 'ko';
-    var d = D[lang];
-    nodes.forEach(function (el) {
-      var v = d[el.getAttribute('data-i18n')];
-      if (v == null) v = D.ko[el.getAttribute('data-i18n')];
-      if (v != null) el.innerHTML = v;
-    });
-    document.documentElement.setAttribute('lang', lang === 'zh' ? 'zh-Hant' : lang);
-    document.title = TITLES[lang] || TITLES.ko;
-    buttons.forEach(function (b) {
-      b.setAttribute('aria-pressed', b.getAttribute('data-lang') === lang ? 'true' : 'false');
-    });
-    /* 글 링크에 현재 언어를 실어 보낸다 */
-    [].slice.call(document.querySelectorAll('[data-postlink]')).forEach(function (a) {
-      a.setAttribute('href', lang === 'ko' ? '/tips/muse.html' : '/tips/muse.html?lang=' + lang);
-    });
-    try { localStorage.setItem('tips-lang', lang); } catch (e) {}
-    if (syncUrl) {
-      try {
-        var u = new URL(location.href);
-        u.searchParams.set('lang', lang);
-        history.replaceState(null, '', u.pathname + u.search + u.hash);
-      } catch (e) {}
-    }
-    document.documentElement.classList.remove('i18n-hide');
-  }
-
-  apply(norm(new URLSearchParams(location.search).get('lang')) ||
-        (function () { try { return norm(localStorage.getItem('tips-lang')); } catch (e) { return null; } })() ||
-        (function () {
-          var list = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || ''];
-          for (var i = 0; i < list.length; i++) { var n = norm(list[i]); if (n) return n; }
-          return 'en';
-        })(), false);
-
-  buttons.forEach(function (b) {
-    b.addEventListener('click', function () { apply(b.getAttribute('data-lang'), true); });
-  });
+  document.addEventListener('i18n9:change', setLink);
+  window.I18N9.init({ title: 'tips.title', desc: 'tips.desc' });
+  setLink();
 })();
 </script>
 </body>

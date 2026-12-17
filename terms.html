@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" dir="ltr">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -11,7 +11,26 @@
 <meta property="og:url" content="https://dominionai.kr/terms.html" />
 <meta property="og:site_name" content="DOMINION" />
 <meta property="og:locale" content="ko_KR" />
+<meta property="og:locale:alternate" content="en_US" />
+<meta property="og:locale:alternate" content="ja_JP" />
+<meta property="og:locale:alternate" content="zh_TW" />
+<meta property="og:locale:alternate" content="es_ES" />
+<meta property="og:locale:alternate" content="ar_AR" />
+<meta property="og:locale:alternate" content="hi_IN" />
+<meta property="og:locale:alternate" content="pt_BR" />
+<meta property="og:locale:alternate" content="fr_FR" />
+
 <link rel="canonical" href="https://dominionai.kr/terms.html" />
+<link rel="alternate" hreflang="ko" href="https://dominionai.kr/terms.html" />
+<link rel="alternate" hreflang="en" href="https://dominionai.kr/en/terms" />
+<link rel="alternate" hreflang="ja" href="https://dominionai.kr/ja/terms" />
+<link rel="alternate" hreflang="zh-Hant" href="https://dominionai.kr/zh-tw/terms" />
+<link rel="alternate" hreflang="es" href="https://dominionai.kr/es/terms" />
+<link rel="alternate" hreflang="ar" href="https://dominionai.kr/ar/terms" />
+<link rel="alternate" hreflang="hi" href="https://dominionai.kr/hi/terms" />
+<link rel="alternate" hreflang="pt" href="https://dominionai.kr/pt/terms" />
+<link rel="alternate" hreflang="fr" href="https://dominionai.kr/fr/terms" />
+<link rel="alternate" hreflang="x-default" href="https://dominionai.kr/terms.html" />
 <link rel="icon" href="assets/icon.png" />
 <link rel="stylesheet" href="styles.css" />
 <link rel="manifest" href="/manifest.webmanifest" />
@@ -22,28 +41,47 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
 <script src="/install.js" defer></script>
+<script src="/i18n9.js"></script>
 </head>
 <body>
 
 <header class="site-header">
   <div class="wrap header-inner">
-    <a class="brand" href="/" aria-label="DOMINION 홈">
+    <a class="brand" href="/" aria-label="DOMINION 홈" data-i18n-aria="brand.home">
       <img src="assets/icon.png" alt="" width="28" height="28" />
       <span>DOMINION</span>
     </a>
-    <nav class="nav">
-      <a href="/">홈</a>
-      <a href="privacy.html">개인정보처리방침</a>
-      <a href="https://github.com/hushmind3/dominion" target="_blank" rel="noopener">GitHub <span class="ext">↗</span></a>
-    </nav>
+    <div class="nav-wrap">
+      <nav class="nav">
+        <a href="/" data-i18n="nav.home">홈</a>
+        <a href="privacy.html" data-i18n="foot.privacy">개인정보처리방침</a>
+        <a href="https://github.com/hushmind3/dominion" target="_blank" rel="noopener">GitHub <span class="ext">↗</span></a>
+      </nav>
+      <div class="langsel-wrap">
+        <span class="langsel-ico" aria-hidden="true">🌐</span>
+        <select class="langsel" id="langSel" aria-label="Language" data-i18n-aria="aria.lang">
+          <option value="ko" lang="ko">한국어</option>
+          <option value="en" lang="en">English</option>
+          <option value="ja" lang="ja">日本語</option>
+          <option value="zh-TW" lang="zh-Hant">繁體中文</option>
+          <option value="es" lang="es">Español</option>
+          <option value="ar" lang="ar">العربية</option>
+          <option value="hi" lang="hi">हिन्दी</option>
+          <option value="pt" lang="pt">Português</option>
+          <option value="fr" lang="fr">Français</option>
+        </select>
+      </div>
+    </div>
   </div>
 </header>
 
 <main class="doc">
   <div class="wrap doc-wrap">
     <p class="doc-eyebrow">DOMINION</p>
-    <h1>이용약관</h1>
-    <p class="doc-meta">시행일 2026년 11월 19일 · 버전 1.0</p>
+    <h1 data-i18n="terms.h1">이용약관</h1>
+    <p class="doc-meta" data-i18n="terms.meta">시행일 2026년 11월 19일 · 버전 1.0</p>
+
+    <p class="doc-trans" data-i18n="legal.notice">정본은 한국어 원문입니다. 아래 조항 본문은 한국어로 표시되고, 이 화면에서는 제목과 안내 문구만 번역됩니다.</p>
 
     <p class="doc-lead">
       이 약관은 도미니온(이하 “운영자”)이 운영하는 웹사이트 <strong>dominionai.kr</strong>과
@@ -52,8 +90,8 @@
       <strong>개발자 프리뷰</strong>이며, 소스코드는 MIT 라이선스로 공개되어 있습니다.
     </p>
 
-    <nav class="doc-toc" aria-label="목차">
-      <p>목차</p>
+    <nav class="doc-toc" aria-label="목차" data-i18n-aria="legal.toc">
+      <p data-i18n="legal.toc">목차</p>
       <ol>
         <li><a href="#a1">목적과 적용 범위</a></li>
         <li><a href="#a2">용어의 정의</a></li>
@@ -274,7 +312,7 @@
     </section>
 
     <div class="doc-box">
-      <h2>사업자 정보</h2>
+      <h2 data-i18n="legal.biz">사업자 정보</h2>
       <dl>
         <dt>상호</dt>
         <dd>도미니온</dd>
@@ -289,13 +327,13 @@
       </dl>
     </div>
 
-    <p class="doc-foot">
+    <p class="doc-foot" data-i18n="terms.foot">
       부칙 — 이 약관은 2026년 11월 19일부터 시행합니다.
     </p>
 
-    <nav class="doc-nav" aria-label="관련 문서">
-      <a href="privacy.html">개인정보처리방침</a>
-      <a href="/">DOMINION 홈으로</a>
+    <nav class="doc-nav" aria-label="관련 문서" data-i18n-aria="legal.related">
+      <a href="privacy.html" data-i18n="foot.privacy">개인정보처리방침</a>
+      <a href="/" data-i18n="brand.home">DOMINION 홈으로</a>
     </nav>
   </div>
 </main>
@@ -305,9 +343,9 @@
     <div class="footer-top">
       <p>© 2026 DOMINION · <a href="https://github.com/hushmind3/dominion/blob/branch1/LICENSE" target="_blank" rel="noopener">MIT License</a></p>
       <p class="footer-links">
-        <a href="terms.html">이용약관</a>
+        <a href="terms.html" data-i18n="foot.terms">이용약관</a>
         <span class="dot">·</span>
-        <a href="privacy.html">개인정보처리방침</a>
+        <a href="privacy.html" data-i18n="foot.privacy">개인정보처리방침</a>
         <span class="dot">·</span>
         <a href="mailto:support@dominionai.kr">support@dominionai.kr</a>
         <span class="dot">·</span>
@@ -315,10 +353,11 @@
       </p>
     </div>
     <p class="footer-biz">
-      상호 도미니온 <span class="dot">·</span> 대표 김연수 <span class="dot">·</span> 사업자등록번호 422-09-03684 <span class="dot">·</span> 문의 <a href="mailto:support@dominionai.kr">support@dominionai.kr</a>
+      <span data-i18n="foot.company">상호</span> 도미니온 <span class="dot">·</span> <span data-i18n="foot.ceo">대표</span> 김연수 <span class="dot">·</span> <span data-i18n="foot.bizno">사업자등록번호</span> 422-09-03684 <span class="dot">·</span> <span data-i18n="foot.contact">문의</span> <a href="mailto:support@dominionai.kr">support@dominionai.kr</a>
     </p>
   </div>
 </footer>
 
+<script>window.I18N9.init({ title: 'terms.title', desc: 'terms.desc' });</script>
 </body>
 </html>

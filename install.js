@@ -85,6 +85,21 @@
     if (v.indexOf('zh') === 0) return 'zh-TW';
     if (v.indexOf('ko') === 0) return 'ko';
     if (v.indexOf('en') === 0) return 'en';
+    if (v.indexOf('es') === 0) return 'es';
+    if (v.indexOf('ar') === 0) return 'ar';
+    if (v.indexOf('hi') === 0) return 'hi';
+    if (v.indexOf('pt') === 0) return 'pt';
+    if (v.indexOf('fr') === 0) return 'fr';
+    if (v.indexOf('es') === 0) return 'es';
+    if (v.indexOf('ar') === 0) return 'ar';
+    if (v.indexOf('hi') === 0) return 'hi';
+    if (v.indexOf('pt') === 0) return 'pt';
+    if (v.indexOf('fr') === 0) return 'fr';
+    if (v.indexOf('es') === 0) return 'es';
+    if (v.indexOf('ar') === 0) return 'ar';
+    if (v.indexOf('hi') === 0) return 'hi';
+    if (v.indexOf('pt') === 0) return 'pt';
+    if (v.indexOf('fr') === 0) return 'fr';
     if (v.indexOf('ja') === 0) return 'ja';
     if (v.indexOf('es') === 0) return 'es';
     if (v.indexOf('ar') === 0) return 'ar';
@@ -96,7 +111,7 @@
 
   /* 페이지가 정한 언어(9개국어 자동 감지 결과)를 그대로 쓴다 */
   function lang() {
-    var picked = normLang(window.__PICKED_LANG);
+    var picked = normLang(window.__PICKED_LANG) || normLang(window.__LANG__);
     if (!picked) picked = normLang(new URLSearchParams(location.search).get('lang'));
     if (!picked) { try { picked = normLang(localStorage.getItem('invites-lang')); } catch (e) {} }
     if (!picked) {
