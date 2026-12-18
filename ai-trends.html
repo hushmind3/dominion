@@ -277,13 +277,19 @@
   /* ── 9개국어 ── */
   function T(k) { return window.I18N9 ? window.I18N9.t(k) : k; }
   function Tf(k, v) { return window.I18N9 ? window.I18N9.tf(k, v) : k; }
+  function curLang() {
+    if (window.I18N9 && window.I18N9.lang) return window.I18N9.lang();
+    return window.__LANG__ || document.documentElement.getAttribute('lang') || 'ko';
+  }
+  function itemTitle(it) { return curLang() === 'ko' ? it.title : (it.title_en || it.title); }
+  function itemSummary(it) { return curLang() === 'ko' ? it.summary : (it.summary_en || it.summary); }
   var CATKEY = { frontier: 't.catFrontier', 'open-weight': 't.catOpen', tool: 't.catTool',
     agent: 't.catTool', repo: 't.catGithub', github: 't.catGithub' };
   function catName(it) {
     var k = CATKEY[it.cat];
     return k ? T(k) : (it.catLabel || '');
   }
-  window.addEventListener('i18n9:change', function () {
+  document.addEventListener('i18n9:change', function () {
     if (!DATA) return;
     renderKPIs(); renderPicks(); renderBoards();
   });
@@ -345,8 +351,8 @@
         '<span class="fc-date">' + esc(fmtDate(it.date)) + '</span>' +
         (it.stars ? '<span class="fc-stars">' + starText(it.stars) + '</span>' : '') +
       '</div>' +
-      '<h3 class="pick-title"><a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(it.title) + '</a></h3>' +
-      '<p class="pick-sum">' + esc(it.summary) + '</p>' +
+      '<h3 class="pick-title"><a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(itemTitle(it)) + '</a></h3>' +
+      '<p class="pick-sum">' + esc(itemSummary(it)) + '</p>' +
       '<div class="pick-foot">' +
         '<span>' + esc(it.meta || it.source || '') + '</span>' +
         '<a class="go" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(it.urlLabel || T('t.original')) + ' ↗</a>' +
@@ -380,8 +386,8 @@
         '<span class="fc-date">' + esc(shortDate(it.date)) + '</span>' +
         (it.stars ? '<span class="fc-stars">' + starText(it.stars) + '</span>' : '') +
       '</div>' +
-      '<h4 class="fc-title"><a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(it.title) + '</a></h4>' +
-      '<p class="fc-sum">' + esc(it.summary) + '</p>' +
+      '<h4 class="fc-title"><a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(itemTitle(it)) + '</a></h4>' +
+      '<p class="fc-sum">' + esc(itemSummary(it)) + '</p>' +
       '<div class="fc-foot">' +
         '<span class="meta">' + esc(it.meta || it.source || '') + '</span>' +
         '<a class="go" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(it.urlLabel || T('t.original')) + ' ↗</a>' +
