@@ -2270,7 +2270,7 @@
           btn.disabled = false;
           if (!res.d || !res.d.ok) {
             var e = res.d && res.d.error;
-            toast(e === 'dupe' ? t('err.dupe') : (e === 'rate24' ? t('err.rate24') : (e === 'rate' ? t('err.rate') : (e === 'bad_request' ? t('err.req') : t('err.generic')))));
+            toast(e === 'dupe' ? t('err.dupe') : (e === 'rate24' ? t('err.rate24') : (e === 'rate' ? t('err.rate') : (e === 'bad_request' ? t('err.req') : (e === 'invalid_format' ? t('err.format') : t('err.generic'))))));
             return;
           }
           if (res.d.item) {
