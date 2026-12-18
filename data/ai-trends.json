@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-18T07:50:00+09:00",
+  "generatedAt": "2026-12-18T19:49:35+09:00",
   "checkedWindow": "2026-12-02 ~ 12-18 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 2026-12-18 07:45 KST에 마지막으로 조회했습니다(이번 갱신은 2026-12-18 07:50 KST 기준, AI 모델·툴 4건과 GitHub 2건 Sharkode 301★·siri-llm 1,478★ 추가). Mistral 5 Nano·Flash와 Meta Muse Realtime Voice는 12-17 현지 발표라 이번 회차에 들어갔고, 12-18 보도로 도는 Baidu ERNIE 5.5 Flash Base(가중치 10-21)·Meituan LongCat-2.5(11-04)·Anthropic Claude Haiku 5.5(10-07)는 실제 공개일이 지난 모델이라 넣지 않았습니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 마지막을 2026-12-18 19:45 KST에 조회했습니다(이번 갱신은 2026-12-18 19:49 KST 기준, AI 모델·툴 8건과 GitHub 1건 AnyDive 632★ 추가). Anthropic Claude Conjectures·Google EmbeddingGemma for Biomedicine·Hugging Face SmolSwarm-9B·IBM Granite Switch 4.1.2·NVIDIA Auto-Ontology·ElevenLabs Eleven Lipsync는 12-17 현지 발표(12-18 KST)라 직전 회차 뒤 처음 들어왔고, Physical Intelligence π1(12-16 현지)·Relic-Y2K(12-17)·AnyDive(12-17)는 앞선 회차가 놓친 항목이라 실제 공개일로 넣었습니다. 12-18 보도로 도는 YandexGPT 4(2024-10)·Qwen3.5(2026-02)·Meta Muse Spark Open 맥 스튜디오 지원(모델은 10-15 공개)과 직전 회차에서 거른 Baidu ERNIE 5.5 Flash Base(10-21)·Meituan LongCat-2.5(11-04)·Anthropic Claude Haiku 5.5(10-07)는 실제 공개일이 지난 재순환 기사라 넣지 않았습니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -199,9 +199,132 @@
       "name": "GitHub API",
       "url": "https://api.github.com/repos/challmy/Sharkode",
       "note": "Sharkode 301★ · siri-llm 1,478★(2026-12-18 07:45 KST 조회)"
+    },
+    {
+      "name": "Anthropic",
+      "url": "https://www.anthropic.com/conjectures",
+      "note": "Claude Conjectures 공개 카탈로그·최대 $100M 검증 기금(12-17 현지)"
+    },
+    {
+      "name": "Google DeepMind",
+      "url": "https://blog.google/innovation-and-ai/technology/health/embeddinggemma-biomed/",
+      "note": "EmbeddingGemma for Biomedicine 공개(12-17)"
+    },
+    {
+      "name": "Hugging Face Blog",
+      "url": "https://huggingface.co/blog/smolswarm",
+      "note": "SmolSwarm 자기증류 멀티에이전트 레시피·SmolSwarm-9B(12-17)"
+    },
+    {
+      "name": "IBM Research",
+      "url": "https://research.ibm.com/blog/granite-switch-412-augmenting-frontier-models-with-granite-switch",
+      "note": "Granite Switch 4.1.2 공개(12-17 17:15 UTC)"
+    },
+    {
+      "name": "NVIDIA Developer",
+      "url": "https://developer.nvidia.com/blog/ground-agents-in-business-context-with-nvidia-auto-ontology/",
+      "note": "Auto-Ontology 오픈 툴킷 공개(12-17 17:00 UTC)"
+    },
+    {
+      "name": "ElevenLabs",
+      "url": "https://elevenlabs.io/blog/eleven-lipsync",
+      "note": "Eleven Lipsync 첫 립싱크 모델 발표(12-17 17:00 UTC)"
+    },
+    {
+      "name": "Physical Intelligence",
+      "url": "https://www.pi.website/blog/pi1",
+      "note": "π1 로봇 파운데이션 모델 발표(12-16 현지, 12-17 KST)"
+    },
+    {
+      "name": "General Reasoning",
+      "url": "https://www.gr.inc/releases/relic",
+      "note": "Relic-Y2K-20B-Chat 공개(12-17, Apache 2.0)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/jd-opensource/AnyDive",
+      "note": "AnyDive 632★(2026-12-18 19:45 KST 조회)"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-18-anthropic-claude-conjectures",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-18",
+      "title": "Anthropic Claude Conjectures (Claude 에이전트가 찾은 수백 개 생물학 가설 + 최대 1억 달러 검증 기금)",
+      "summary": "앤트로픽 분자생물학팀이 2개월간 수천 개의 Claude 에이전트를 동원해 공개 유전체·단백질 구조 데이터를 뒤져 수만 개의 후보를 찾고, 사람이 정제한 270개를 'Claude Conjectures' 공개 카탈로그로 냈습니다. 8염기 유전암호, 뇌에서 활성인 미발견 유전자, 상어 후각 수용체 같은 가설마다 근거와 후속 연구를 붙였고, 학계·비영리 연구자에게 가설당 현금 12만 달러 + Claude 크레딧 10만 달러(총 최대 1억 달러)를 지원합니다. 자체 실험실에서 4개 가설의 예비 증거를 확보해 기술 논문을 함께 올렸고, 단백질·DNA DB mgdb 공개 커넥터와 단백질 구조 비교 도구 VIA-align도 오픈소스로 열었습니다.",
+      "meta": "270개 가설 공개 카탈로그 · 최대 $100M 기금 · 가설당 $120K+$100K 크레딧 · mgdb 커넥터·VIA-align",
+      "stars": null,
+      "url": "https://www.anthropic.com/conjectures",
+      "urlLabel": "Anthropic",
+      "source": "Anthropic"
+    },
+    {
+      "id": "ai-2026-12-18-google-embeddinggemma-biomedicine",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-18",
+      "title": "Google EmbeddingGemma for Biomedicine (의료 영상·임상 텍스트·단세포를 한 공간에 넣는 2.7억·4.4억 임베딩)",
+      "summary": "구글 딥마인드가 Gemma 4 기반의 오픈 멀티모달 임베딩 모델 EmbeddingGemma for Biomedicine을 공개했습니다. 텍스트 전용 2.7억 파라미터와 텍스트+이미지 4.4억 파라미터가 모두 768차원 공간으로 투영되며, 8,192 토큰 문맥에서 흉부 X선·유방촬영·병리 슬라이드·임상 노트·단세포 유전자 발현을 다루고 LiteRT-LM 경량판은 200MB 미만으로 오프라인 실행이 가능합니다. 구글 자체 평가로 33개 생명의학 벤치마크 중 32개에서 베이스를 이겼고 MedSigLIP보다 27개 과제 중 26개에서 앞섰으며, 가중치는 Hugging Face·Gemini 플랫폼·Kaggle에 HAI-DEF 약관으로 공개됐습니다.",
+      "meta": "Gemma 4 기반 · 270M(텍스트)/440M(텍스트+이미지) · 768차원 · 8K 문맥 · HAI-DEF 약관",
+      "stars": null,
+      "url": "https://blog.google/innovation-and-ai/technology/health/embeddinggemma-biomed/",
+      "urlLabel": "Google Blog",
+      "source": "Google DeepMind"
+    },
+    {
+      "id": "ai-2026-12-18-huggingface-smolswarm-9b",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-18",
+      "title": "Hugging Face SmolSwarm-9B (Qwen3.5-9B를 자기 협업으로 증류한 9B 에이전트 떼)",
+      "summary": "허깅페이스가 Qwen3.5-9B가 스스로 성공한 협업 궤적만 모아 다시 파인튜닝한 SmolSwarm-9B를 공개했습니다. 공유 메시지보드에서 4개 에이전트가 풀면 AoPS 경시 수학 400제에서 76.0%(원본 4개 67.7%)를 내고, 원본 16개(74.6%)와 비슷한 성적을 출력 토큰 4.8분의 1(문제당 7.56만 vs 36만)로 냅니다. 모델(Apache 2.0)·학습 데이터 FineSwarms-Math·학습/평가 코드·터미널용 Pi Swarm 확장까지 모두 오픈했고, 검증은 수학 벤치마크에만 이뤄졌습니다.",
+      "meta": "Qwen3.5-9B 자기증류 · AoPS 76.0%(Team@4) · 출력 토큰 4.8배 절약 · Apache 2.0 · 전체 레시피 공개",
+      "stars": null,
+      "url": "https://huggingface.co/blog/smolswarm",
+      "urlLabel": "Hugging Face Blog",
+      "source": "Hugging Face"
+    },
+    {
+      "id": "ai-2026-12-18-ibm-granite-switch-4-1-2",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-18",
+      "title": "IBM Granite Switch 4.1.2 (Granite 8B·30B에 라우팅·환각탐지·인용 어댑터 7종 + MCP 서버)",
+      "summary": "IBM이 Granite 4.1 8B·30B에 전문 어댑터 7종을 얹은 Granite Switch 4.1.2를 Apache 2.0으로 공개했습니다. 확률로 선택지를 고르는 새 Decision 어댑터와 가드레일, 답변가능성·질문 명확화·질의 재작성·인용·환각탐지 어댑터를 MCP 서버로 아무 모델이나 툴 호출로 불러 쓸 수 있습니다. AskIBM 실험에서는 어댑터 3개를 한 GPU에 합쳐 한 턴 중앙값 3.65초(Claude Sonnet 5 라우팅 호출 8.5초)에 1,000개 실제 턴 라우팅 일치율 85%를 냈고, 모호한 질문 78개 중 되묻는 횟수도 31→67회로 늘었습니다.",
+      "meta": "Apache 2.0 · Granite 4.1 8B/30B · 어댑터 7종 · MCP 서버 · 라우팅 3.65초 vs 8.5초 · 일치율 85%",
+      "stars": null,
+      "url": "https://research.ibm.com/blog/granite-switch-412-augmenting-frontier-models-with-granite-switch",
+      "urlLabel": "IBM Research",
+      "source": "IBM"
+    },
+    {
+      "id": "ai-2026-12-18-nvidia-auto-ontology",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-18",
+      "title": "NVIDIA Auto-Ontology (분석 에이전트에 회사 용어·지표 정의를 쥐여주는 오픈 툴킷)",
+      "summary": "엔비디아가 데이터 분석 에이전트가 매출·고객 수 같은 사내 정의를 일관되게 쓰도록 돕는 오픈 툴킷 Auto-Ontology(NVIDIA Agent Knowledge Foundation)를 공개했습니다. DB 메타데이터에서 온톨로지 초안을 만들어 전문가가 검토·인증하게 하고, MCP·REST로 에이전트에 제공해 답과 함께 SQL·실행 단계를 내놓으며, 평가 툴과 Apache Ossie 기반 정의 교환까지 4개 툴킷으로 제공합니다. Claude Opus 5.5와 묶어 BIRD-Interact에서 24.9%로 2위, BEAVER에서 14.1%로 1위를 기록했습니다.",
+      "meta": "오픈 툴킷 4종(Build·Answer·Evaluate·Exchange) · MCP/REST · BIRD-Interact 24.9% 2위 · BEAVER 14.1% 1위",
+      "stars": null,
+      "url": "https://developer.nvidia.com/blog/ground-agents-in-business-context-with-nvidia-auto-ontology/",
+      "urlLabel": "NVIDIA Developer",
+      "source": "NVIDIA"
+    },
+    {
+      "id": "ai-2026-12-18-elevenlabs-eleven-lipsync",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-18",
+      "title": "ElevenLabs Eleven Lipsync (더빙한 영상 입 모양까지 새 오디오에 맞추는 첫 립싱크 모델)",
+      "summary": "일레븐랩스가 첫 립싱크 모델 Eleven Lipsync를 공개했습니다. 원본 영상과 새 오디오 트랙을 넣으면 말하는 사람의 입 모양을 새 음성에 맞춰 다시 만들고, 듣는 사람이나 배경 인물은 원래 표정과 화면을 그대로 둡니다. ElevenAPI·ElevenCreative·호스티드 MCP에서 바로 쓸 수 있고 Eleven Dubbing v2.5와 묶어 한 API로 영상 더빙·립싱크를 처리하며, 1080p는 최대 60분·4K는 15분·파일당 3GiB 제한이고 실시간이나 아바타 애니메이션은 지원하지 않습니다.",
+      "meta": "video+audio→video · 말하는 화자만 입 모양 변경 · 1080p 60분/4K 15분 · ElevenAPI·Creative·MCP",
+      "stars": null,
+      "url": "https://elevenlabs.io/blog/eleven-lipsync",
+      "urlLabel": "ElevenLabs Blog",
+      "source": "ElevenLabs"
+    },
     {
       "id": "ai-2026-12-17-mistral-5-nano-flash",
       "cat": "open-weight",
@@ -370,6 +493,45 @@
       "url": "https://cohere.com/blog/parse-5-1",
       "urlLabel": "Cohere Blog",
       "source": "Cohere"
+    },
+    {
+      "id": "ai-2026-12-17-physical-intelligence-pi1",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-17",
+      "title": "Physical Intelligence π1 (로봇의 작업 지평을 39초→6분 53초로 늘린 행동 네이티브 모델)",
+      "summary": "피지컬 인텔리전스가 로봇 행동을 이미지·영상·언어와 같은 1급 양식으로 합쳐 학습한 로봇 파운데이션 모델 π1을 공개했습니다. 언어 VLM 백본 + 행동·영상 생성 전문가 + 가치 전문가로 된 Mixture of Transformers 구조로, 전문가 원격조작 기준 '물리적 작업 지평'이 6분 53초로 직전 π0.7(39초)의 10배를 넘었고 300개 이상 지시·600시간 평가에서 더 빠르고 정확했습니다. 학습 안 한 실물 로봇 2종(Dexmate·FANUC)에서도 작업 진행률 90% 이상을 보였고, 가중치는 비공개라 웨이트리스트 API 베타로 파트너에게만 열립니다.",
+      "meta": "행동 네이티브 멀티모달 사전학습 · 물리 작업 지평 6분 53초(π0.7 39초) · 가중치 비공개 · 파트너 API",
+      "stars": null,
+      "url": "https://www.pi.website/blog/pi1",
+      "urlLabel": "Physical Intelligence",
+      "source": "Physical Intelligence"
+    },
+    {
+      "id": "ai-2026-12-17-general-reasoning-relic-y2k-20b",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-17",
+      "title": "General Reasoning Relic-Y2K-20B-Chat (2000년 이전 글만 보며 배운 1999년 지식 모델)",
+      "summary": "제너럴 리저닝(GR)이 2000년 1월 1일 이전에 쓰인 텍스트 1조 토큰만으로 처음부터 사전학습한 20B 모델 Relic-Y2K-20B-Chat을 Apache 2.0으로 공개했습니다. 21세기를 모르는 상태에서 예측·이론을 내게 해 역사로 검증한다는 'point-in-time(시점 고정)' 모델 시리즈의 첫 공개로, 131,072 토큰 문맥에 1999년 웹 아카이브 기반 검색과 캐릭터 대화, 74개 환경 강화학습 후처리까지 거쳤습니다. GR API는 백만 토큰당 입력 $0.10·출력 $0.30이고 ChatY2K에서 무료로 써 볼 수 있으나, 비슷한 크기 최신 모델보다 일반 벤치마크는 낮고 1999년 이후 지식이 일부 새어 나갔을 수 있다고 밝혔습니다.",
+      "meta": "Apache 2.0 · 20B dense · 131K 문맥 · 2000년 이전 텍스트 1조 토큰 · $0.10/$0.30",
+      "stars": null,
+      "url": "https://huggingface.co/GeneralReasoning/Relic-Y2K-20B-Chat",
+      "urlLabel": "Hugging Face",
+      "source": "General Reasoning"
+    },
+    {
+      "id": "ai-2026-12-17-github-anydive",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-17",
+      "title": "jd-opensource/AnyDive (말로 컴퓨터·휴대폰·로봇을 실시간 조종하는 JD 오픈소스 에이전트)",
+      "summary": "JD 오픈소스(조이 퓨처 아카데미)가 컴퓨터(CUA)와 로봇(RUA)을 한 프레임워크로 묶어 실시간 음성으로 조종하는 Anything-Use Agent 'AnyDive'를 공개했습니다. 말하는 도중 끼어들어 정정·계속을 지시할 수 있고, 타이핑 중이던 글자 수를 추적해 중단 지점부터 이어 가며, macOS(ARM)·윈도우 x64 프리뷰 설치본과 로봇 데모를 함께 배포합니다. 공개 하루 만에 632★를 받았고 Apache 2.0 라이선스입니다.",
+      "meta": "Apache 2.0 · 실시간 인터럽트 음성 제어 · CUA+RUA · macOS/Windows 프리뷰 · 632★",
+      "stars": 632,
+      "url": "https://github.com/jd-opensource/AnyDive",
+      "urlLabel": "GitHub",
+      "source": "GitHub API"
     },
     {
       "id": "ai-2026-12-16-github-siri-llm",
