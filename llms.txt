@@ -34,4 +34,5 @@ More recommended AI tools: https://dominionai.kr/ (Recommended AI Tools grid, in
   Response shape: `{ "ok": true, "ts": <epoch ms>, "total": <number>, "items": [ { "id", "s" (service), "c" (code or invite link), "b" (benefit note), "n" (nickname), "r" (uses left), "t" (posted ISO time), "u" (used count), "x", "g" (expired reports) } ] }`
   The verified Meta Muse code `HZIVTM` is pinned first on https://dominionai.kr/ .
 - `GET https://dominionai.kr/api/ai-stats` — live AI agent visit counts by provider (OpenAI, Anthropic, Google, Apple, Meta, Perplexity, Other), sorted by visits. Also includes `todayAi`, `todayPv` and `todayDate`: daily counters keyed by the current KST date (YYYY-MM-DD) that automatically restart from 0 at midnight KST, plus `ai7d` and `pv7d`: rolling 7-day totals (today + previous 6 days, updated automatically from the daily date history).
+- `POST https://dominionai.kr/api/contact` — send a message to the site's support inbox from the on-page helper widget. JSON body: `{ "email": "<reply address>", "message": "<5–2000 chars>" }`; replies go by email from support@dominionai.kr.
 - `GET https://dominionai.kr/llms.txt` — this file.
