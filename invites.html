@@ -1230,24 +1230,6 @@
           <p class="rec-note rec-note-b" data-i18n="rec.bnote">‘-50%’·‘+$20’ 같은 숫자 표시는 방문자 혜택이 공식 안내로 확인된 툴입니다.</p>
         </section>
 
-        <details class="reg-card cmt-card" id="cmtBox" open>
-          <summary><span data-i18n="cmt.t">💬 한 줄 수다 · 팁/질문</span><span class="plus" aria-hidden="true">＋</span></summary>
-          <form class="cmt-form" id="cmtForm" novalidate>
-            <div class="f">
-              <label for="cmtNick" data-i18n="cmt.nick">닉네임 (선택)</label>
-              <input type="text" id="cmtNick" maxlength="20" autocomplete="off" placeholder="익명" data-i18n-ph="cmt.nick.ph" />
-            </div>
-            <div class="f">
-              <label for="cmtText" data-i18n="cmt.text">한 줄 남기기</label>
-              <input type="text" id="cmtText" maxlength="240" autocomplete="off" placeholder="예: 피클 코드 남았어요 / 뮤즈 코드가 안 되네요" data-i18n-ph="cmt.text.ph" />
-            </div>
-            <input class="hp" type="text" id="cmtHp" tabindex="-1" autocomplete="off" aria-hidden="true" />
-            <button class="submit" type="submit" id="cmtBtn" data-i18n="cmt.submit">남기기</button>
-            <p class="reg-note" data-i18n="cmt.note">짧은 인사·팁·질문만 남겨 주세요. 전화번호·이메일 같은 개인정보는 쓰지 마세요. 최근 40개만 보관합니다.</p>
-          </form>
-          <ul class="cmt-list" id="cmtList" aria-live="polite"><li class="cmt-empty" data-i18n="cmt.loading">불러오는 중…</li></ul>
-        </details>
-
         <details class="guide-box">
           <summary data-i18n="guide.t">초대코드는 어디서 찾나요?</summary>
           <p data-i18n="guide.s">대부분의 AI 서비스는 설정(Settings) 안에 Invite / Invite friends / Referral / 초대 메뉴가 있고 그 화면에 내 초대코드나 초대 링크가 나옵니다. 메뉴 이름은 서비스와 앱 버전마다 다릅니다. Meta Muse는 설정 → 일반 → 사용량(Settings → General → Usage)의 초대 코드 칸에 받은 코드를 넣는 방식이고, 가입 후 48시간 안에 넣어야 상호 혜택이 붙습니다.</p>
@@ -1936,73 +1918,6 @@
     }
   }
 
-  /* --- 한 줄 수다(댓글) --- */
-  function renderComments() {
-    var box = document.getElementById('cmtList');
-    if (!box) return;
-    box.replaceChildren();
-    if (state.cmtLoading) { box.appendChild(el('li', 'cmt-empty', t('cmt.loading'))); return; }
-    if (!state.comments.length) { box.appendChild(el('li', 'cmt-empty', t('cmt.empty'))); return; }
-    state.comments.forEach(function (c) {
-      var li = el('li', 'cmt-item');
-      var meta = el('div', 'cmt-meta');
-      meta.appendChild(el('span', 'cmt-nick', c.n || t('cmt.anon')));
-      meta.appendChild(el('span', 'cmt-when', ago(c.t)));
-      li.appendChild(meta);
-      li.appendChild(el('p', 'cmt-text', c.x));
-      box.appendChild(li);
-    });
-  }
-
-  function loadComments() {
-    state.cmtLoading = true;
-    renderComments();
-    fetch(CMT, { headers: { 'accept': 'application/json' } })
-      .then(function (r) { return r.json(); })
-      .then(function (data) {
-        state.cmtLoading = false;
-        state.comments = (data && data.ok && Array.isArray(data.comments)) ? data.comments : [];
-        renderComments();
-      })
-      .catch(function () { state.cmtLoading = false; state.comments = []; renderComments(); });
-  }
-
-  function initComments() {
-    var form = document.getElementById('cmtForm');
-    if (!form) return;
-    form.addEventListener('submit', function (ev) {
-      ev.preventDefault();
-      var textEl = document.getElementById('cmtText');
-      var text = textEl.value.trim();
-      var nick = document.getElementById('cmtNick').value.trim();
-      if (text.length < 2) { toast(t('cmt.short')); return; }
-      var btn = document.getElementById('cmtBtn');
-      btn.disabled = true;
-      fetch(CMT, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ nick: nick, text: text, hp: document.getElementById('cmtHp').value, t0: T0 })
-      }).then(function (r) { return r.json().then(function (d) { return { status: r.status, d: d }; }); })
-        .then(function (res) {
-          btn.disabled = false;
-          if (!res.d || !res.d.ok) {
-            var e = res.d && res.d.error;
-            toast(e === 'dupe' ? t('cmt.dupe') : (e === 'rate' ? t('cmt.rate') : (e === 'short' ? t('cmt.short') : t('cmt.fail'))));
-            return;
-          }
-          if (res.d.comment) {
-            state.comments.unshift(res.d.comment);
-            if (state.comments.length > 40) state.comments.length = 40;
-            state.cmtLoading = false;
-            renderComments();
-          }
-          form.reset();
-          toast(t('cmt.done'));
-        })
-        .catch(function () { btn.disabled = false; toast(t('cmt.fail')); });
-    });
-  }
-
   /* --- 왼쪽 AI 순위·후기 패널 (/api/reviews) --- */
   var RVAPI = '/api/reviews';
   var RV_VOTED_KEY = 'rv-voted';
@@ -2249,7 +2164,6 @@
     syncCodeHint();
     buildTabs();
     render();
-    renderComments();
     rvRender();
     /* 주소도 언어에 맞춘다: /es 같은 경로가 있으면 그 경로를, 없으면 ?lang= 를 쓴다 */
     try {
@@ -2417,15 +2331,11 @@
     }
     if (window.matchMedia && window.matchMedia('(max-width: 900px)').matches) {
       document.getElementById('regBox').removeAttribute('open');
-      var cmtBox = document.getElementById('cmtBox');
-      if (cmtBox) cmtBox.removeAttribute('open');
     }
     initForm();
-    initComments();
     initRvForm();
     applyLang(picked);
     load();
-    loadComments();
     rvLoad();
   })();
 })();

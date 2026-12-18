@@ -94,9 +94,11 @@
     return null;
   }
 
-  /* 페이지가 정한 언어(9개국어 자동 감지 결과)를 그대로 쓴다 */
+  /* 페이지가 정한 언어(9개국어 자동 감지 결과)를 그대로 쓴다.
+     언어 선택을 바꾸면 <html lang> 이 먼저 바뀌므로 그것을 최우선으로 읽는다 */
   function lang() {
-    var picked = normLang(window.__PICKED_LANG) || normLang(window.__LANG__);
+    var picked = normLang(document.documentElement && document.documentElement.getAttribute('lang'));
+    if (!picked) picked = normLang(window.__PICKED_LANG) || normLang(window.__LANG__);
     if (!picked) picked = normLang(new URLSearchParams(location.search).get('lang'));
     if (!picked) { try { picked = normLang(localStorage.getItem('invites-lang')); } catch (e) {} }
     if (!picked) {
@@ -124,10 +126,20 @@
     return (T[lang()] || T.ko).btn;
   }
 
+  var hintKind = null;
+
   function paint() {
-    if (!btn) return;
-    var span = btn.querySelector('span');
-    if (span) span.textContent = label(); else btn.textContent = label();
+    if (btn) {
+      var span = btn.querySelector('span');
+      if (span) span.textContent = label(); else btn.textContent = label();
+    }
+    /* 열려 있는 설치 안내 문구(hint)도 현재 언어로 즉시 바꾼다 */
+    if (hintKind) {
+      var hp = document.querySelector('.install-hint p');
+      if (hp) hp.textContent = (T[lang()] || T.ko)[hintKind] || '';
+      var hx = document.querySelector('.install-hint-x');
+      if (hx) hx.setAttribute('aria-label', (T[lang()] || T.ko).close);
+    }
   }
 
   function showBtn() {
@@ -135,14 +147,17 @@
     btn.hidden = false;
   }
 
-  function banner(text) {
-    if (!text) return;
+  function banner(kind) {
+    if (!kind) return;
     if (sessionStorage && sessionStorage.getItem('install-hint-dismissed') === '1') return;
+    var old = document.querySelector('.install-hint');
+    if (old) old.remove();
+    hintKind = kind;
     var box = document.createElement('div');
     box.className = 'install-hint';
     box.setAttribute('role', 'status');
     var p = document.createElement('p');
-    p.textContent = text;
+    p.textContent = (T[lang()] || T.ko)[kind] || '';
     var x = document.createElement('button');
     x.type = 'button';
     x.className = 'install-hint-x';
@@ -167,8 +182,7 @@
       } catch (e) {}
       return;
     }
-    var t = T[lang()] || T.ko;
-    banner(isIOS ? t.ios : (isMobile ? t.android : t.desktop));
+    banner(isIOS ? 'ios' : (isMobile ? 'android' : 'desktop'));
   }
 
   var SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2v7.4"/><path d="M5 6.9 8 9.9l3-3"/><path d="M2.8 12.6h10.4"/></svg>';
@@ -230,6 +244,12 @@
       var b = ev.target && ev.target.closest ? ev.target.closest('[data-lang]') : null;
       if (b) setTimeout(paint, 0);
     });
+    /* 언어를 바꾸면 페이지는 <html lang> 을 갱신한다 — 그 변경을 감시해 버튼·안내를 즉시 다시 그린다 */
+    try {
+      if (window.MutationObserver && document.documentElement) {
+        new MutationObserver(function () { paint(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+      }
+    } catch (e) {}
     registerSW();
   }
 
