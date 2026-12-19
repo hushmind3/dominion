@@ -776,6 +776,10 @@
     /* 좁은 왼쪽 칸에서도 상단 줄을 1줄로 고정 — 긴 서비스명은 말줄임, 칩·시각은 줄바꿈 없음 */
     .inv.has-og .inv-top { flex-wrap: nowrap; }
     .inv.has-og .chip2, .inv.has-og .when { flex: 0 0 auto; white-space: nowrap; }
+    /* 좁은 왼쪽 칸(≈204px)에서도 하단 닉네임+버튼 2개가 한 줄에 들어가게 — 닉네임만 말줄임, 버튼은 유지 */
+    .inv.has-og .inv-foot { flex-wrap: nowrap; gap: 6px; }
+    .inv.has-og .nick { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .inv.has-og .inv-foot .act { flex: 0 0 auto; padding: 10px 8px; }
     .og-card { padding: 9px 10px; }
     .benefit { font-size: 13px; }
     .inv-foot { gap: 8px; margin-top: 10px; }
