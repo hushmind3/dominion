@@ -1,5 +1,6 @@
-/* DOMINION 고객센터 위젯 (v55 · 2026-12-20) — 페이지 아래(푸터 위) 인플로우 도크 + 6번 캐릭터·말풍선 + 슬림 다크 글래스 패널(2탭: 문의·삭제 요청 / 도움말)
-   지원위젯 JS(support-widget.js)가 DOM 을 만든다. 보드 v54 다크 톤(--bg #0a0b0e · --panel #12151b · --line #232833 · --accent #7d8cff)과 일치. */
+/* DOMINION 고객센터 위젯 (v57 · 2026-12-20) — 페이지 아래(푸터 위) 6번 캐릭터 도크 + 메신저형 챗봇 창.
+   구성: 헤더(6번 아바타 · DOMINION · 온라인 점 · 닫기) + 스크롤 말풍선 대화 영역 + 빠른 질문 칩 + 입력창·전송 버튼.
+   보드 v54 다크 톤(--bg #0a0b0e · --panel #12151b · --line #232833 · --accent #7d8cff)과 일치. */
 .dw-root {
   --dw-bg: #0b0e14;
   --dw-panel: rgba(15, 18, 26, .96);
@@ -29,7 +30,7 @@
 @media (prefers-reduced-motion: reduce) { .dw-root { transition: none; } }
 .dw-root *, .dw-root *::before, .dw-root *::after { box-sizing: border-box; }
 .dw-root [hidden] { display: none !important; }
-.dw-root button, .dw-root input, .dw-root textarea { font-family: inherit; }
+.dw-root button, .dw-root input { font-family: inherit; }
 .dw-root svg { display: block; }
 
 /* ── 하단 도크: 6번 캐릭터 + 말풍선 (위치·컨셉 유지) ── */
@@ -59,28 +60,47 @@
 @keyframes dwCharFloat { 0%, 100% { transform: translateY(0) rotate(-.4deg); } 50% { transform: translateY(-7px) rotate(.4deg); } }
 @keyframes dwBubPop { 0% { transform: scale(.96); opacity: .3; } 100% { transform: scale(1); opacity: 1; } }
 
-/* ── 슬림 다크 글래스 패널 ── */
+/* ── 메신저형 다크 글래스 창 ── */
 .dw-panel {
   display: none;
-  width: 384px; max-width: 100%;
-  max-height: min(560px, 78vh);
+  width: 404px; max-width: 100%;
+  height: min(600px, 78vh);
   flex-direction: column;
   background: linear-gradient(180deg, rgba(19, 23, 33, .97), rgba(11, 14, 21, .97));
   border: 1px solid var(--dw-line);
-  border-radius: 18px;
+  border-radius: 20px;
   overflow: hidden;
   box-shadow: 0 24px 70px rgba(0, 0, 0, .62), inset 0 1px 0 rgba(255, 255, 255, .04);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
 }
+@supports (height: 1dvh) {
+  .dw-panel { height: min(600px, 78dvh); }
+}
 .dw-root.dw-open .dw-panel { display: flex; animation: dwPanelIn .22s ease-out both; }
 @keyframes dwPanelIn { 0% { opacity: 0; transform: translateY(10px) scale(.985); } 100% { opacity: 1; transform: none; } }
 
-.dw-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 10px 16px; border-bottom: 1px solid var(--dw-line); flex: 0 0 auto; }
-.dw-brand { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 800; letter-spacing: .16em; color: #fff; }
-.dw-mark { width: 22px; height: 22px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #7b8cff, #4c60ea); color: #fff; }
-.dw-mark svg { width: 13px; height: 13px; }
-.dw-title { font-size: 12px; font-weight: 650; color: var(--dw-muted); margin-inline-start: 2px; }
+/* 헤더: 6번 캐릭터 아바타 + DOMINION + 온라인 상태 점 + 닫기 */
+.dw-head {
+  display: flex; align-items: center; gap: 10px; padding: 11px 12px 11px 14px;
+  border-bottom: 1px solid var(--dw-line); flex: 0 0 auto;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, 0));
+}
+.dw-ava {
+  width: 40px; height: 40px; border-radius: 50%; flex: 0 0 auto;
+  object-fit: cover; object-position: 50% 20%;
+  background: #1b2030; border: 1px solid rgba(125, 140, 255, .38);
+  pointer-events: none;
+}
+.dw-id { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.dw-brand { font-size: 14px; font-weight: 800; letter-spacing: .14em; color: #fff; line-height: 1.25; }
+.dw-status { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 650; color: #a7f3c8; line-height: 1.25; }
+.dw-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto;
+  background: #4ade80; box-shadow: 0 0 0 3px rgba(74, 222, 128, .16);
+  animation: dwPulse 2.4s ease-in-out infinite;
+}
+@keyframes dwPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, .35); } 50% { box-shadow: 0 0 0 4px rgba(74, 222, 128, 0); } }
 .dw-icon {
   margin-inline-start: auto; width: 32px; height: 32px; border: 0; border-radius: 9px; background: transparent;
   color: #c6ccdd; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
@@ -89,73 +109,73 @@
 .dw-icon:focus-visible { outline: 2px solid rgba(125, 140, 255, .75); outline-offset: -2px; }
 .dw-icon svg { width: 17px; height: 17px; }
 
-/* 2탭 (밑줄형) */
-.dw-tabs { display: flex; gap: 4px; padding: 0 10px; border-bottom: 1px solid var(--dw-line); flex: 0 0 auto; }
-.dw-tab {
-  position: relative; flex: 1 1 0; padding: 11px 6px; background: transparent; border: 0; cursor: pointer;
-  color: var(--dw-muted); font-size: 12.5px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap;
+/* 말풍선 대화 영역 (스크롤) */
+.dw-msgs {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 14px 12px 8px;
+  display: flex; flex-direction: column; gap: 8px;
+  scrollbar-width: thin; scrollbar-color: #2a3247 transparent;
 }
-.dw-tab:hover { color: #dfe3f5; }
-.dw-tab.dw-on { color: #fff; }
-.dw-tab.dw-on:after { content: ""; position: absolute; left: 14%; right: 14%; bottom: -1px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #7d8cff, #5a70f5); }
-.dw-tab:focus-visible { outline: 2px solid rgba(125, 140, 255, .75); outline-offset: -2px; }
+.dw-msgs::-webkit-scrollbar { width: 6px; }
+.dw-msgs::-webkit-scrollbar-thumb { background: #2a3247; border-radius: 6px; }
+.dw-msg { display: flex; max-width: 100%; }
+.dw-msg.dw-bot { justify-content: flex-start; }
+.dw-msg.dw-me { justify-content: flex-end; }
+.dw-bub {
+  max-width: 86%; padding: 9px 12px; border-radius: 15px;
+  font-size: 13px; line-height: 1.55; white-space: pre-line;
+  word-break: break-word; overflow-wrap: anywhere;
+  animation: dwBubIn .18s ease-out both;
+}
+@keyframes dwBubIn { 0% { opacity: 0; transform: translateY(4px); } 100% { opacity: 1; transform: none; } }
+.dw-bot .dw-bub { background: #171d2b; color: #e4e8f3; border: 1px solid rgba(255, 255, 255, .07); border-start-start-radius: 5px; }
+.dw-me .dw-bub { background: linear-gradient(135deg, #6373ff, #4c60ea); color: #fff; border: 1px solid rgba(255, 255, 255, .12); border-end-end-radius: 5px; }
+.dw-bot .dw-bub.dw-typing { color: var(--dw-muted); }
 
-.dw-view { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; background: transparent; }
+/* 빠른 질문 칩 */
+.dw-chips {
+  display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px;
+  border-top: 1px solid var(--dw-line); flex: 0 0 auto;
+}
+.dw-chip {
+  flex: 0 0 auto; border: 1px solid #2a3247; background: rgba(125, 140, 255, .08);
+  color: #cfd6ee; border-radius: 999px; padding: 6px 11px;
+  font-size: 12px; font-weight: 700; line-height: 1.35; cursor: pointer; white-space: nowrap;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.dw-chip:hover { background: rgba(125, 140, 255, .18); border-color: rgba(125, 140, 255, .5); color: #fff; }
+.dw-chip:focus-visible { outline: 2px solid rgba(125, 140, 255, .75); outline-offset: 2px; }
 
-/* ── 문의 · 삭제 요청 ── */
-.dw-form-wrap { padding: 14px 16px 16px; }
-.dw-lead { margin: 0 0 12px; font-size: 12.5px; line-height: 1.55; color: #c3cadb; word-break: keep-all; }
-.dw-form { display: flex; flex-direction: column; gap: 7px; }
-.dw-lbl { font-size: 11.5px; font-weight: 700; color: var(--dw-muted); margin-top: 3px; }
-.dw-lbl:first-child { margin-top: 0; }
-.dw-form input[type="email"], .dw-form textarea {
-  width: 100%; background: #0a0e17; border: 1px solid #242c3c; border-radius: 10px;
-  padding: 10px 11px; color: var(--dw-text); font-size: 13px; line-height: 1.45; outline: none;
+/* 메시지 입력창 + 전송 버튼 */
+.dw-compose {
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px 12px;
+  border-top: 1px solid var(--dw-line); background: rgba(10, 13, 20, .55); flex: 0 0 auto;
+}
+.dw-in {
+  flex: 1 1 auto; min-width: 0; height: 40px; padding: 0 14px;
+  border-radius: 999px; border: 1px solid #242c3c; background: #0d121d;
+  color: var(--dw-text); font-size: 13.5px; line-height: 1.4; outline: none;
   transition: border-color .15s ease, box-shadow .15s ease;
 }
-.dw-form textarea { resize: vertical; min-height: 92px; max-height: 180px; }
-.dw-form input::placeholder, .dw-form textarea::placeholder { color: #5f6980; }
-.dw-form input:focus, .dw-form textarea:focus { border-color: rgba(125, 140, 255, .65); box-shadow: 0 0 0 3px rgba(125, 140, 255, .14); }
-.dw-send {
-  margin-top: 4px; width: 100%; border: 1px solid #e9ebf5; background: #e9ebf5; color: #0a0b0e;
-  border-radius: 10px; padding: 11px 12px; cursor: pointer; font-size: 13.5px; font-weight: 750;
-  transition: background .15s ease, border-color .15s ease, opacity .15s ease;
+.dw-in::placeholder { color: #5f6980; }
+.dw-in:focus { border-color: rgba(125, 140, 255, .7); box-shadow: 0 0 0 3px rgba(125, 140, 255, .14); }
+.dw-sendbtn {
+  flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #7d8cff, #4c60ea); color: #fff;
+  box-shadow: 0 6px 16px rgba(76, 96, 234, .35);
+  transition: transform .15s ease, opacity .15s ease;
 }
-.dw-send:hover { background: #fff; border-color: #fff; }
-.dw-send:disabled { opacity: .6; cursor: default; }
-.dw-send:focus-visible { outline: 2px solid rgba(125, 140, 255, .75); outline-offset: 2px; }
-.dw-err { color: #fca5a5; font-size: 12px; line-height: 1.45; }
-.dw-note { margin: 12px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--dw-dim); word-break: keep-all; }
+.dw-sendbtn:hover { transform: translateY(-1px); }
+.dw-sendbtn:disabled { opacity: .55; cursor: default; transform: none; }
+.dw-sendbtn:focus-visible { outline: 2px solid rgba(125, 140, 255, .75); outline-offset: 2px; }
+.dw-sendbtn svg { width: 18px; height: 18px; }
+[dir="rtl"] .dw-sendbtn svg { transform: scaleX(-1); }
 .dw-hp { position: absolute !important; left: -9999px !important; width: 1px !important; height: 1px !important; opacity: 0 !important; pointer-events: none; }
 
-.dw-done { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 28px 22px 24px; }
-.dw-done-ic { width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: rgba(34, 197, 94, .16); color: #5ee6a0; border: 1px solid rgba(94, 230, 160, .35); }
-.dw-done-ic svg { width: 20px; height: 20px; }
-.dw-done-tx { margin: 0; font-size: 13px; line-height: 1.6; color: #dfe3f5; word-break: keep-all; }
-.dw-again {
-  border: 1px solid var(--dw-line2); background: rgba(125, 140, 255, .10); color: #cfd5ff;
-  border-radius: 999px; padding: 8px 15px; cursor: pointer; font-size: 12.5px; font-weight: 700;
-}
-.dw-again:hover { background: rgba(125, 140, 255, .2); color: #fff; }
-.dw-again:focus-visible { outline: 2px solid rgba(125, 140, 255, .75); outline-offset: 2px; }
-
-/* ── 도움말 (접힘 FAQ) ── */
-.dw-faq { padding: 4px 14px 12px; }
-.dw-faq-i { border-bottom: 1px solid var(--dw-line); }
-.dw-faq-i:last-child { border-bottom: 0; }
-.dw-faq-q {
-  width: 100%; display: flex; align-items: center; gap: 10px; padding: 13px 2px; background: transparent; border: 0;
-  color: var(--dw-text); text-align: start; font-size: 13px; font-weight: 700; line-height: 1.4; cursor: pointer;
-}
-.dw-faq-q span { flex: 1; min-width: 0; }
-.dw-faq-q:hover span { color: #cfd5ff; }
-.dw-faq-q svg { width: 15px; height: 15px; color: var(--dw-dim); flex: 0 0 auto; transition: transform .15s ease; }
-.dw-faq-i.dw-on .dw-faq-q svg { transform: rotate(180deg); color: var(--dw-accent); }
-.dw-faq-q:focus-visible { outline: 2px solid rgba(125, 140, 255, .75); outline-offset: -2px; }
-.dw-faq-a { padding: 0 2px 13px; font-size: 12.5px; line-height: 1.65; color: #c3cadb; word-break: keep-all; overflow-wrap: anywhere; }
-
 /* RTL */
-[dir="rtl"] .dw-root .dw-chev, [dir="rtl"] .dw-root .dw-faq-q svg { transform: scaleX(-1); }
+[dir="rtl"] .dw-root .dw-msg.dw-bot .dw-bub { border-start-start-radius: 15px; border-start-end-radius: 5px; }
+[dir="rtl"] .dw-root .dw-msg.dw-me .dw-bub { border-end-end-radius: 15px; border-end-start-radius: 5px; }
 
 /* ── 모바일: 본문을 가리지 않게 컴팩트 (패널은 캐릭터 위쪽 인플로우) ── */
 @media (max-width: 640px) {
@@ -163,13 +183,25 @@
   .dw-dock { width: 132px; }
   .dw-launcher { width: 118px; }
   .dw-bubble { font-size: 12px; padding: 8px 11px; }
-  .dw-panel { width: 100%; max-height: min(72dvh, 540px); border-radius: 16px; }
-  .dw-form-wrap { padding: 12px 13px 14px; }
-  .dw-form input[type="email"], .dw-form textarea { font-size: 16px; }
+  .dw-panel { width: 100%; height: min(560px, 72vh); border-radius: 16px; }
+  .dw-head { padding: 10px 10px 10px 12px; }
+  .dw-ava { width: 36px; height: 36px; }
+  .dw-msgs { padding: 12px 10px 6px; }
+  .dw-bub { font-size: 13px; max-width: 90%; }
+  .dw-chips { padding: 7px 10px; }
+  .dw-chip { font-size: 11.5px; padding: 6px 10px; }
+  .dw-compose { padding: 9px 10px 10px; }
+  .dw-in { font-size: 16px; }
+}
+@supports (height: 1dvh) {
+  @media (max-width: 640px) { .dw-panel { height: min(560px, 72dvh); } }
 }
 @media (max-height: 520px) {
-  .dw-panel { max-height: min(66dvh, 420px); }
+  .dw-panel { height: min(66vh, 420px); }
+}
+@supports (height: 1dvh) {
+  @media (max-height: 520px) { .dw-panel { height: min(66dvh, 420px); } }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dw-panel, .dw-launcher, .dw-faq-q svg, .dw-launcher .dw-char, .dw-bubble { animation: none; transition: none; }
+  .dw-panel, .dw-launcher .dw-char, .dw-bubble, .dw-bub, .dw-dot { animation: none; transition: none; }
 }

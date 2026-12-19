@@ -1,6 +1,9 @@
-/* DOMINION 고객센터 위젯 (v55 · 2026-12-20) — 페이지 아래(푸터 위) 6번 캐릭터 도크 + 슬림 다크 글래스 패널.
-   구성: 상단 헤더 + 2탭(문의·삭제 요청 / 도움말) — 문의 폼(POST /api/contact · Resend) + 접힘 FAQ.
-   페이지 언어(documentElement.lang · i18n9:change)를 따라 9개국어로 바뀐다. 스타일은 /support-widget.css */
+/* DOMINION 고객센터 위젯 (v57 · 2026-12-20 메신저형 챗봇 + 운영자 메일 문의)
+   - 외부 LLM API 호출 없이 브라우저 안에서 무료로 답한다(9개국어).
+   - 보드 실시간 현황은 GET /api/invites · GET /api/ai-stats 를 읽어 말풍선으로 답한다.
+   - 운영자 문의/스폰서·제휴 문의/답할 수 없는 질문은 채팅 흐름에서 이메일과 내용을 받아
+     POST /api/contact 로 보낸다(t0 ≥ 1.2s · hp 허니팟 · mailed 확인).
+   - 페이지 언어(documentElement.lang · i18n9:change)를 따라 9개국어로 바뀐다. 스타일은 /support-widget.css */
 (function () {
   'use strict';
   if (window.__DOMINION_WIDGET__) return;
@@ -13,112 +16,98 @@
     'launcher': ['도움말 · 문의', 'Help & support', 'ヘルプ・お問い合わせ', '說明・聯絡', 'Ayuda y contacto', 'المساعدة والدعم', 'मदद और संपर्क', 'Ajuda e contato', 'Aide et assistance'],
     'close': ['닫기', 'Close', '閉じる', '關閉', 'Cerrar', 'إغلاق', 'बंद करें', 'Fechar', 'Fermer'],
     'title': ['고객센터', 'Support', 'サポート', '客服中心', 'Soporte', 'الدعم', 'सहायता', 'Suporte', 'Assistance'],
-    'tab.form': ['문의 · 삭제 요청', 'Contact · Removal', 'お問い合わせ・削除依頼', '聯絡・刪除申請', 'Contacto · Eliminación', 'تواصل · طلب حذف', 'संपर्क · हटाने का अनुरोध', 'Contato · Remoção', 'Contact · Suppression'],
-    'tab.help': ['도움말', 'Help', 'ヘルプ', '說明', 'Ayuda', 'المساعدة', 'मदद', 'Ajuda', 'Aide'],
-    'form.lead': ['문의나 코드 삭제 요청을 남겨 주세요. 회신은 입력하신 이메일로 드립니다.',
-      'Leave a question or a code removal request. We reply to the email you enter.',
-      'お問い合わせやコード削除のご依頼をどうぞ。ご入力のメールに返信します。',
-      '歡迎留下詢問或邀請碼刪除申請，我們會回覆到您填寫的電子郵件。',
-      'Deja tu consulta o solicitud de borrado de un código. Responderemos al correo que indiques.',
-      'اترك سؤالك أو طلب حذف كود. سنرد على البريد الإلكتروني الذي تدخله.',
-      'सवाल या कोड हटाने का अनुरोध यहाँ लिखें। जवाब आपके दिए ईमेल पर दिया जाएगा।',
-      'Deixe sua dúvida ou pedido de remoção de código. Respondemos no e-mail informado.',
-      'Laissez une question ou une demande de suppression de code. Nous répondons à l’adresse indiquée.'],
-    'form.note': ['코드 삭제는 카드의 ‘삭제’ 버튼으로도 바로 할 수 있습니다(등록한 브라우저는 바로, 다른 기기는 삭제 비밀번호 필요).',
-      'You can also delete a code with the “Delete” button on its card (instantly in the browser that posted it; a delete password elsewhere).',
-      'コードはカードの「削除」ボタンからも削除できます（投稿したブラウザではそのまま、別の端末では削除パスワードが必要）。',
-      '也可以直接按邀請碼卡片上的「刪除」按鈕（張貼的瀏覽器可直接刪除，其他裝置需輸入刪除密碼）。',
-      'También puedes borrar un código con el botón «Eliminar» de su tarjeta (al instante en el navegador que lo publicó; en otro equipo hace falta la contraseña de borrado).',
-      'يمكنك أيضًا حذف الكود من زر «حذف» على بطاقته (فورًا في المتصفح الذي نشره، وكلمة مرور الحذف من جهاز آخر).',
-      'कोड को उसके कार्ड पर «हटाएँ» बटन से भी हटा सकते हैं (जिस ब्राउज़र से पोस्ट किया था वहाँ तुरंत, दूसरे डिवाइस पर हटाने का पासवर्ड चाहिए)।',
-      'Você também pode excluir um código pelo botão “Excluir” no cartão (na hora no navegador que postou; em outro aparelho é preciso a senha de exclusão).',
-      'Vous pouvez aussi supprimer un code via le bouton « Supprimer » de sa carte (immédiat dans le navigateur qui l’a publié ; mot de passe requis sur un autre appareil).'],
-    'form.again': ['새 문의 보내기', 'Send another', '別のお問い合わせを送る', '再傳送一則', 'Enviar otra consulta', 'أرسل رسالة أخرى', 'एक और संदेश भेजें', 'Enviar outra mensagem', 'Envoyer un autre message'],
-    'em.email': ['이메일', 'Email', 'メールアドレス', '電子郵件', 'Correo electrónico', 'البريد الإلكتروني', 'ईमेल', 'E-mail', 'E-mail'],
-    'em.email.ph': ['email@example.com', 'email@example.com', 'email@example.com', 'email@example.com', 'email@example.com', 'email@example.com', 'email@example.com', 'email@example.com', 'email@example.com'],
-    'em.msg': ['문의 내용', 'Message', 'お問い合わせ内容', '詢問內容', 'Mensaje', 'الرسالة', 'संदेश', 'Mensagem', 'Message'],
-    'em.msg.ph': ['무엇을 도와드릴까요? (삭제 요청 시 서비스명과 코드를 적어 주세요)',
-      'How can we help? (for removal, include the service and code)',
-      'どのようなご用件ですか？（削除依頼はサービス名とコードをご記入ください）',
-      '需要什麼協助？（刪除申請請附上服務名稱與邀請碼）',
-      '¿En qué podemos ayudarte? (para borrar, incluye el servicio y el código)',
-      'كيف يمكننا مساعدتك؟ (لطلب الحذف اذكر الخدمة والكود)',
-      'हम कैसे मदद कर सकते हैं? (हटाने के लिए सेवा और कोड लिखें)',
-      'Como podemos ajudar? (para remoção, inclua o serviço e o código)',
-      'Comment pouvons-nous vous aider ? (pour une suppression, indiquez le service et le code)'],
-    'em.send': ['보내기', 'Send', '送信', '傳送', 'Enviar', 'إرسال', 'भेजें', 'Enviar', 'Envoyer'],
-    'em.sending': ['보내는 중…', 'Sending…', '送信中…', '傳送中…', 'Enviando…', 'جارٍ الإرسال…', 'भेजा जा रहा है…', 'Enviando…', 'Envoi…'],
-    'em.ok': ['문의가 접수되었습니다. 회신은 입력하신 이메일로 드립니다.', 'Your message has been received. We’ll reply to the email you entered.', 'お問い合わせを受け付けました。ご入力のメールに返信します。', '已收到您的訊息，我們會回覆到您填寫的電子郵件。', 'Hemos recibido tu mensaje. Responderemos al correo que indicaste.', 'تم استلام رسالتك. سنرد على البريد الإلكتروني الذي أدخلته.', 'आपका संदेश मिल गया है। हम आपके दिए ईमेल पर जवाब देंगे।', 'Recebemos sua mensagem. Vamos responder no e-mail informado.', 'Votre message a bien été reçu. Nous répondrons à l’adresse indiquée.'],
-    'em.ok.mail': ['문의가 접수되었습니다. 회신은 입력하신 이메일로 드립니다. 답장이 없다면 support@dominionai.kr 로 메일 주세요.', 'Your message has been received. We’ll reply to the email you entered — if you don’t hear back, email support@dominionai.kr.', 'お問い合わせを受け付けました。ご入力のメールに返信します。返信がない場合は support@dominionai.kr までご連絡ください。', '已收到您的訊息，我們會回覆到您填寫的電子郵件。若沒有收到回覆，請寄信至 support@dominionai.kr。', 'Hemos recibido tu mensaje. Responderemos al correo indicado; si no recibes respuesta, escribe a support@dominionai.kr.', 'تم استلام رسالتك. سنرد على البريد الذي أدخلته؛ وإذا لم يصلك رد فاكتب إلى support@dominionai.kr.', 'आपका संदेश मिल गया है। हम आपके दिए ईमेल पर जवाब देंगे — जवाब न मिले तो support@dominionai.kr पर ईमेल करें।', 'Recebemos sua mensagem. Vamos responder no e-mail informado — se não receber resposta, escreva para support@dominionai.kr.', 'Votre message a été reçu. Nous répondrons à l’adresse indiquée — sans réponse, écrivez à support@dominionai.kr.'],
-    'em.err.email': ['이메일 주소를 확인해 주세요.', 'Please check the email address.', 'メールアドレスをご確認ください。', '請確認電子郵件地址。', 'Revisa la dirección de correo.', 'يرجى التحقق من عنوان البريد الإلكتروني.', 'कृपया ईमेल पता जाँचें।', 'Confira o endereço de e-mail.', 'Veuillez vérifier l’adresse e-mail.'],
-    'em.err.msg': ['문의 내용을 5자 이상 적어 주세요.', 'Please write at least 5 characters.', 'お問い合わせ内容を5文字以上で入力してください。', '請至少填寫 5 個字元。', 'Escribe al menos 5 caracteres.', 'اكتب 5 أحرف على الأقل.', 'कम से कम 5 अक्षर लिखें।', 'Escreva pelo menos 5 caracteres.', 'Écrivez au moins 5 caractères.'],
-    'em.err.rate': ['잠시 후 다시 시도해 주세요.', 'Please try again in a moment.', 'しばらくしてから再度お試しください。', '請稍後再試一次。', 'Inténtalo de nuevo en unos momentos.', 'يرجى المحاولة مرة أخرى بعد قليل.', 'कृपया थोड़ी देर बाद फिर कोशिश करें।', 'Tente novamente em instantes.', 'Veuillez réessayer dans un instant.'],
-    'em.err.generic': ['보내지 못했습니다. 잠시 후 다시 시도하거나 support@dominionai.kr 로 메일 주세요.', 'Could not send. Try again in a moment or email support@dominionai.kr.', '送信できませんでした。しばらくしてから再試行するか、support@dominionai.kr までメールしてください。', '傳送失敗。請稍後再試，或寄信至 support@dominionai.kr。', 'No se pudo enviar. Inténtalo de nuevo o escribe a support@dominionai.kr.', 'تعذّر الإرسال. حاول مرة أخرى أو راسل support@dominionai.kr.', 'भेजा नहीं जा सका। थोड़ी देर बाद फिर कोशिश करें या support@dominionai.kr पर ईमेल करें।', 'Não foi possível enviar. Tente novamente ou escreva para support@dominionai.kr.', 'Envoi impossible. Réessayez ou écrivez à support@dominionai.kr.'],
+    'online': ['온라인', 'Online', 'オンライン', '線上', 'En línea', 'متصل', 'ऑनलाइन', 'Online', 'En ligne'],
+    'input.ph': ['메시지를 입력하세요…', 'Type a message…', 'メッセージを入力…', '輸入訊息…', 'Escribe un mensaje…', 'اكتب رسالة…', 'संदेश लिखें…', 'Digite uma mensagem…', 'Écrivez un message…'],
+    'email.ph': ['회신받을 이메일 주소', 'Your email for reply', '返信先メールアドレス', '回覆用電子郵件', 'Tu correo para la respuesta', 'بريدك للرد', 'जवाब के लिए आपका ईमेल', 'Seu e-mail para resposta', 'Votre e-mail pour la réponse'],
+    'msg.ph': ['문의 내용을 입력하세요 (5자 이상)', 'Type your message (at least 5 characters)', 'お問い合わせ内容を入力（5文字以上）', '輸入詢問內容（至少 5 個字）', 'Escribe tu mensaje (mín. 5 caracteres)', 'اكتب رسالتك (5 أحرف على الأقل)', 'संदेश लिखें (कम से कम 5 अक्षर)', 'Digite sua mensagem (mín. 5 caracteres)', 'Votre message (5 caractères minimum)'],
+    'send': ['보내기', 'Send', '送信', '傳送', 'Enviar', 'إرسال', 'भेजें', 'Enviar', 'Envoyer'],
 
-    'faq.1.t': ['코드 등록 방법', 'How to post a code', 'コードの登録方法', '如何張貼邀請碼', 'Cómo publicar un código', 'كيفية نشر كود', 'कोड कैसे पोस्ट करें', 'Como postar um código', 'Comment publier un code'],
-    'faq.1.b': ['메인 화면의 등록 폼에서 서비스와 초대코드(또는 초대 링크)만 넣으면 로그인 없이 바로 올라갑니다. AI 에이전트뿐 아니라 초대코드·초대링크가 있는 서비스면 ‘직접 입력’으로 등록할 수 있습니다. 혜택·남은 횟수·닉네임·삭제 비밀번호는 ‘상세 입력’에서 선택적으로 넣을 수 있고, 닉네임을 비우면 익명으로 표시됩니다. 등록은 IP당 24시간에 1회만 가능합니다.',
-      'Enter a service and an invite code (or invite link) in the post form on the main page — it goes up right away with no login. Besides AI agents, any service with an invite code or link can be posted via “Enter manually”. Benefit, uses left, nickname and delete password are optional under “Details”; an empty nickname shows as anonymous. One post per IP every 24 hours.',
-      'メイン画面の投稿フォームにサービスと招待コード（または招待リンク）を入れるだけで、ログインなしでそのまま掲載されます。AI エージェントに限らず、招待コード・招待リンクがあるサービスなら「直接入力」で投稿できます。特典・残り回数・ニックネーム・削除パスワードは「詳細入力」で任意に記入でき、ニックネームが空欄なら匿名表示です。投稿は IP ごとに24時間に1回まで。',
-      '在主畫面的張貼表單輸入服務與邀請碼（或邀請連結），免登入即可直接上架。不只 AI 代理，只要是有邀請碼或邀請連結的服務都能以「直接輸入」張貼。優惠、剩餘次數、暱稱、刪除密碼可在「詳細輸入」選填；暱稱留空以匿名顯示。每個 IP 每 24 小時限張貼 1 次。',
-      'Escribe el servicio y el código (o enlace de invitación) en el formulario de la página principal y se publica al instante, sin iniciar sesión. Además de agentes de IA, cualquier servicio con código o enlace de invitación puede publicarse con “Introducir manualmente”. Beneficio, usos restantes, apodo y contraseña de borrado son opcionales en “Detalles”; un apodo vacío se muestra como anónimo. Solo una publicación por IP cada 24 horas.',
-      'أدخل الخدمة والكود (أو رابط الدعوة) في نموذج النشر بالصفحة الرئيسية ليظهر الكود فورًا دون تسجيل دخول. وإلى جانب وكلاء الذكاء الاصطناعي، يمكن نشر أي خدمة لديها كود أو رابط دعوة عبر «إدخال يدوي». المكافأة والعدد المتبقي والاسم المستعار وكلمة مرور الحذف اختيارية في «تفاصيل»، والاسم الفارغ يظهر مجهولًا. يُسمح بمنشور واحد لكل IP كل 24 ساعة.',
-      'मुख्य पेज के पोस्ट फ़ॉर्म में सेवा और इनवाइट कोड (या इनवाइट लिंक) डालें — बिना लॉगिन के तुरंत लिस्ट में आ जाता है। AI एजेंट ही नहीं, इनवाइट कोड या लिंक वाली कोई भी सेवा «स्वयं लिखें» से पोस्ट हो सकती है। फ़ायदा, बची संख्या, उपनाम और हटाने का पासवर्ड «विवरण» में वैकल्पिक हैं; उपनाम खाली हो तो अनाम दिखता है। हर IP से 24 घंटे में एक पोस्ट।',
-      'Informe o serviço e o código (ou link de convite) no formulário da página principal e ele entra na hora, sem login. Além de agentes de IA, qualquer serviço com código ou link de convite pode ser postado em “Inserir manualmente”. Benefício, usos restantes, apelido e senha de exclusão são opcionais em “Detalhes”; apelido vazio aparece como anônimo. Um post por IP a cada 24 horas.',
-      'Saisissez un service et un code (ou lien d’invitation) dans le formulaire de la page d’accueil : il est publié aussitôt, sans compte. Outre les agents IA, tout service disposant d’un code ou lien d’invitation peut être publié via « Saisie manuelle ». Avantage, utilisations restantes, pseudo et mot de passe de suppression sont facultatifs dans « Détails » ; un pseudo vide s’affiche en anonyme. Une publication par IP toutes les 24 heures.'],
-    'faq.2.t': ['만료 신고 — 1회면 다음날 삭제', 'Expiry report — one click, removed next day', '期限切れ報告 — 1回で翌日削除', '到期回報 — 一次即隔日刪除', 'Reporte de caducidad — una vez y se borra al día siguiente', 'بلاغ الانتهاء — مرة واحدة ويُحذف في اليوم التالي', 'समय-सीमा रिपोर्ट — एक बार, अगले दिन हटेगा', 'Denúncia de expiração — uma vez e exclui no dia seguinte', 'Signalement d’expiration — un clic, supprimé le lendemain'],
-    'faq.2.b': ['카드의 ‘만료 신고’를 1번 누르면 접수 시점부터 24시간(다음날) 뒤 해당 코드가 자동으로 삭제됩니다. 이미 신고된 코드에 다시 누르면 중복으로 세지 않고 남은 시간만 안내합니다.',
-      'Press “Report expired” once on a card and the code is removed automatically 24 hours (the next day) after the report. Pressing it again on an already reported code does not count twice and only shows the time remaining.',
-      'カードの「期限切れ報告」を1回押すと、受付から24時間後（翌日）にそのコードが自動で削除されます。すでに報告済みのコードをもう一度押しても重複には数えず、残り時間だけを表示します。',
-      '按一次卡片上的「到期回報」，該邀請碼會在通報後 24 小時（隔日）自動刪除。對已回報的邀請碼再按一次不會重複計算，只顯示剩餘時間。',
-      'Pulsa una vez «Reportar caducado» en una tarjeta y el código se elimina automáticamente 24 horas (al día siguiente) después del reporte. Si lo pulsas de nuevo en un código ya reportado, no cuenta dos veces y solo muestra el tiempo restante.',
-      'اضغط «الإبلاغ عن انتهاء» مرة واحدة على البطاقة ليُحذف الكود تلقائيًا بعد 24 ساعة (في اليوم التالي) من البلاغ. وإذا ضغطت مجددًا على كود مُبلَّغ عنه فلا يُحتسب مرتين، بل يظهر الوقت المتبقي فقط.',
-      'कार्ड पर «समय-सीमा रिपोर्ट» एक बार दबाने पर वह कोड रिपोर्ट के 24 घंटे (अगले दिन) बाद अपने आप हट जाता है। पहले से रिपोर्ट किए गए कोड पर दोबारा दबाने पर दोहरी गिनती नहीं होती, सिर्फ़ बचा समय दिखता है।',
-      'Pressione “Denunciar expirado” uma vez no cartão e o código é excluído automaticamente 24 horas (no dia seguinte) após a denúncia. Pressionar de novo em um código já denunciado não conta duas vezes e só mostra o tempo restante.',
-      'Appuyez une fois sur « Signaler expiré » sur une carte : le code est supprimé automatiquement 24 heures (le lendemain) après le signalement. Appuyer à nouveau sur un code déjà signalé ne compte pas deux fois et affiche seulement le temps restant.'],
-    'faq.3.t': ['자동 만료 — 등록 후 7일', 'Auto-expiry — 7 days after posting', '自動削除 — 投稿から7日', '自動到期 — 張貼後 7 天', 'Caducidad automática — 7 días tras publicar', 'انتهاء تلقائي — بعد 7 أيام من النشر', 'स्वतः समाप्ति — पोस्ट करने के 7 दिन बाद', 'Expiração automática — 7 dias após postar', 'Expiration automatique — 7 jours après publication'],
-    'faq.3.b': ['등록된 코드는 등록 시각부터 7일이 지나면 자동으로 삭제됩니다. 아직 쓸 수 있는 코드는 7일 안에 내려 주세요.',
-      'Posted codes are removed automatically 7 days after posting. Take down codes that no longer work before the 7 days are up.',
-      '投稿されたコードは投稿から7日が過ぎると自動で削除されます。使えなくなったコードは7日以内に下げてください。',
-      '張貼的邀請碼會在張貼後滿 7 天自動刪除。已失效的邀請碼請在 7 天內下架。',
-      'Los códigos publicados se eliminan automáticamente 7 días después de publicarse. Retira los que ya no funcionen antes de que pasen los 7 días.',
-      'تُحذف الأكواد المنشورة تلقائيًا بعد 7 أيام من نشرها. أزل الأكواد التي لم تعد تعمل قبل انقضاء المدة.',
-      'पोस्ट किए गए कोड पोस्ट करने के 7 दिन बाद अपने आप हट जाते हैं। जो कोड काम न करें उन्हें 7 दिन के भीतर हटा दें।',
-      'Os códigos postados são excluídos automaticamente 7 dias após a publicação. Remova os que não funcionam mais antes disso.',
-      'Les codes publiés sont supprimés automatiquement 7 jours après leur publication. Retirez ceux qui ne fonctionnent plus d’ici là.'],
-    'faq.4.t': ['삭제 비밀번호 · 바로 삭제', 'Delete password · remove anytime', '削除パスワード・その場で削除', '刪除密碼・立即刪除', 'Contraseña de borrado · eliminar al momento', 'كلمة مرور الحذف · حذف فوري', 'हटाने का पासवर्ड · तुरंत हटाना', 'Senha de exclusão · excluir na hora', 'Mot de passe de suppression · suppression immédiate'],
-    'faq.4.b': ['등록할 때 ‘상세 입력’에서 삭제 비밀번호를 넣으면 다른 기기·브라우저에서도 카드의 ‘삭제’ 버튼에 비밀번호를 입력해 바로 지울 수 있습니다. 비밀번호를 넣지 않아도 등록한 브라우저에는 삭제 토큰이 저장되어 ‘삭제’ 버튼이 바로 동작합니다.',
-      'If you set a delete password under “Details” when posting, you can remove the code from any device or browser by entering it in the card’s “Delete” button. Even without a password, the browser that posted the code keeps a delete token, so its “Delete” button works right away.',
-      '投稿時に「詳細入力」で削除パスワードを設定すると、別の端末・ブラウザからもカードの「削除」ボタンにパスワードを入れてすぐ削除できます。パスワードを入れなくても、投稿したブラウザには削除トークンが保存され「削除」ボタンがそのまま使えます。',
-      '張貼時在「詳細輸入」設定刪除密碼，之後在其他裝置或瀏覽器也能於卡片的「刪除」按鈕輸入密碼直接刪除。就算沒設密碼，張貼的瀏覽器也會儲存刪除權杖，按「刪除」即可直接移除。',
-      'Si pones una contraseña de borrado en “Detalles” al publicar, podrás borrar el código desde cualquier equipo o navegador introduciéndola en el botón «Eliminar» de la tarjeta. Aunque no pongas contraseña, el navegador que lo publicó guarda un token de borrado y su botón «Eliminar» funciona directamente.',
-      'إذا وضعت كلمة مرور للحذف في «تفاصيل» عند النشر، يمكنك حذف الكود من أي جهاز أو متصفح بإدخالها في زر «حذف» على البطاقة. وحتى بدون كلمة مرور، يحفظ المتصفح الذي نشر الكود رمز حذف فزر «حذف» لديه يعمل مباشرة.',
-      'पोस्ट करते समय «विवरण» में हटाने का पासवर्ड रखने पर आप किसी भी डिवाइस या ब्राउज़र से कार्ड के «हटाएँ» बटन में पासवर्ड डालकर सीधे हटा सकते हैं। पासवर्ड न रखने पर भी जिस ब्राउज़र से पोस्ट किया था वहाँ हटाने का टोकन सेव रहता है, इसलिए «हटाएँ» बटन सीधे काम करता है।',
-      'Se você definir uma senha de exclusão em “Detalhes” ao postar, pode remover o código de qualquer aparelho ou navegador digitando-a no botão “Excluir” do cartão. Mesmo sem senha, o navegador que postou guarda um token de exclusão, então o botão “Excluir” funciona na hora.',
-      'Si vous définissez un mot de passe de suppression dans « Détails » lors de la publication, vous pouvez supprimer le code depuis n’importe quel appareil ou navigateur en le saisissant dans le bouton « Supprimer » de la carte. Sans mot de passe, le navigateur qui a publié le code garde un jeton de suppression : son bouton « Supprimer » fonctionne directement.'],
-    'faq.5.t': ['재등록 — 24시간 이후', 'Re-posting — after 24 hours', '再投稿 — 24時間後から', '重新張貼 — 24 小時後', 'Volver a publicar — tras 24 horas', 'إعادة النشر — بعد 24 ساعة', 'फिर से पोस्ट करना — 24 घंटे बाद', 'Republicar — após 24 horas', 'Republication — après 24 heures'],
-    'faq.5.b': ['같은 서비스는 24시간이 지난 뒤 다시 등록할 수 있으며, 재등록하면 기존 코드는 새 코드로 교체됩니다.',
-      'The same service can be posted again after 24 hours; re-posting replaces the old code with the new one.',
-      '同じサービスは24時間後に再投稿でき、再投稿すると既存コードは新しいコードに差し替わります。',
-      '同一服務 24 小時後可重新張貼；重新張貼時舊邀請碼會被新邀請碼替換。',
-      'El mismo servicio puede volver a publicarse tras 24 horas; al hacerlo, el código anterior se reemplaza por el nuevo.',
-      'يمكن إعادة نشر الخدمة نفسها بعد 24 ساعة، وعندها يُستبدل الكود القديم بالكود الجديد.',
-      'वही सेवा 24 घंटे बाद फिर से पोस्ट की जा सकती है; पुनः पोस्ट करने पर पुराना कोड नए कोड से बदल जाता है।',
-      'O mesmo serviço pode ser postado novamente após 24 horas; ao repostar, o código antigo é substituído pelo novo.',
-      'Le même service peut être publié de nouveau après 24 heures ; l’ancien code est alors remplacé par le nouveau.'],
-    'faq.6.t': ['도움이 필요할 때', 'When you need help', 'お困りのときは', '需要協助時', 'Cuando necesites ayuda', 'عندما تحتاج إلى مساعدة', 'जब मदद चाहिए', 'Quando precisar de ajuda', 'En cas de besoin'],
-    'faq.6.b': ['위 ‘문의 · 삭제 요청’ 탭에서 메시지를 보내 주시면 support@dominionai.kr 로 접수되어 이메일로 회신드립니다. support@dominionai.kr 로 직접 보내셔도 됩니다.',
-      'Send a message from the “Contact · Removal” tab above — it reaches support@dominionai.kr and we reply by email. You can also email support@dominionai.kr directly.',
-      '上の「お問い合わせ・削除依頼」タブから送信してください。support@dominionai.kr に届き、メールで返信します。support@dominionai.kr へ直接メールされても構いません。',
-      '請從上方「聯絡・刪除申請」分頁傳送訊息，會寄達 support@dominionai.kr 並以電子郵件回覆。也可以直接寄信到 support@dominionai.kr。',
-      'Envía un mensaje desde la pestaña «Contacto · Eliminación»: llega a support@dominionai.kr y respondemos por correo. También puedes escribir directamente a support@dominionai.kr.',
-      'أرسل رسالة من تبويب «تواصل · طلب حذف» أعلاه، فهي تصل إلى support@dominionai.kr ونرد بالبريد الإلكتروني. ويمكنك أيضًا المراسلة مباشرة على support@dominionai.kr.',
-      'ऊपर के «संपर्क · हटाने का अनुरोध» टैब से संदेश भेजें — वह support@dominionai.kr पर पहुँचता है और हम ईमेल से जवाब देते हैं। आप सीधे support@dominionai.kr पर भी ईमेल कर सकते हैं।',
-      'Envie uma mensagem pela aba “Contato · Remoção” acima — ela chega a support@dominionai.kr e respondemos por e-mail. Você também pode escrever direto para support@dominionai.kr.',
-      'Envoyez un message depuis l’onglet « Contact · Suppression » ci-dessus : il arrive à support@dominionai.kr et nous répondons par e-mail. Vous pouvez aussi écrire directement à support@dominionai.kr.'],
+    'bub.1': ['무엇이든 물어보세요!', 'Ask me anything!', 'なんでも聞いてください！', '有什麼想問的嗎？', '¡Pregúntame lo que quieras!', 'اسألني عن أي شيء!', 'कुछ भी पूछें!', 'Pergunte o que quiser!', 'Posez-moi vos questions !'],
+    'bub.2': ['실시간 현황을 바로 알려드려요', 'I can show live board stats', 'リアルタイムの状況をお答えします', '馬上告訴您即時現況', 'Te muestro el estado en vivo', 'أعرض لك الإحصائيات المباشرة', 'लाइव स्थिति तुरंत बताऊँगा', 'Mostro o status ao vivo', 'Je vous donne les stats en direct'],
+    'bub.3': ['코드 규칙·문의도 여기서', 'Codes, rules, and support here', 'コードのルールやお問い合わせはこちら', '邀請碼規則與聯絡都在這裡', 'Códigos, reglas y soporte aquí', 'الأكواد والقواعد والدعم هنا', 'कोड नियम और संपर्क यहीं', 'Códigos, regras e suporte aqui', 'Codes, règles et assistance ici'],
 
-    'bub.1': ['문의·삭제 요청은 여기로 보내주세요.', 'Questions and removals? Send them here.', 'お問い合わせ・削除依頼はこちらへ。', '詢問與刪除申請請從這裡送。', 'Consultas y borrados, aquí.', 'الاستفسارات وطلبات الحذف من هنا.', 'सवाल और हटाने का अनुरोध यहीं भेजें।', 'Dúvidas e remoções, aqui.', 'Questions et suppressions, c’est ici.'],
-    'bub.2': ['코드는 7일 뒤 자동으로 삭제돼요.', 'Codes expire automatically after 7 days.', 'コードは7日後に自動で消えます。', '邀請碼 7 天後自動刪除。', 'Los códigos caducan a los 7 días.', 'تنتهي الأكواد تلقائيًا بعد 7 أيام.', 'कोड 7 दिन बाद अपने आप हट जाते हैं।', 'Os códigos expiram após 7 dias.', 'Les codes expirent après 7 jours.'],
-    'bub.3': ['도움말도 여기서 확인하세요.', 'Check the help topics here.', 'ヘルプもここでどうぞ。', '也可以在這裡查看說明。', 'Mira la ayuda aquí.', 'اطّلع على المساعدة هنا.', 'मदद भी यहीं देखें।', 'Veja a ajuda aqui.', 'Retrouvez l’aide ici.']
+    'greet': ['안녕하세요! DOMINION 고객센터예요. 보드 현황, 코드 규칙, 스폰서·제휴, 다른 보드·API를 바로 알려드려요. 아래 질문을 눌러도 돼요.',
+      'Hi! This is DOMINION Support. I can answer board stats, code rules, sponsors, and the other boards & API right away. Tap a question below or type your own.',
+      'こんにちは！DOMINION サポートです。ボードの状況、コードのルール、スポンサー・提携、他のボード・API をすぐにご案内します。下の質問を押しても大丈夫です。',
+      '您好！這裡是 DOMINION 客服中心。我能馬上回答看板現況、邀請碼規則、贊助・合作、其他看板與 API。也可以直接點下方的問題。',
+      '¡Hola! Soy el soporte de DOMINION. Respondo al momento sobre el estado del tablero, las reglas de códigos, patrocinadores y otros tableros y la API. También puedes tocar una pregunta abajo.',
+      'مرحبًا! هذا دعم DOMINION. أجيبك فورًا عن حالة اللوحة وقواعد الأكواد والرعاة واللوحات الأخرى وواجهة API. يمكنك أيضًا الضغط على سؤال بالأسفل.',
+      'नमस्ते! यह DOMINION सहायता है। बोर्ड की स्थिति, कोड नियम, प्रायोजक व सहयोग और दूसरे बोर्ड व API के बारे में तुरंत बताऊँगा। नीचे कोई सवाल दबाकर भी पूछें।',
+      'Olá! Aqui é o suporte da DOMINION. Respondo na hora sobre o status do quadro, regras de códigos, patrocinadores e outros quadros e API. Você também pode tocar numa pergunta abaixo.',
+      'Bonjour ! Ici le support DOMINION. Je réponds tout de suite sur l’état du tableau, les règles des codes, les sponsors et les autres tableaux et l’API. Vous pouvez aussi toucher une question ci-dessous.'],
+
+    'chip.status': ['실시간 현황', 'Live board stats', 'リアルタイム状況', '即時現況', 'Estado en vivo', 'إحصائيات مباشرة', 'लाइव स्थिति', 'Status ao vivo', 'Stats en direct'],
+    'chip.post': ['코드 등록 방법', 'How to post a code', 'コード登録方法', '如何張貼邀請碼', 'Cómo publicar un código', 'طريقة نشر كود', 'कोड कैसे पोस्ट करें', 'Como postar um código', 'Comment publier un code'],
+    'chip.rule': ['만료·삭제 규칙', 'Expiry & removal rules', '期限・削除ルール', '到期・刪除規則', 'Reglas de caducidad y borrado', 'قواعد الانتهاء والحذف', 'समाप्ति व हटाने के नियम', 'Regras de expiração e exclusão', 'Règles d’expiration et suppression'],
+    'chip.sponsor': ['스폰서·제휴', 'Sponsors & affiliates', 'スポンサー・提携', '贊助・合作', 'Patrocinadores y afiliados', 'الرعاة والشركاء', 'प्रायोजक व सहयोग', 'Patrocinadores e afiliadas', 'Sponsors et partenariats'],
+    'chip.api': ['다른 보드·API', 'Other boards & API', '他のボード・API', '其他看板・API', 'Otros tableros y API', 'اللوحات الأخرى وAPI', 'दूसरे बोर्ड व API', 'Outros quadros e API', 'Autres tableaux et API'],
+    'chip.contact': ['운영자 문의', 'Contact operator', '運営に問い合わせ', '聯絡管理員', 'Contactar al operador', 'راسل المشرف', 'संचालक से संपर्क', 'Falar com o operador', 'Contacter l’opérateur'],
+
+    'loading': ['불러오는 중…', 'Loading…', '読み込み中…', '載入中…', 'Cargando…', 'جارٍ التحميل…', 'लोड हो रहा है…', 'Carregando…', 'Chargement…'],
+    'ans.status': ['지금 보드에는 초대코드 {n}개가 올라와 있어요.\n코드가 많은 AI 비서: {top}\n오늘 방문 {today} · 누적 방문 {total}',
+      'Right now there are {n} invite codes on the board.\nTop AI assistants by code count: {top}\nVisits today {today} · total visits {total}',
+      '今ボードには招待コードが {n} 件あります。\nコードが多い AI アシスタント: {top}\n今日の訪問 {today} · 累計訪問 {total}',
+      '目前看板上有 {n} 個邀請碼。\n邀請碼最多的 AI 助理：{top}\n今日訪問 {today} · 累計訪問 {total}',
+      'Ahora mismo hay {n} códigos de invitación en el tablero.\nAsistentes de IA con más códigos: {top}\nVisitas hoy {today} · visitas totales {total}',
+      'يوجد الآن {n} كود دعوة على اللوحة.\nأكثر مساعدي الذكاء الاصطناعي أكوادًا: {top}\nزيارات اليوم {today} · إجمالي الزيارات {total}',
+      'अभी बोर्ड पर {n} इनवाइट कोड हैं।\nसबसे ज़्यादा कोड वाले AI सहायक: {top}\nआज के आगंतुक {today} · कुल आगंतुक {total}',
+      'Agora há {n} códigos de convite no quadro.\nAssistentes de IA com mais códigos: {top}\nVisitas hoje {today} · visitas totais {total}',
+      'Il y a actuellement {n} codes d’invitation sur le tableau.\nAssistants IA avec le plus de codes : {top}\nVisites aujourd’hui {today} · visites au total {total}'],
+    'ans.status.err': ['지금은 현황을 불러오지 못했어요. 잠시 후 다시 물어봐 주세요.', 'Could not load the live stats right now. Please ask again in a moment.', '今は状況を読み込めませんでした。しばらくしてからもう一度聞いてください。', '目前無法載入即時現況，請稍後再問。', 'No se pudo cargar el estado en vivo ahora. Pregunta de nuevo en un momento.', 'تعذّر تحميل الإحصائيات الآن. اسأل مرة أخرى بعد قليل.', 'अभी लाइव स्थिति लोड नहीं हो सकी। थोड़ी देर बाद फिर पूछें।', 'Não foi possível carregar o status ao vivo agora. Pergunte novamente em instantes.', 'Impossible de charger les stats en direct. Redemandez dans un instant.'],
+
+    'ans.post': ['메인 화면의 ‘코드 등록하기’에서 서비스와 초대코드(또는 초대 링크)를 붙여넣으면 로그인 없이 바로 올라가요. 초대코드·초대 링크가 있는 서비스면 ‘직접 입력’으로도 올릴 수 있어요. 혜택·남은 횟수·닉네임·삭제 비밀번호는 ‘상세 입력’에서 선택으로 넣을 수 있고, 등록은 같은 IP당 24시간에 1번만 돼요.',
+      'Paste a service and an invite code (or invite link) into “Post a code” on the main page — it goes up right away with no login. Any service with an invite code or link can also be added via “Enter manually”. Benefit, uses left, nickname and delete password are optional under “Details”. Each IP can post once every 24 hours.',
+      'メイン画面の「コード登録」でサービスと招待コード（または招待リンク）を貼り付けると、ログインなしですぐに掲載されます。招待コード・リンクがあるサービスなら「直接入力」でも登録できます。特典・残り回数・ニックネーム・削除パスワードは「詳細入力」で任意に記入でき、同じ IP からは24時間に1回までです。',
+      '在主畫面的「張貼邀請碼」貼上服務與邀請碼（或邀請連結），免登入即可直接上架。只要有邀請碼或邀請連結的服務，也能用「直接輸入」張貼。優惠、剩餘次數、暱稱、刪除密碼可在「詳細輸入」選填；同一 IP 每 24 小時限張貼 1 次。',
+      'Pega un servicio y un código (o enlace de invitación) en “Publicar código” de la página principal y se sube al instante, sin iniciar sesión. Cualquier servicio con código o enlace también se puede añadir con “Introducir manualmente”. Beneficio, usos restantes, apodo y contraseña de borrado son opcionales en “Detalles”. Cada IP puede publicar una vez cada 24 horas.',
+      'ألصق الخدمة وكود الدعوة (أو رابط الدعوة) في «نشر كود» بالصفحة الرئيسية ليظهر فورًا دون تسجيل دخول. وأي خدمة لديها كود أو رابط دعوة يمكن إضافتها عبر «إدخال يدوي». المكافأة والعدد المتبقي والاسم المستعار وكلمة مرور الحذف اختيارية في «تفاصيل». يُسمح بمنشور واحد لكل IP كل 24 ساعة.',
+      'मुख्य पेज के «कोड पोस्ट करें» में सेवा और इनवाइट कोड (या इनवाइट लिंक) पेस्ट करें — बिना लॉगिन तुरंत लिस्ट में आ जाता है। इनवाइट कोड या लिंक वाली कोई भी सेवा «स्वयं लिखें» से भी जोड़ी जा सकती है। फ़ायदा, बची संख्या, उपनाम और हटाने का पासवर्ड «विवरण» में वैकल्पिक हैं। हर IP से 24 घंटे में एक बार पोस्ट होता है।',
+      'Cole um serviço e um código (ou link de convite) em “Postar código” na página principal — entra na hora, sem login. Qualquer serviço com código ou link de convite também pode ser adicionado em “Inserir manualmente”. Benefício, usos restantes, apelido e senha de exclusão são opcionais em “Detalhes”. Cada IP pode postar uma vez a cada 24 horas.',
+      'Collez un service et un code (ou lien d’invitation) dans « Publier un code » sur la page d’accueil : il est en ligne aussitôt, sans compte. Tout service disposant d’un code ou lien peut aussi être ajouté via « Saisie manuelle ». Avantage, utilisations restantes, pseudo et mot de passe de suppression sont facultatifs dans « Détails ». Une publication par IP toutes les 24 heures.'],
+
+    'ans.rule': ['등록한 코드는 7일 뒤 자동으로 삭제돼요. 카드의 ‘만료 신고’를 1번 누르면 접수 시점부터 24시간(다음날) 뒤 자동 삭제되고, 이미 신고된 코드는 남은 시간만 보여요. 같은 서비스는 24시간 뒤 다시 등록할 수 있고 재등록하면 기존 코드가 새 코드로 바뀌어요. 삭제 비밀번호를 정했다면 카드의 ‘삭제’ 버튼에 입력해 바로 지울 수 있고, 등록한 브라우저에는 삭제 토큰이 저장돼 바로 삭제돼요.',
+      'Posted codes are removed automatically after 7 days. Press “Report expired” once on a card and it is removed automatically 24 hours (the next day) after the report; a code already reported only shows the time left. The same service can be posted again after 24 hours, and re-posting replaces the old code. If you set a delete password, enter it in the card’s “Delete” button to remove it; the browser that posted it keeps a delete token and can delete right away.',
+      '投稿したコードは7日後に自動で削除されます。カードの「期限切れ報告」を1回押すと、受付から24時間後（翌日）に自動削除され、報告済みのコードは残り時間だけ表示されます。同じサービスは24時間後に再投稿でき、再投稿すると既存コードが新しいコードに変わります。削除パスワードを設定した場合はカードの「削除」ボタンに入力してすぐ削除でき、投稿したブラウザには削除トークンが保存されるのでそのまま削除できます。',
+      '張貼的邀請碼會在 7 天後自動刪除。按一次卡片上的「到期回報」，會在通報後 24 小時（隔日）自動刪除；已回報的邀請碼只會顯示剩餘時間。同一服務 24 小時後可重新張貼，重新張貼會以新邀請碼取代舊的。若有設定刪除密碼，可在卡片的「刪除」按鈕輸入直接刪除；張貼的瀏覽器會儲存刪除權杖，可直接刪除。',
+      'Los códigos publicados se eliminan automáticamente a los 7 días. Pulsa una vez «Reportar caducado» en una tarjeta y se elimina 24 horas (al día siguiente) después del reporte; un código ya reportado solo muestra el tiempo restante. El mismo servicio puede volver a publicarse tras 24 horas, y al hacerlo reemplaza el código anterior. Si pusiste contraseña de borrado, introdúcela en el botón «Eliminar» de la tarjeta; el navegador que lo publicó guarda un token de borrado y puede eliminar al instante.',
+      'تُحذف الأكواد المنشورة تلقائيًا بعد 7 أيام. اضغط «الإبلاغ عن انتهاء» مرة واحدة على البطاقة فيُحذف تلقائيًا بعد 24 ساعة (في اليوم التالي) من البلاغ، والكود المُبلَّغ عنه مسبقًا يعرض الوقت المتبقي فقط. يمكن إعادة نشر الخدمة نفسها بعد 24 ساعة، وعندها يُستبدل الكود القديم بالجديد. وإذا وضعت كلمة مرور للحذف فأدخلها في زر «حذف» على البطاقة؛ المتصفح الذي نشر الكود يحفظ رمز حذف فيحذفه فورًا.',
+      'पोस्ट किए गए कोड 7 दिन बाद अपने आप हट जाते हैं। कार्ड पर «समय-सीमा रिपोर्ट» एक बार दबाने पर वह रिपोर्ट के 24 घंटे (अगले दिन) बाद अपने आप हट जाता है; पहले से रिपोर्ट किए गए कोड पर सिर्फ़ बचा समय दिखता है। वही सेवा 24 घंटे बाद फिर पोस्ट की जा सकती है, और दोबारा पोस्ट करने पर पुराना कोड नए से बदल जाता है। हटाने का पासवर्ड रखा हो तो कार्ड के «हटाएँ» बटन में डालकर सीधे हटा सकते हैं; जिस ब्राउज़र से पोस्ट किया था वहाँ हटाने का टोकन सेव रहता है और वहाँ तुरंत हट जाता है।',
+      'Os códigos postados são excluídos automaticamente após 7 dias. Pressione “Denunciar expirado” uma vez no cartão e ele é excluído automaticamente 24 horas (no dia seguinte) após a denúncia; um código já denunciado só mostra o tempo restante. O mesmo serviço pode ser postado de novo após 24 horas, e ao repostar o código antigo é substituído pelo novo. Se definiu uma senha de exclusão, digite-a no botão “Excluir” do cartão; o navegador que postou guarda um token de exclusão e exclui na hora.',
+      'Les codes publiés sont supprimés automatiquement après 7 jours. Appuyez une fois sur « Signaler expiré » sur une carte : elle est supprimée automatiquement 24 heures (le lendemain) après le signalement ; un code déjà signalé n’affiche que le temps restant. Le même service peut être publié de nouveau après 24 heures, ce qui remplace l’ancien code. Si vous avez défini un mot de passe de suppression, saisissez-le dans le bouton « Supprimer » de la carte ; le navigateur qui a publié le code garde un jeton de suppression et peut le supprimer aussitôt.'],
+
+    'ans.sponsor': ['오른쪽 ‘스폰서 · 프로모션’ 카드에 방문자 혜택이 있는 AI·SaaS 프로모션과 스폰서가 정리돼 있어요. 링크는 /go/주소를 거쳐 이동해요. 광고·스폰서·제휴 문의는 운영자에게 남겨 주세요.',
+      'The “Sponsors · Promos” card on the right lists AI and SaaS promotions with visitor perks, plus sponsors. Links go through /go/…. For ads, sponsorship or affiliate questions, leave a message for the operator.',
+      '右側の「スポンサー・プロモーション」カードに、訪問者特典のある AI・SaaS プロモーションとスポンサーをまとめています。リンクは /go/… を経由します。広告・スポンサー・提携のご相談は運営までどうぞ。',
+      '右側的「贊助・優惠」卡片整理了有訪客優惠的 AI・SaaS 促銷與贊助商，連結會經由 /go/… 前往。廣告、贊助或合作洽詢請留言給管理員。',
+      'La tarjeta «Patrocinadores · Promociones» de la derecha reúne promociones de IA y SaaS con ventajas para visitantes, además de patrocinadores. Los enlaces pasan por /go/…. Para anuncios, patrocinio o afiliación, deja un mensaje al operador.',
+      'بطاقة «الرعاة · العروض» على اليمين تجمع عروض الذكاء الاصطناعي وSaaS التي فيها مزايا للزوار، إضافة إلى الرعاة. الروابط تمر عبر /go/…. للإعلان أو الرعاية أو الشراكة اترك رسالة للمشرف.',
+      'दाईं ओर «प्रायोजक · प्रोमो» कार्ड में आगंतुकों के लिए फ़ायदे वाले AI और SaaS प्रोमो तथा प्रायोजक दिए हैं। लिंक /go/… से होकर जाते हैं। विज्ञापन, प्रायोजन या सहयोग के लिए संचालक को संदेश छोड़ें।',
+      'O cartão “Patrocinadores · Promoções” à direita reúne promoções de IA e SaaS com vantagens para visitantes, além de patrocinadores. Os links passam por /go/…. Para anúncios, patrocínio ou afiliação, deixe uma mensagem para o operador.',
+      'La carte « Sponsors · Promotions » à droite réunit des promotions IA et SaaS avec des avantages pour les visiteurs, ainsi que des sponsors. Les liens passent par /go/…. Pour la publicité, le sponsoring ou un partenariat, laissez un message à l’opérateur.'],
+
+    'ans.api': ['/boards 에서 다른 초대코드 보드 22곳을 볼 수 있어요. AI 에이전트가 읽기 좋은 /llms.txt 와 JSON API도 있어요 — GET /api/invites(등록 코드 목록), GET /api/ai-stats(방문 현황).',
+      '/boards lists 22 other invite-code boards. There is also /llms.txt for AI agents and a JSON API: GET /api/invites (posted codes) and GET /api/ai-stats (visit stats).',
+      '/boards では他の招待コードボード22か所を見られます。AI エージェント向けの /llms.txt と JSON API もあります — GET /api/invites（登録コード一覧）、GET /api/ai-stats（訪問状況）。',
+      '/boards 整理了其他 22 個邀請碼看板。也有方便 AI 代理閱讀的 /llms.txt 與 JSON API：GET /api/invites（已張貼邀請碼）、GET /api/ai-stats（訪問現況）。',
+      'En /boards puedes ver otros 22 tableros de códigos de invitación. También hay /llms.txt para agentes de IA y una API JSON: GET /api/invites (códigos publicados) y GET /api/ai-stats (estado de visitas).',
+      'في /boards تجد 22 لوحة أخرى لأكواد الدعوة. وهناك أيضًا /llms.txt مناسب لوكلاء الذكاء الاصطناعي وواجهة JSON API: GET /api/invites (الأكواد المنشورة) وGET /api/ai-stats (إحصائيات الزيارات).',
+      '/boards पर 22 अन्य इनवाइट कोड बोर्ड देख सकते हैं। AI एजेंट के लिए आसान /llms.txt और JSON API भी है — GET /api/invites (पोस्ट किए कोड) और GET /api/ai-stats (आगंतुक स्थिति)।',
+      'Em /boards você vê outros 22 quadros de códigos de convite. Também há /llms.txt para agentes de IA e uma API JSON: GET /api/invites (códigos postados) e GET /api/ai-stats (status de visitas).',
+      'Sur /boards, vous trouverez 22 autres tableaux de codes d’invitation. Il y a aussi /llms.txt pour les agents IA et une API JSON : GET /api/invites (codes publiés) et GET /api/ai-stats (statistiques de visites).'],
+
+    'ans.contact': ['운영자에게 문의를 남길게요. 회신받을 이메일 주소를 입력해 주세요.', 'I’ll pass this to the operator. Please enter the email address for our reply.', '運営に伝えます。返信先のメールアドレスを入力してください。', '我會轉給管理員，請輸入回覆用的電子郵件。', 'Lo paso al operador. Escribe el correo donde quieres recibir la respuesta.', 'سأمرر رسالتك إلى المشرف. أدخل البريد الإلكتروني للرد.', 'संचालक तक पहुँचाऊँगा। जवाब पाने का ईमेल पता लिखें।', 'Vou encaminhar ao operador. Digite o e-mail para a resposta.', 'Je transmets à l’opérateur. Indiquez l’adresse e-mail pour la réponse.'],
+    'ans.fallback': ['그 질문은 제가 바로 답하기 어려워요. 운영자에게 전달해서 답변을 받을 수 있게 이메일 주소를 입력해 주세요.', 'I can’t answer that one directly. I’ll pass it to the operator — please enter your email so we can reply.', 'そのご質問はすぐにはお答えできません。運営に伝えますので、返信先のメールアドレスを入力してください。', '這個問題我沒辦法直接回答。我會轉給管理員，請輸入電子郵件以便回覆。', 'Esa pregunta no la puedo responder directamente. La paso al operador: escribe tu correo para responderte.', 'لا يمكنني الإجابة عن هذا السؤال مباشرة. سأمرره إلى المشرف، فأدخل بريدك الإلكتروني لنرد عليك.', 'यह सवाल मैं सीधे नहीं बता सकता। इसे संचालक तक भेजूँगा, जवाब के लिए अपना ईमेल लिखें।', 'Não consigo responder isso diretamente. Vou encaminhar ao operador — digite seu e-mail para responder.', 'Je ne peux pas répondre directement à cette question. Je la transmets à l’opérateur : indiquez votre e-mail pour la réponse.'],
+    'ask.email': ['회신받을 이메일 주소를 입력해 주세요.', 'Please enter the email address for our reply.', '返信先のメールアドレスを入力してください。', '請輸入回覆用的電子郵件地址。', 'Escribe el correo donde quieres recibir la respuesta.', 'أدخل البريد الإلكتروني للرد.', 'जवाब पाने का ईमेल पता लिखें।', 'Digite o e-mail para a resposta.', 'Indiquez l’adresse e-mail pour la réponse.'],
+    'ask.msg': ['문의 내용을 입력해 주세요. (5자 이상)', 'Now type your message (at least 5 characters).', 'お問い合わせ内容を入力してください（5文字以上）。', '請輸入詢問內容（至少 5 個字）。', 'Ahora escribe tu mensaje (mín. 5 caracteres).', 'الآن اكتب رسالتك (5 أحرف على الأقل).', 'अब अपना संदेश लिखें (कम से कम 5 अक्षर)।', 'Agora digite sua mensagem (mín. 5 caracteres).', 'Saisissez maintenant votre message (5 caractères minimum).'],
+
+    'err.email': ['이메일 주소를 확인해 주세요.', 'Please check the email address.', 'メールアドレスをご確認ください。', '請確認電子郵件地址。', 'Revisa la dirección de correo.', 'يرجى التحقق من عنوان البريد الإلكتروني.', 'कृपया ईमेल पता जाँचें।', 'Confira o endereço de e-mail.', 'Veuillez vérifier l’adresse e-mail.'],
+    'err.msg': ['문의 내용을 5자 이상 적어 주세요.', 'Please write at least 5 characters.', 'お問い合わせ内容を5文字以上で入力してください。', '請至少填寫 5 個字元。', 'Escribe al menos 5 caracteres.', 'اكتب 5 أحرف على الأقل.', 'कम से कम 5 अक्षर लिखें।', 'Escreva pelo menos 5 caracteres.', 'Écrivez au moins 5 caractères.'],
+    'err.rate': ['잠시 후 다시 시도해 주세요.', 'Please try again in a moment.', 'しばらくしてから再度お試しください。', '請稍後再試一次。', 'Inténtalo de nuevo en unos momentos.', 'يرجى المحاولة مرة أخرى بعد قليل.', 'कृपया थोड़ी देर बाद फिर कोशिश करें।', 'Tente novamente em instantes.', 'Veuillez réessayer dans un instant.'],
+    'err.generic': ['보내지 못했어요. 잠시 후 다시 시도하거나 support@dominionai.kr 로 메일 주세요.', 'Could not send. Try again in a moment or email support@dominionai.kr.', '送信できませんでした。しばらくしてから再試行するか、support@dominionai.kr までメールしてください。', '傳送失敗。請稍後再試，或寄信至 support@dominionai.kr。', 'No se pudo enviar. Inténtalo de nuevo o escribe a support@dominionai.kr.', 'تعذّر الإرسال. حاول مرة أخرى أو راسل support@dominionai.kr.', 'भेजा नहीं जा सका। थोड़ी देर बाद फिर कोशिश करें या support@dominionai.kr पर ईमेल करें।', 'Não foi possível enviar. Tente novamente ou escreva para support@dominionai.kr.', 'Envoi impossible. Réessayez ou écrivez à support@dominionai.kr.'],
+    'sending': ['보내는 중…', 'Sending…', '送信中…', '傳送中…', 'Enviando…', 'جارٍ الإرسال…', 'भेजा जा रहा है…', 'Enviando…', 'Envoi…'],
+    'ok.mail': ['문의가 접수되었어요. 답변은 입력하신 이메일로 드려요.', 'Your message is in. We’ll reply to the email you entered.', 'お問い合わせを受け付けました。ご入力のメールに返信します。', '已收到您的訊息，我們會回覆到您填寫的電子郵件。', 'Mensaje recibido. Responderemos al correo que indicaste.', 'تم استلام رسالتك. سنرد على البريد الذي أدخلته.', 'आपका संदेश मिल गया। हम आपके दिए ईमेल पर जवाब देंगे।', 'Mensagem recebida. Vamos responder no e-mail informado.', 'Votre message est bien reçu. Nous répondrons à l’adresse indiquée.'],
+    'ok.saved': ['문의가 접수되었어요. 답변은 입력하신 이메일로 드려요. 메일이 안 오면 support@dominionai.kr 로 보내 주세요.', 'Your message has been received. We’ll reply to the email you entered — if you don’t hear back, email support@dominionai.kr.', 'お問い合わせを受け付けました。ご入力のメールに返信します。返信がない場合は support@dominionai.kr までご連絡ください。', '已收到您的訊息，我們會回覆到您填寫的電子郵件。若沒有收到回覆，請寄信至 support@dominionai.kr。', 'Hemos recibido tu mensaje. Responderemos al correo indicado; si no recibes respuesta, escribe a support@dominionai.kr.', 'تم استلام رسالتك. سنرد على البريد الذي أدخلته؛ وإذا لم يصلك رد فاكتب إلى support@dominionai.kr.', 'आपका संदेश मिल गया है। हम आपके दिए ईमेल पर जवाब देंगे — जवाब न मिले तो support@dominionai.kr पर ईमेल करें।', 'Recebemos sua mensagem. Vamos responder no e-mail informado — se não receber resposta, escreva para support@dominionai.kr.', 'Votre message a été reçu. Nous répondrons à l’adresse indiquée — sans réponse, écrivez à support@dominionai.kr.'],
+    'ans.thanks': ['천만에요! 또 궁금한 게 있으면 물어보세요.', 'You’re welcome! Ask anytime.', 'どういたしまして！またいつでもどうぞ。', '不客氣！有問題再問我。', '¡De nada! Pregunta cuando quieras.', 'عفواً! اسأل في أي وقت.', 'कोई बात नहीं! जब चाहें पूछें।', 'De nada! Pergunte quando quiser.', 'Avec plaisir ! N’hésitez pas à demander.']
   };
   var T = {};
   (function () {
@@ -137,50 +126,41 @@
     return 'ko';
   }
   function t(k) { var d = T[curLang()] || T.ko; return (k in d) ? d[k] : (T.ko[k] || k); }
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function fill(str, vars) {
+    if (!vars) return String(str);
+    return String(str).replace(/\{(\w+)\}/g, function (_, k) { return (vars[k] != null) ? String(vars[k]) : ''; });
+  }
 
-  var SVG_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  var SVG_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
   var IC = {
     x: SVG_OPEN + '<path d="M6 6l12 12M18 6L6 18"/></svg>',
-    chev: SVG_OPEN + '<path d="M6 9l6 6 6-6"/></svg>',
-    check: SVG_OPEN + '<path d="M5 12.6l4.4 4.4L19 7.6"/></svg>',
-    mark: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2.8l2.2 6.4 6.4 2.2-6.4 2.2-2.2 6.4-2.2-6.4-6.4-2.2 6.4-2.2z" fill="currentColor"/></svg>'
+    send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12L20 4.8l-4.6 15.4-4.3-6.3-6.6-1.9z"/><path d="M11.1 13.9L20 4.8"/></svg>'
   };
 
   var TPL = [
     '<div class="dw-panel" role="dialog" aria-modal="false" aria-label="DOMINION Support" aria-hidden="true">',
     '  <div class="dw-head">',
-    '    <span class="dw-brand"><span class="dw-mark">', IC.mark, '</span>DOMINION</span>',
-    '    <span class="dw-title" data-w="title"></span>',
+    '    <img class="dw-ava" src="/assets/char-sup-06.webp" width="480" height="600" alt="" draggable="false" decoding="async" />',
+    '    <div class="dw-id">',
+    '      <span class="dw-brand">DOMINION</span>',
+    '      <span class="dw-status"><i class="dw-dot" aria-hidden="true"></i><span data-w="online"></span></span>',
+    '    </div>',
     '    <button type="button" class="dw-icon" data-act="close" data-waria="close">', IC.x, '</button>',
     '  </div>',
-    '  <nav class="dw-tabs" role="tablist">',
-    '    <button type="button" class="dw-tab dw-on" data-tab="form" role="tab" aria-selected="true"><span data-w="tab.form"></span></button>',
-    '    <button type="button" class="dw-tab" data-tab="help" role="tab" aria-selected="false"><span data-w="tab.help"></span></button>',
-    '  </nav>',
-    '  <section class="dw-view" data-view="form">',
-    '    <div class="dw-form-wrap" id="dwFormWrap">',
-    '      <p class="dw-lead" data-w="form.lead"></p>',
-    '      <form class="dw-form" id="dwForm" novalidate>',
-    '        <label class="dw-lbl" for="dwEmail" data-w="em.email"></label>',
-    '        <input id="dwEmail" type="email" inputmode="email" autocomplete="email" maxlength="254" data-wph="em.email.ph" />',
-    '        <label class="dw-lbl" for="dwMsg" data-w="em.msg"></label>',
-    '        <textarea id="dwMsg" rows="4" maxlength="2000" data-wph="em.msg.ph"></textarea>',
-    '        <input type="text" id="dwHp" class="dw-hp" tabindex="-1" autocomplete="off" aria-hidden="true" />',
-    '        <div class="dw-err" id="dwErr" role="alert" hidden></div>',
-    '        <button type="submit" class="dw-send" id="dwSend"><span data-w="em.send"></span></button>',
-    '      </form>',
-    '      <p class="dw-note" data-w="form.note"></p>',
-    '    </div>',
-    '    <div class="dw-done" id="dwDone" hidden>',
-    '      <span class="dw-done-ic">', IC.check, '</span>',
-    '      <p class="dw-done-tx" id="dwDoneTx"></p>',
-    '      <button type="button" class="dw-again" data-act="again" data-w="form.again"></button>',
-    '    </div>',
-    '  </section>',
-    '  <section class="dw-view" data-view="help" hidden>',
-    '    <div class="dw-faq" id="dwFaq"></div>',
-    '  </section>',
+    '  <div class="dw-msgs" id="dwMsgs" role="log" aria-live="polite" aria-relevant="additions text"></div>',
+    '  <div class="dw-chips" id="dwChips">',
+    '    <button type="button" class="dw-chip" data-chip="status"><span data-w="chip.status"></span></button>',
+    '    <button type="button" class="dw-chip" data-chip="post"><span data-w="chip.post"></span></button>',
+    '    <button type="button" class="dw-chip" data-chip="rule"><span data-w="chip.rule"></span></button>',
+    '    <button type="button" class="dw-chip" data-chip="sponsor"><span data-w="chip.sponsor"></span></button>',
+    '    <button type="button" class="dw-chip" data-chip="api"><span data-w="chip.api"></span></button>',
+    '    <button type="button" class="dw-chip" data-chip="contact"><span data-w="chip.contact"></span></button>',
+    '  </div>',
+    '  <form class="dw-compose" id="dwCompose" novalidate>',
+    '    <input type="text" class="dw-in" id="dwInput" maxlength="2000" autocomplete="off" data-wph="input.ph" data-waria="input.ph" />',
+    '    <input type="text" id="dwHp" class="dw-hp" tabindex="-1" autocomplete="off" aria-hidden="true" />',
+    '    <button type="submit" class="dw-sendbtn" id="dwSend" data-waria="send">', IC.send, '</button>',
+    '  </form>',
     '</div>',
     '<div class="dw-dock">',
     '  <div class="dw-bubble" id="dwBubble" role="status" aria-live="polite"></div>',
@@ -190,39 +170,265 @@
     '</div>'
   ].join('');
 
-  var root, launcher, bubIdx = 0;
-  var state = { open: false, tab: 'form', formT0: 0, faqOpen: -1, sending: false };
+  var root, launcher;
+  var state = {
+    open: false, opened: false, flow: null, sending: false,
+    email: '', pendingMsg: '', t0: 0, bubIdx: 0,
+    msgs: []
+  };
   var lastLang = curLang();
-  var FAQ_N = 6;
+  var stats = null, statsPromise = null;
 
   function q(sel) { return root.querySelector(sel); }
   function qa(sel) { return root.querySelectorAll(sel); }
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
 
-  function renderFaq() {
-    var box = q('#dwFaq'); if (!box) return;
-    var h = '';
-    for (var i = 1; i <= FAQ_N; i++) {
-      var on = state.faqOpen === i;
-      h += '<div class="dw-faq-i' + (on ? ' dw-on' : '') + '" data-faq="' + i + '">';
-      h += '<button type="button" class="dw-faq-q" data-act="faq" data-faq="' + i + '" aria-expanded="' + (on ? 'true' : 'false') + '"><span>' + esc(t('faq.' + i + '.t')) + '</span>' + IC.chev + '</button>';
-      if (on) h += '<div class="dw-faq-a">' + esc(t('faq.' + i + '.b')) + '</div>';
-      h += '</div>';
+  function msgText(m) {
+    if (m.who === 'user') return (m.text != null) ? m.text : t(m.key);
+    return fill(t(m.key), m.vars);
+  }
+  function renderMsgs() {
+    var box = q('#dwMsgs'); if (!box) return;
+    box.textContent = '';
+    for (var i = 0; i < state.msgs.length; i++) {
+      var m = state.msgs[i];
+      var row = el('div', 'dw-msg ' + (m.who === 'user' ? 'dw-me' : 'dw-bot'));
+      var bub = el('div', 'dw-bub' + (m.key === 'sending' ? ' dw-typing' : ''), msgText(m));
+      row.appendChild(bub);
+      box.appendChild(row);
     }
-    box.innerHTML = h;
+    box.scrollTop = box.scrollHeight;
+  }
+  function addBot(key, vars) {
+    var m = { who: 'bot', key: key, vars: vars || null };
+    state.msgs.push(m); renderMsgs(); return m;
+  }
+  function addUser(text) {
+    var m = { who: 'user', text: String(text) };
+    state.msgs.push(m); renderMsgs(); return m;
+  }
+  function addUserKey(key) {
+    var m = { who: 'user', key: key };
+    state.msgs.push(m); renderMsgs(); return m;
   }
 
-  function showErr(msg) {
-    var er = q('#dwErr'); if (!er) return;
-    er.textContent = msg || '';
-    er.hidden = !msg;
+  /* ── 무료 로컬 보드 현황: GET /api/invites · GET /api/ai-stats ── */
+  function fmtNum(v) { return (typeof v === 'number' && isFinite(v)) ? v.toLocaleString('en-US') : '–'; }
+  function loadStats() {
+    if (stats) return Promise.resolve(stats);
+    if (statsPromise) return statsPromise;
+    statsPromise = Promise.all([
+      fetch('/api/invites', { headers: { 'accept': 'application/json' } }).then(function (r) { return r.json(); }),
+      fetch('/api/ai-stats', { headers: { 'accept': 'application/json' } }).then(function (r) { return r.json(); })
+    ]).then(function (arr) {
+      var inv = arr[0] || {}, ai = arr[1] || {};
+      var items = Array.isArray(inv.items) ? inv.items : null;
+      if (!items && typeof inv.total !== 'number') throw new Error('inv');
+      items = items || [];
+      var counts = {}, order = [];
+      for (var i = 0; i < items.length; i++) {
+        var s = (items[i] && items[i].s) ? String(items[i].s) : '';
+        if (!s) continue;
+        if (!Object.prototype.hasOwnProperty.call(counts, s)) { counts[s] = 0; order.push(s); }
+        counts[s]++;
+      }
+      var top = order.map(function (name) { return { name: name, n: counts[name] }; })
+        .sort(function (a, b) { return b.n - a.n || (a.name < b.name ? -1 : (a.name > b.name ? 1 : 0)); })
+        .slice(0, 3)
+        .map(function (x) { return x.name + ' ' + fmtNum(x.n); })
+        .join(' · ');
+      stats = {
+        n: fmtNum(typeof inv.total === 'number' ? inv.total : items.length),
+        top: top || '–',
+        today: fmtNum(ai.todayPv),
+        total: fmtNum(ai.pageViews)
+      };
+      return stats;
+    }).catch(function () { statsPromise = null; return null; });
+    return statsPromise;
+  }
+  function answerStatus() {
+    if (stats) { addBot('ans.status', stats); return; }
+    var m = addBot('loading');
+    loadStats().then(function (st) {
+      if (st) { m.key = 'ans.status'; m.vars = st; }
+      else { m.key = 'ans.status.err'; m.vars = null; }
+      renderMsgs();
+    });
+  }
+
+  /* ── 질문 의도 분류 (9개국어 키워드) ── */
+  var RE = {
+    sponsor: /(스폰서|제휴|광고|프로모션|sponsor|affiliat|promotion|advertis|スポンサー|提携|広告|赞助|贊助|合作|推广|促銷|patrocin|afiliad|promoci|رعاية|شراكة|إعلان|प्रायोजक|सहयोग|विज्ञापन|patroc|afilia|publicidade|partenariat)/i,
+    contact: /(운영자|문의|메일|이메일|연락|관리자|contact|e-?mail|support|operator|admin|問い合わせ|メール|連絡|联系|聯絡|郵件|邮箱|contacto|correo|soporte|اتصال|تواصل|بريد|مراسل|संपर्क|ईमेल|contato|suporte|courriel|contacter|assistance)/i,
+    status: /(현황|실시간|방문|순위|통계|몇\s*개|지금|status|live|visit|view|ranking|rank|top\b|stats?|how many|current|現在|状況|訪問|ランキング|統計|現況|即時|实时|访问|造訪|排名|estado|visita|ranking|cuánt|estadíst|الحالة|الزيارات|ترتيب|إحصائ|स्थिति|आगंतुक|रैंकिंग|आँकड़|visitas|quantos|estatíst|statut|visite|classement|combien)/i,
+    rule: /(만료|삭제|신고|7\s*일|비밀번호|토큰|재등록|expire|expiry|delete|remov|report|7\s*days?|7日|削除|期限|过期|過期|刪除|到期|caduc|eliminar|borr|expir|excluir|supprim)/i,
+    api: /(llms|api|json|보드|다른\s*보드|다른\s*곳|다른\s*사이트|개발|연동|boards?\b|other\s*board|other\s*site|developer|ボード|其他|otras|otros|outros|autres|لوح|बोर्ड)/i,
+    post: /(등록|올리|게시|붙여|복붙|post\b|how to|register|submit|paste|登録|投稿|貼|张贴|張貼|注册|註冊|cómo publicar|publicar|registrar|كيف|نشر|कैसे|पोस्ट|postar|cadastr|publier|comment publier)/i,
+    thanks: /(고마|감사|thank|ありがと|谢谢|謝謝|gracias|شكرا|धन्यवाद|obrigad|merci)/i,
+    greet: /(안녕|하이|hello|hi\b|hey|こんにちは|你好|hola|مرحبا|नमस्ते|olá|bonjour)/i
+  };
+  function detectIntent(text) {
+    var s = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!s) return null;
+    if (RE.sponsor.test(s)) return 'sponsor';
+    if (RE.contact.test(s)) return 'contact';
+    if (RE.status.test(s)) return 'status';
+    if (RE.rule.test(s)) return 'rule';
+    if (RE.api.test(s)) return 'api';
+    if (RE.post.test(s)) return 'post';
+    if (RE.thanks.test(s)) return 'thanks';
+    if (RE.greet.test(s)) return 'greet';
+    return null;
+  }
+
+  /* ── 운영자 메일 문의: 채팅 흐름 안에서 이메일 → 내용 → POST /api/contact ── */
+  var RE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+  function composerPlaceholderKey() {
+    if (state.flow === 'email') return 'email.ph';
+    if (state.flow === 'message') return 'msg.ph';
+    return 'input.ph';
+  }
+  function applyComposerMode() {
+    var inp = q('#dwInput'); if (!inp) return;
+    var key = composerPlaceholderKey();
+    inp.setAttribute('placeholder', t(key));
+    inp.setAttribute('aria-label', t(key));
+    if (state.flow === 'email') {
+      inp.setAttribute('type', 'email');
+      inp.setAttribute('inputmode', 'email');
+      inp.setAttribute('autocomplete', 'email');
+    } else {
+      inp.setAttribute('type', 'text');
+      inp.removeAttribute('inputmode');
+      inp.setAttribute('autocomplete', 'off');
+    }
+  }
+  function beginContact(introKey, prefill, askAfter) {
+    if (introKey) addBot(introKey);
+    if (askAfter) addBot('ask.email');
+    state.t0 = Date.now();
+    state.email = '';
+    state.pendingMsg = prefill ? String(prefill).slice(0, 2000) : '';
+    state.flow = 'email';
+    applyComposerMode();
+    var inp = q('#dwInput');
+    if (inp) { inp.value = ''; try { inp.focus(); } catch (e) {} }
+  }
+  function submitEmail(v) {
+    var email = String(v || '').trim();
+    if (!RE_EMAIL.test(email) || email.length > 254) {
+      addBot('err.email');
+      var inp = q('#dwInput'); if (inp) { inp.value = ''; try { inp.focus(); } catch (e) {} }
+      return;
+    }
+    addUser(email);
+    state.email = email;
+    state.flow = 'message';
+    applyComposerMode();
+    addBot('ask.msg');
+    var inp2 = q('#dwInput');
+    if (inp2) {
+      inp2.value = state.pendingMsg || '';
+      try { inp2.focus(); if (state.pendingMsg) inp2.setSelectionRange(inp2.value.length, inp2.value.length); } catch (e) {}
+    }
+  }
+  function submitMessage(v) {
+    if (state.sending) return;
+    var message = String(v || '').trim();
+    if (message.length < 5) { addBot('err.msg'); return; }
+    if (message.length > 2000) message = message.slice(0, 2000);
+    var email = state.email;
+    if (!email) { state.flow = 'email'; applyComposerMode(); addBot('ask.email'); return; }
+    if (!(state.pendingMsg && message === state.pendingMsg)) addUser(message);
+    state.sending = true;
+    var btn = q('#dwSend'); if (btn) btn.disabled = true;
+    var inp = q('#dwInput'); if (inp) inp.value = '';
+    var m = addBot('sending');
+    var hp = q('#dwHp');
+    var t0 = state.t0 || Date.now();
+    var payload = {
+      email: email, message: message, hp: hp ? hp.value : '', t0: t0,
+      page: String(location.pathname || '/').slice(0, 160), lang: curLang()
+    };
+    /* 서버 봇 판정(t0 < 1.2s)을 피하도록 접수 시작 후 최소 1.3초가 지나 보낸다 */
+    var wait = Math.max(0, 1300 - (Date.now() - t0));
+    setTimeout(function () {
+      fetch('/api/contact', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) })
+        .then(function (r) { return r.json().catch(function () { return null; }).then(function (d) { return { st: r.status, d: d || {} }; }); })
+        .then(function (res) {
+          state.sending = false;
+          if (btn) btn.disabled = false;
+          var d = res.d;
+          if (res.st === 200 && d.ok) {
+            m.key = (d.mailed === true) ? 'ok.mail' : 'ok.saved';
+            m.vars = null;
+            state.flow = null; state.email = ''; state.pendingMsg = ''; state.t0 = 0;
+            applyComposerMode();
+            renderMsgs();
+            var inp2 = q('#dwInput'); if (inp2) { try { inp2.focus(); } catch (e) {} }
+            return;
+          }
+          var e = d.error;
+          m.key = (e === 'rate') ? 'err.rate' : ((e === 'email') ? 'err.email' : ((e === 'short' || e === 'msg_short') ? 'err.msg' : 'err.generic'));
+          renderMsgs();
+          var inp3 = q('#dwInput');
+          if (inp3 && state.flow === 'message') { inp3.value = message; try { inp3.focus(); } catch (e2) {} }
+        })
+        .catch(function () {
+          state.sending = false;
+          if (btn) btn.disabled = false;
+          m.key = 'err.generic';
+          renderMsgs();
+        });
+    }, wait);
+  }
+
+  function onChip(kind) {
+    if (state.sending) return;
+    if (state.flow) {
+      state.flow = null; state.email = ''; state.pendingMsg = ''; state.t0 = 0;
+      applyComposerMode();
+    }
+    var inp = q('#dwInput'); if (inp) inp.value = '';
+    addUserKey('chip.' + kind);
+    if (kind === 'status') { answerStatus(); return; }
+    if (kind === 'post') { addBot('ans.post'); return; }
+    if (kind === 'rule') { addBot('ans.rule'); return; }
+    if (kind === 'api') { addBot('ans.api'); return; }
+    if (kind === 'sponsor') { beginContact('ans.sponsor', '', true); return; }
+    if (kind === 'contact') { beginContact('ans.contact', '', false); return; }
+  }
+  function handleText(v) {
+    var intent = detectIntent(v);
+    if (intent === 'status') { answerStatus(); return; }
+    if (intent === 'post') { addBot('ans.post'); return; }
+    if (intent === 'rule') { addBot('ans.rule'); return; }
+    if (intent === 'api') { addBot('ans.api'); return; }
+    if (intent === 'sponsor') { beginContact('ans.sponsor', '', true); return; }
+    if (intent === 'contact') { beginContact('ans.contact', '', false); return; }
+    if (intent === 'greet') { addBot('greet'); return; }
+    if (intent === 'thanks') { addBot('ans.thanks'); return; }
+    beginContact('ans.fallback', v, false);
+  }
+  function onSubmit(ev) {
+    if (ev) ev.preventDefault();
+    if (state.sending) return;
+    var inp = q('#dwInput'); if (!inp) return;
+    var v = String(inp.value || '').trim();
+    if (state.flow === 'email') { inp.value = ''; if (v) submitEmail(v); return; }
+    if (state.flow === 'message') { submitMessage(v); return; }
+    if (!v) return;
+    inp.value = '';
+    addUser(v);
+    handleText(v);
   }
 
   function paintBubble() {
     var b = q('#dwBubble');
-    if (b) b.textContent = t('bub.' + ((bubIdx % 3) + 1));
+    if (b) b.textContent = t('bub.' + ((state.bubIdx % 3) + 1));
   }
-
   function refreshTexts() {
     var i, nodes = qa('[data-w]');
     for (i = 0; i < nodes.length; i++) nodes[i].textContent = t(nodes[i].getAttribute('data-w'));
@@ -230,11 +436,12 @@
     for (i = 0; i < nodes.length; i++) nodes[i].setAttribute('placeholder', t(nodes[i].getAttribute('data-wph')));
     nodes = qa('[data-waria]');
     for (i = 0; i < nodes.length; i++) nodes[i].setAttribute('aria-label', t(nodes[i].getAttribute('data-waria')));
+    var panel = q('.dw-panel');
+    if (panel) panel.setAttribute('aria-label', 'DOMINION ' + t('title'));
     launcher.setAttribute('aria-label', state.open ? t('close') : t('launcher'));
     paintBubble();
-    renderFaq();
-    var er = q('#dwErr'); if (er && !er.hidden) er.textContent = t('em.err.generic');
-    if (state.sending) { var sb = q('#dwSend span'); if (sb) sb.textContent = t('em.sending'); }
+    applyComposerMode();
+    renderMsgs();
   }
 
   /* 스크롤을 내려야(>=260px 또는 열림) 페이지 아래 구석에 모습을 드러낸다 */
@@ -251,74 +458,6 @@
     root.classList.toggle('dw-away', !show);
   }
 
-  function openTab(tab) {
-    state.tab = (tab === 'help') ? 'help' : 'form';
-    var views = qa('.dw-view'), i;
-    for (i = 0; i < views.length; i++) views[i].hidden = views[i].getAttribute('data-view') !== state.tab;
-    var tabs = qa('.dw-tab');
-    for (i = 0; i < tabs.length; i++) {
-      var on = tabs[i].getAttribute('data-tab') === state.tab;
-      tabs[i].classList.toggle('dw-on', on);
-      tabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
-    }
-    if (state.tab === 'form') { if (!state.formT0) state.formT0 = Date.now(); renderFaq(); }
-    if (state.tab === 'help') renderFaq();
-  }
-
-  function resetForm() {
-    var fw = q('#dwFormWrap'), done = q('#dwDone');
-    if (fw) fw.hidden = false;
-    if (done) done.hidden = true;
-    var ms = q('#dwMsg'); if (ms) ms.value = '';
-    showErr('');
-    state.formT0 = Date.now();
-    state.sending = false;
-    var btn = q('#dwSend'); if (btn) btn.disabled = false;
-    var sb = q('#dwSend span'); if (sb) sb.textContent = t('em.send');
-  }
-
-  function sendEmail() {
-    if (state.sending) return;
-    var em = q('#dwEmail'), ms = q('#dwMsg'), btn = q('#dwSend'), sb = q('#dwSend span');
-    if (!em || !ms) return;
-    var email = String(em.value || '').trim(), message = String(ms.value || '').trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) { showErr(t('em.err.email')); try { em.focus(); } catch (e) {} return; }
-    if (message.length < 5) { showErr(t('em.err.msg')); try { ms.focus(); } catch (e) {} return; }
-    if (message.length > 2000) message = message.slice(0, 2000);
-    showErr('');
-    state.sending = true;
-    if (btn) btn.disabled = true;
-    if (sb) sb.textContent = t('em.sending');
-    var hp = q('#dwHp');
-    var payload = { email: email, message: message, hp: hp ? hp.value : '', t0: state.formT0 || 0, page: String(location.pathname || '/').slice(0, 160), lang: curLang() };
-    fetch('/api/contact', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) })
-      .then(function (r) {
-        return r.json().catch(function () { return null; }).then(function (d) { return { st: r.status, d: d || {} }; });
-      })
-      .then(function (res) {
-        state.sending = false;
-        if (btn) btn.disabled = false;
-        if (sb) sb.textContent = t('em.send');
-        var d = res.d;
-        if (res.st === 200 && d.ok) {
-          var tx = q('#dwDoneTx'); if (tx) tx.textContent = t(d.mailed === false ? 'em.ok.mail' : 'em.ok');
-          var fw = q('#dwFormWrap'), done = q('#dwDone');
-          if (fw) fw.hidden = true;
-          if (done) done.hidden = false;
-          var m2 = q('#dwMsg'); if (m2) m2.value = '';
-          return;
-        }
-        var e = d.error;
-        showErr(e === 'rate' ? t('em.err.rate') : (e === 'email' ? t('em.err.email') : ((e === 'short' || e === 'msg_short') ? t('em.err.msg') : t('em.err.generic'))));
-      })
-      .catch(function () {
-        state.sending = false;
-        if (btn) btn.disabled = false;
-        if (sb) sb.textContent = t('em.send');
-        showErr(t('em.err.generic'));
-      });
-  }
-
   function setOpen(v) {
     state.open = !!v;
     root.classList.toggle('dw-open', state.open);
@@ -328,34 +467,36 @@
     launcher.setAttribute('aria-label', state.open ? t('close') : t('launcher'));
     updateReveal();
     if (state.open) {
-      if (!state.formT0) state.formT0 = Date.now();
-      renderFaq();
-      setTimeout(function () { var pn = q('.dw-panel'); if (pn && pn.scrollIntoView) pn.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 30);
+      if (!state.opened) {
+        state.opened = true;
+        loadStats(); /* 보드 실시간 현황 미리 불러오기 (GET) */
+      }
+      applyComposerMode();
+      setTimeout(function () {
+        var pn = q('.dw-panel'); if (pn && pn.scrollIntoView) pn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        var box = q('#dwMsgs'); if (box) box.scrollTop = box.scrollHeight;
+        var inp = q('#dwInput'); if (inp && !state.sending) { try { inp.focus(); } catch (e) {} }
+      }, 40);
+    } else if (state.flow) {
+      state.flow = null; state.email = ''; state.pendingMsg = ''; state.t0 = 0;
+      var inp2 = q('#dwInput'); if (inp2) inp2.value = '';
+      applyComposerMode();
     }
   }
 
   function onClick(ev) {
     var node = ev.target;
-    while (node && node !== root && !(node.getAttribute && (node.getAttribute('data-act') || node.getAttribute('data-tab')))) node = node.parentNode;
+    while (node && node !== root && !(node.getAttribute && (node.getAttribute('data-act') || node.getAttribute('data-chip')))) node = node.parentNode;
     if (!node || node === root || !node.getAttribute) return;
-    var tabBtn = node.getAttribute('data-tab');
-    if (tabBtn) { openTab(tabBtn); return; }
+    var chip = node.getAttribute('data-chip');
+    if (chip) { onChip(chip); return; }
     var act = node.getAttribute('data-act');
     if (!act) return;
     if (act === 'toggle') setOpen(!state.open);
     else if (act === 'close') setOpen(false);
-    else if (act === 'again') resetForm();
-    else if (act === 'faq') {
-      var i = parseInt(node.getAttribute('data-faq'), 10) || 0;
-      state.faqOpen = state.faqOpen === i ? -1 : i;
-      renderFaq();
-    }
   }
-
   function onKey(ev) {
-    if (ev.key === 'Escape' && state.open) { setOpen(false); return; }
-    var id = ev.target && ev.target.id;
-    if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey) && id === 'dwMsg') { ev.preventDefault(); sendEmail(); }
+    if (ev.key === 'Escape' && state.open) { setOpen(false); }
   }
 
   function init() {
@@ -369,9 +510,7 @@
     launcher = root.querySelector('.dw-launcher');
 
     root.addEventListener('click', onClick);
-    root.addEventListener('submit', function (ev) {
-      if (ev.target && ev.target.id === 'dwForm') { ev.preventDefault(); sendEmail(); }
-    });
+    root.addEventListener('submit', onSubmit);
     document.addEventListener('keydown', onKey);
 
     try {
@@ -380,15 +519,13 @@
     } catch (e) {}
     document.addEventListener('i18n9:change', function () { lastLang = curLang(); refreshTexts(); });
 
+    addBot('greet');
     refreshTexts();
-    openTab('form');
-    state.formT0 = Date.now();
-
-    setInterval(function () { bubIdx = (bubIdx + 1) % 3; paintBubble(); }, 4600);
     updateReveal();
     window.addEventListener('scroll', updateReveal, { passive: true });
     window.addEventListener('resize', updateReveal);
     window.addEventListener('load', updateReveal);
+    setInterval(function () { state.bubIdx = (state.bubIdx + 1) % 3; paintBubble(); }, 4600);
   }
 
   if (document.body) init();
