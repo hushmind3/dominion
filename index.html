@@ -1761,6 +1761,10 @@
     for (i = 0; i < SERVICES.length; i++) { if (SERVICES[i].promoted && SERVICES[i].norm === n) return SERVICES[i].k; }
     return '';
   }
+  function isPromotedKey(k) {
+    for (var i = 0; i < SERVICES.length; i++) { if (SERVICES[i].k === k) return !!SERVICES[i].promoted; }
+    return false;
+  }
   function promoDomain(code) {
     var h = fmtUrlHost(code);
     if (!h || fmtShortHost(h)) return '';
@@ -1890,11 +1894,23 @@
     var open = TABS_EXPANDED || hiddenN === 0;
     var svcShown = svcTabs;
     if (!open) {
-      svcShown = svcTabs.slice(0, topN);
+      /* 자동 승격된 신생 서비스 탭은 접힌 상태에서도 항상 보이게 상위 N 자리 안에 넣는다 */
+      var promoTabs = svcTabs.filter(function (x) { return isPromotedKey(x[0]); });
+      if (promoTabs.length) {
+        var room = Math.max(1, topN - promoTabs.length);
+        var picked = svcTabs.filter(function (x) { return !isPromotedKey(x[0]); }).slice(0, room).concat(promoTabs);
+        svcShown = svcTabs.filter(function (x) { return picked.indexOf(x) >= 0; });
+      } else {
+        svcShown = svcTabs.slice(0, topN);
+      }
       /* 접힌 상태에서 고른 서비스가 상위 밖이면 그 서비스를 보이게 끼워 넣는다(선택 탭이 숨지 않게) */
-      var selIdx = -1;
-      for (var si2 = 0; si2 < svcTabs.length; si2++) if (svcTabs[si2][0] === state.service) { selIdx = si2; break; }
-      if (selIdx >= topN) svcShown = svcShown.slice(0, topN - 1).concat([svcTabs[selIdx]]);
+      var selEntry = null;
+      for (var si2 = 0; si2 < svcTabs.length; si2++) if (svcTabs[si2][0] === state.service) { selEntry = svcTabs[si2]; break; }
+      if (selEntry && svcShown.indexOf(selEntry) < 0) {
+        for (var di = svcShown.length - 1; di >= 0; di--) { if (!isPromotedKey(svcShown[di][0])) { svcShown.splice(di, 1); break; } }
+        svcShown.push(selEntry);
+        svcShown = svcTabs.filter(function (x) { return svcShown.indexOf(x) >= 0; });
+      }
     }
     var list = [['all', t('tabs.all')]].concat(svcShown).concat([['__custom', t('tabs.custom')]]);
     list.forEach(function (pair) {
