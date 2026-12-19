@@ -1662,8 +1662,8 @@
   function fmtOk(name, code) {
     var s = String(code == null ? '' : code).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim();
     if (!s || s.length > 120) return false;
-    /* 링크가 아닌 스킴(javascript:, data: 등)은 거절 */
-    if (/^[a-z][a-z0-9+.-]*:/i.test(s) && !/^https?:\/\//i.test(s)) return false;
+    /* 위험한 비http 스킴(javascript:, data: 등)만 거절 — 'code: ABC123' 같은 공유 문구는 통과 */
+    if (/^(?:javascript|data|vbscript|file|blob):/i.test(s)) return false;
     var k = fmtKey(name);
     var host = fmtUrlHost(s);
     /* 알려진 서비스는 서비스별 정규식 + 공식 도메인 화이트리스트 밖이면 거절 */
