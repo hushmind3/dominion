@@ -123,7 +123,7 @@
   ]
 }
 </script>
-<link rel="stylesheet" href="/assets/board.css?v=53" />
+<link rel="stylesheet" href="/assets/board.css?v=54" />
 <script>
 /* 언어 결정(첫 페인트 전): 경로(/en) > ?lang > 저장된 선택 > 서버 판별(__DLANG__) > 브라우저 언어 > en */
 (function () {
@@ -209,133 +209,100 @@
     <h1 data-i18n="h1">AI 초대코드 · 레퍼럴 보드</h1>
 
     <section class="pb" id="promoBanner" role="region" aria-roledescription="carousel" aria-label="프로모션 배너" data-i18n-aria="pb.aria" data-idx="0">
-      <button class="pb-arr pb-prev" type="button" aria-label="이전 프로모션" data-i18n-aria="pb.prev">‹</button>
       <div class="pb-view">
         <div class="pb-track" id="pbTrack">
-          <a class="pb-slide" href="/go/higgsfield" target="_blank" rel="noopener noreferrer sponsored" data-slug="higgsfield">
-            <img class="pb-ico" src="/assets/affil/higgsfield.webp" alt="" width="46" height="46" decoding="async" />
-            <span class="pb-main">
-              <span class="pb-line"><span class="pb-nm">Higgsfield</span><span class="pb-bdg b-deal">-50%</span></span>
-              <span class="pb-txt" data-i18n="pb.of.higgsfield">3시간 동안 최대 50% 할인</span>
-            </span>
-            <span class="pb-cta" data-i18n="pb.cta">받기 →</span>
+          <a class="pb-card" href="/go/higgsfield" target="_blank" rel="noopener noreferrer sponsored" data-slug="higgsfield">
+            <img class="pb-ico" src="/assets/affil/higgsfield.webp" alt="" width="32" height="32" decoding="async" />
+            <span class="pb-nm">Higgsfield</span>
+            <span class="pb-bdg b-deal">-50%</span>
+            <span class="pb-txt" data-i18n="pb.s.higgsfield">최대 50% 할인</span>
           </a>
-          <a class="pb-slide" href="/go/replit" target="_blank" rel="noopener noreferrer sponsored" data-slug="replit">
-            <img class="pb-ico" src="/assets/affil/replit.webp" alt="" width="46" height="46" decoding="async" />
-            <span class="pb-main">
-              <span class="pb-line"><span class="pb-nm">Replit</span><span class="pb-bdg b-credit">+$20</span></span>
-              <span class="pb-txt" data-i18n="pb.of.replit">가입·결제 시 $20 크레딧</span>
-            </span>
-            <span class="pb-cta" data-i18n="pb.cta">받기 →</span>
+          <a class="pb-card" href="/go/replit" target="_blank" rel="noopener noreferrer sponsored" data-slug="replit">
+            <img class="pb-ico" src="/assets/affil/replit.webp" alt="" width="32" height="32" decoding="async" />
+            <span class="pb-nm">Replit</span>
+            <span class="pb-bdg b-credit">+$20</span>
+            <span class="pb-txt" data-i18n="pb.s.replit">$20 보너스</span>
           </a>
-          <a class="pb-slide" href="/go/bolt" target="_blank" rel="noopener noreferrer sponsored" data-slug="bolt">
-            <img class="pb-ico" src="/assets/affil/bolt.webp" alt="" width="46" height="46" decoding="async" />
-            <span class="pb-main">
-              <span class="pb-line"><span class="pb-nm">Bolt</span><span class="pb-bdg b-deal">-20%</span></span>
-              <span class="pb-txt" data-i18n="pb.of.bolt">첫 3개월 20% 할인</span>
-            </span>
-            <span class="pb-cta" data-i18n="pb.cta">받기 →</span>
+          <a class="pb-card" href="/go/bolt" target="_blank" rel="noopener noreferrer sponsored" data-slug="bolt">
+            <img class="pb-ico" src="/assets/affil/bolt.webp" alt="" width="32" height="32" decoding="async" />
+            <span class="pb-nm">Bolt</span>
+            <span class="pb-bdg b-deal">-20%</span>
+            <span class="pb-txt" data-i18n="pb.s.bolt">첫 3개월 20% 할인</span>
           </a>
-          <a class="pb-slide" href="/go/crosslist" target="_blank" rel="noopener noreferrer sponsored" data-slug="crosslist">
-            <img class="pb-ico" src="/assets/affil/crosslist.webp" alt="" width="46" height="46" decoding="async" />
-            <span class="pb-main">
-              <span class="pb-line"><span class="pb-nm">Crosslist</span><span class="pb-bdg b-deal">-15%</span></span>
-              <span class="pb-txt" data-i18n="pb.of.crosslist">첫 달 15% 할인</span>
-            </span>
-            <span class="pb-cta" data-i18n="pb.cta">받기 →</span>
+          <a class="pb-card" href="/go/crosslist" target="_blank" rel="noopener noreferrer sponsored" data-slug="crosslist">
+            <img class="pb-ico" src="/assets/affil/crosslist.webp" alt="" width="32" height="32" decoding="async" />
+            <span class="pb-nm">Crosslist</span>
+            <span class="pb-bdg b-deal">-15%</span>
+            <span class="pb-txt" data-i18n="pb.s.crosslist">15% 할인</span>
           </a>
-          <a class="pb-slide" href="/go/certifier" target="_blank" rel="noopener noreferrer sponsored" data-slug="certifier">
-            <img class="pb-ico" src="/assets/affil/certifier.webp" alt="" width="46" height="46" decoding="async" />
-            <span class="pb-main">
-              <span class="pb-line"><span class="pb-nm">Certifier</span><span class="pb-bdg b-deal">-10%</span></span>
-              <span class="pb-txt" data-i18n="pb.of.certifier">첫해 추가 10% 할인</span>
-            </span>
-            <span class="pb-cta" data-i18n="pb.cta">받기 →</span>
+          <a class="pb-card" href="/go/certifier" target="_blank" rel="noopener noreferrer sponsored" data-slug="certifier">
+            <img class="pb-ico" src="/assets/affil/certifier.webp" alt="" width="32" height="32" decoding="async" />
+            <span class="pb-nm">Certifier</span>
+            <span class="pb-bdg b-deal">-10%</span>
+            <span class="pb-txt" data-i18n="pb.s.certifier">10% 추가 할인</span>
           </a>
-          <a class="pb-slide" href="/go/crush" target="_blank" rel="noopener noreferrer sponsored" data-slug="crush">
-            <img class="pb-ico" src="/assets/affil/crush.webp" alt="" width="46" height="46" decoding="async" />
-            <span class="pb-main">
-              <span class="pb-line"><span class="pb-nm">Crush</span><span class="pb-bdg b-deal">-10%</span></span>
-              <span class="pb-txt" data-i18n="pb.of.crush">코드 DOMINION으로 10% 할인</span>
-            </span>
-            <span class="pb-cta" data-i18n="pb.cta">받기 →</span>
+          <a class="pb-card" href="/go/crush" target="_blank" rel="noopener noreferrer sponsored" data-slug="crush">
+            <img class="pb-ico" src="/assets/affil/crush.webp" alt="" width="32" height="32" decoding="async" />
+            <span class="pb-nm">Crush</span>
+            <span class="pb-bdg b-deal">-10%</span>
+            <span class="pb-txt" data-i18n="pb.s.crush">10% 할인</span>
           </a>
-          <a class="pb-slide" href="/go/teable" target="_blank" rel="noopener noreferrer sponsored" data-slug="teable">
-            <img class="pb-ico" src="/assets/affil/teable.webp" alt="" width="46" height="46" decoding="async" />
-            <span class="pb-main">
-              <span class="pb-line"><span class="pb-nm">Teable</span><span class="pb-bdg b-deal">-10%</span></span>
-              <span class="pb-txt" data-i18n="pb.of.teable">코드 DOMINION으로 첫 결제 10% 할인</span>
-            </span>
-            <span class="pb-cta" data-i18n="pb.cta">받기 →</span>
+          <a class="pb-card" href="/go/teable" target="_blank" rel="noopener noreferrer sponsored" data-slug="teable">
+            <img class="pb-ico" src="/assets/affil/teable.webp" alt="" width="32" height="32" decoding="async" />
+            <span class="pb-nm">Teable</span>
+            <span class="pb-bdg b-deal">-10%</span>
+            <span class="pb-txt" data-i18n="pb.s.teable">10% 할인</span>
           </a>
-          <a class="pb-slide" href="/go/godmode" target="_blank" rel="noopener noreferrer sponsored" data-slug="godmode">
-            <img class="pb-ico" src="/assets/affil/godmode.webp" alt="" width="46" height="46" decoding="async" />
-            <span class="pb-main">
-              <span class="pb-line"><span class="pb-nm">Godmode</span><span class="pb-bdg b-deal">-10%</span></span>
-              <span class="pb-txt" data-i18n="pb.of.godmode">링크로 방문하면 10% 자동 할인</span>
-            </span>
-            <span class="pb-cta" data-i18n="pb.cta">받기 →</span>
+          <a class="pb-card" href="/go/godmode" target="_blank" rel="noopener noreferrer sponsored" data-slug="godmode">
+            <img class="pb-ico" src="/assets/affil/godmode.webp" alt="" width="32" height="32" decoding="async" />
+            <span class="pb-nm">Godmode</span>
+            <span class="pb-bdg b-deal">-10%</span>
+            <span class="pb-txt" data-i18n="pb.s.godmode">10% 자동 할인</span>
           </a>
-          <a class="pb-slide" href="/go/headshot" target="_blank" rel="noopener noreferrer sponsored" data-slug="headshot">
-            <img class="pb-ico" src="/assets/affil/headshot.webp" alt="" width="46" height="46" decoding="async" />
-            <span class="pb-main">
-              <span class="pb-line"><span class="pb-nm">Headshot AI</span><span class="pb-bdg b-deal">-10%</span></span>
-              <span class="pb-txt" data-i18n="pb.of.headshot">코드 DOMINION 10% 할인 + 무료 크레딧 5개</span>
-            </span>
-            <span class="pb-cta" data-i18n="pb.cta">받기 →</span>
+          <a class="pb-card" href="/go/headshot" target="_blank" rel="noopener noreferrer sponsored" data-slug="headshot">
+            <img class="pb-ico" src="/assets/affil/headshot.webp" alt="" width="32" height="32" decoding="async" />
+            <span class="pb-nm">Headshot AI</span>
+            <span class="pb-bdg b-deal">-10%</span>
+            <span class="pb-txt" data-i18n="pb.s.headshot">10% + 크레딧 5개</span>
           </a>
-          <a class="pb-slide" href="/go/bluemoon" target="_blank" rel="noopener noreferrer sponsored" data-slug="bluemoon">
-            <img class="pb-ico" src="/assets/affil/bluemoon.webp" alt="" width="46" height="46" decoding="async" />
-            <span class="pb-main">
-              <span class="pb-line"><span class="pb-nm">Blue Moon</span><span class="pb-bdg b-credit">+25</span></span>
-              <span class="pb-txt" data-i18n="pb.of.bluemoon">첫 구독 시 25 보너스 크레딧</span>
-            </span>
-            <span class="pb-cta" data-i18n="pb.cta">받기 →</span>
+          <a class="pb-card" href="/go/bluemoon" target="_blank" rel="noopener noreferrer sponsored" data-slug="bluemoon">
+            <img class="pb-ico" src="/assets/affil/bluemoon.webp" alt="" width="32" height="32" decoding="async" />
+            <span class="pb-nm">Blue Moon</span>
+            <span class="pb-bdg b-credit">+25</span>
+            <span class="pb-txt" data-i18n="pb.s.bluemoon">25 크레딧 보너스</span>
           </a>
-          <a class="pb-slide" href="/go/dynal" target="_blank" rel="noopener noreferrer sponsored" data-slug="dynal">
-            <img class="pb-ico" src="/assets/affil/dynal.webp" alt="" width="46" height="46" decoding="async" />
-            <span class="pb-main">
-              <span class="pb-line"><span class="pb-nm">Dynal.AI</span><span class="pb-bdg b-deal">-20%</span></span>
-              <span class="pb-txt" data-i18n="pb.of.dynal">코드 DOMINION으로 첫 결제 20% 할인</span>
-            </span>
-            <span class="pb-cta" data-i18n="pb.cta">받기 →</span>
+          <a class="pb-card" href="/go/dynal" target="_blank" rel="noopener noreferrer sponsored" data-slug="dynal">
+            <img class="pb-ico" src="/assets/affil/dynal.webp" alt="" width="32" height="32" decoding="async" />
+            <span class="pb-nm">Dynal.AI</span>
+            <span class="pb-bdg b-deal">-20%</span>
+            <span class="pb-txt" data-i18n="pb.s.dynal">20% 할인</span>
           </a>
-          <a class="pb-slide" href="/go/aiwriter" target="_blank" rel="noopener noreferrer sponsored" data-slug="aiwriter">
-            <img class="pb-ico" src="/assets/affil/aiwriter.webp" alt="" width="46" height="46" decoding="async" />
-            <span class="pb-main">
-              <span class="pb-line"><span class="pb-nm">aiWriter.ai</span><span class="pb-bdg b-deal">-30%</span></span>
-              <span class="pb-txt" data-i18n="pb.of.aiwriter">첫 12개월 30% 할인</span>
-            </span>
-            <span class="pb-cta" data-i18n="pb.cta">받기 →</span>
+          <a class="pb-card" href="/go/aiwriter" target="_blank" rel="noopener noreferrer sponsored" data-slug="aiwriter">
+            <img class="pb-ico" src="/assets/affil/aiwriter.webp" alt="" width="32" height="32" decoding="async" />
+            <span class="pb-nm">aiWriter.ai</span>
+            <span class="pb-bdg b-deal">-30%</span>
+            <span class="pb-txt" data-i18n="pb.s.aiwriter">12개월 30% 할인</span>
           </a>
-          <a class="pb-slide" href="/go/fishaudio" target="_blank" rel="noopener noreferrer sponsored" data-slug="fishaudio">
-            <img class="pb-ico" src="/assets/affil/fishaudio.webp" alt="" width="46" height="46" decoding="async" />
-            <span class="pb-main">
-              <span class="pb-line"><span class="pb-nm">Fish Audio</span><span class="pb-bdg b-credit">+10K</span></span>
-              <span class="pb-txt" data-i18n="pb.of.fishaudio">가입 시 10,000 크레딧 지급</span>
-            </span>
-            <span class="pb-cta" data-i18n="pb.cta">받기 →</span>
+          <a class="pb-card" href="/go/fishaudio" target="_blank" rel="noopener noreferrer sponsored" data-slug="fishaudio">
+            <img class="pb-ico" src="/assets/affil/fishaudio.webp" alt="" width="32" height="32" decoding="async" />
+            <span class="pb-nm">Fish Audio</span>
+            <span class="pb-bdg b-credit">+10K</span>
+            <span class="pb-txt" data-i18n="pb.s.fishaudio">10K 크레딧</span>
           </a>
-          <a class="pb-slide" href="/go/hellotax" target="_blank" rel="noopener noreferrer sponsored" data-slug="hellotax">
-            <img class="pb-ico" src="/assets/affil/hellotax.webp" alt="" width="46" height="46" decoding="async" />
-            <span class="pb-main">
-              <span class="pb-line"><span class="pb-nm">hellotax</span><span class="pb-bdg b-deal">-10%</span></span>
-              <span class="pb-txt" data-i18n="pb.of.hellotax">첫해 10% 할인</span>
-            </span>
-            <span class="pb-cta" data-i18n="pb.cta">받기 →</span>
+          <a class="pb-card" href="/go/hellotax" target="_blank" rel="noopener noreferrer sponsored" data-slug="hellotax">
+            <img class="pb-ico" src="/assets/affil/hellotax.webp" alt="" width="32" height="32" decoding="async" />
+            <span class="pb-nm">hellotax</span>
+            <span class="pb-bdg b-deal">-10%</span>
+            <span class="pb-txt" data-i18n="pb.s.hellotax">10% 할인</span>
           </a>
-          <a class="pb-slide" href="/go/protectmymail" target="_blank" rel="noopener noreferrer sponsored" data-slug="protectmymail">
-            <img class="pb-ico" src="/assets/affil/protectmymail.webp" alt="" width="46" height="46" decoding="async" />
-            <span class="pb-main">
-              <span class="pb-line"><span class="pb-nm">ProtectMyMail</span><span class="pb-bdg b-credit">4W</span></span>
-              <span class="pb-txt" data-i18n="pb.of.protectmymail">4주 무료 (이후 월 $5)</span>
-            </span>
-            <span class="pb-cta" data-i18n="pb.cta">받기 →</span>
+          <a class="pb-card" href="/go/protectmymail" target="_blank" rel="noopener noreferrer sponsored" data-slug="protectmymail">
+            <img class="pb-ico" src="/assets/affil/protectmymail.webp" alt="" width="32" height="32" decoding="async" />
+            <span class="pb-nm">ProtectMyMail</span>
+            <span class="pb-bdg b-credit">4W</span>
+            <span class="pb-txt" data-i18n="pb.s.protectmymail">4주 무료</span>
           </a>
         </div>
-        <span class="pb-count" id="pbCount" aria-hidden="true">1 / 15</span>
       </div>
-      <button class="pb-arr pb-next" type="button" aria-label="다음 프로모션" data-i18n-aria="pb.next">›</button>
     </section>
   </div>
 
@@ -392,6 +359,7 @@
         <div class="list" id="list" aria-live="polite">
           <p class="loading" data-i18n="loading">불러오는 중…</p>
         </div>
+        <p class="list-note" data-i18n="list.note">등록 코드는 7일 후 또는 만료 신고 시 삭제되며, 재등록은 24시간 이후 가능합니다(재등록 시 기존 코드 삭제·교체).</p>
         <p class="reg-note" style="margin-top:12px" data-i18n="foot.note">등록된 코드는 누구나 볼 수 있습니다. 유효하지 않은 코드는 ‘사용함·만료 신고’로 내려갑니다.</p>
       </div>
 
@@ -1002,7 +970,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="/assets/board.js?v=53" defer></script>
+<script src="/assets/board.js?v=54" defer></script>
 <script src="/support-widget.js" defer></script>
 </body>
 </html>

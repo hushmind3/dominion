@@ -38,44 +38,31 @@
   /* 아랍어(RTL): 코드·링크는 라틴 문자라 항상 LTR로 보여 준다 */
   [dir="rtl"] .code { direction: ltr; unicode-bidi: embed; }
 
-  /* ── 상단 프로모션 스와이프 배너 (v53): AI·SaaS 프로모션 15곳 4.5초 순차 로테이션 + 가로 스와이프 ── */
-  .pb { display: flex; align-items: stretch; gap: 8px; margin: 2px 0 0; }
-  .pb-view { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; border-radius: 18px;
-    border: 1px solid rgba(125,140,255,.42);
-    background: linear-gradient(120deg, rgba(125,140,255,.18), rgba(99,102,241,.08) 45%, rgba(255,255,255,.03));
-    box-shadow: 0 10px 28px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.07); }
-  .pb-track { display: flex; width: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory;
+  /* ── 상단 프로모션 멀티카드 스트립 배너 (v54): 프로모션 15곳 세로형 미니 타일 8장 가로 스트립 · 3.5초 자동 스크롤 ── */
+  .pb { display: flex; align-items: stretch; gap: 10px; margin: 2px 0 0; }
+  .pb-view { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; padding: 8px; border-radius: 16px;
+    border: 1px solid var(--line); background: linear-gradient(180deg, var(--panel), var(--bg-soft)); }
+  .pb-track { display: flex; width: 100%; gap: 10px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory;
     scroll-behavior: smooth; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
     scrollbar-width: none; -ms-overflow-style: none; }
   .pb-track::-webkit-scrollbar { display: none; }
-  .pb-slide { flex: 0 0 100%; width: 100%; box-sizing: border-box; scroll-snap-align: start; scroll-snap-stop: always;
-    display: flex; align-items: center; gap: 14px; min-height: 92px; padding: 14px 18px; color: inherit; text-decoration: none; }
-  .pb-slide:hover { background: rgba(125,140,255,.09); }
-  .pb-slide:focus-visible { outline: 2px solid rgba(125,140,255,.7); outline-offset: -3px; }
-  .pb-ico { flex: 0 0 auto; width: 46px; height: 46px; border-radius: 13px; object-fit: cover; display: block;
-    background: rgba(255,255,255,.07); box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 4px 12px rgba(0,0,0,.28); }
-  .pb-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .pb-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .pb-nm { min-width: 0; font-size: 16px; font-weight: 800; letter-spacing: -.01em; color: #fff;
+  .pb-card { flex: 0 0 calc((100% - 70px) / 8); width: calc((100% - 70px) / 8); box-sizing: border-box; scroll-snap-align: start;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 3px;
+    min-height: 100px; padding: 8px 6px 8px; color: inherit; text-decoration: none; border-radius: 12px;
+    border: 1px solid var(--line-soft); background: var(--panel-2);
+    transition: border-color .15s ease, background .15s ease, transform .15s ease; }
+  .pb-card:hover { border-color: rgba(125,140,255,.55); transform: translateY(-1px); background: rgba(125,140,255,.08); }
+  .pb-card:focus-visible { outline: 2px solid rgba(125,140,255,.75); outline-offset: 2px; }
+  .pb-ico { flex: 0 0 auto; width: 32px; height: 32px; border-radius: 9px; object-fit: cover; display: block;
+    background: rgba(255,255,255,.07); box-shadow: 0 0 0 1px rgba(255,255,255,.13), 0 3px 9px rgba(0,0,0,.28); }
+  .pb-nm { max-width: 100%; font-size: 12.5px; font-weight: 800; letter-spacing: -.01em; line-height: 1.25; color: #fff;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pb-bdg { flex: 0 0 auto; display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px;
-    font-size: 12px; font-weight: 800; line-height: 1.6; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pb-bdg { flex: 0 0 auto; display: inline-flex; align-items: center; padding: 0 7px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 800; line-height: 1.65; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .pb-bdg.b-deal { color: #06131f; background: linear-gradient(90deg, #8ef0b0, #5ee6a0); }
   .pb-bdg.b-credit { color: #1d1503; background: linear-gradient(90deg, #ffe08a, #ffc46b); }
-  .pb-txt { min-width: 0; font-size: 13.5px; color: #cfd5ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pb-cta { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 3px; padding: 9px 15px; border-radius: 999px;
-    background: #fff; color: #0b0f1a; font-size: 13px; font-weight: 800; white-space: nowrap;
-    box-shadow: 0 4px 14px rgba(255,255,255,.16); transition: transform .15s ease, box-shadow .15s ease; }
-  .pb-slide:hover .pb-cta { transform: translateX(2px); box-shadow: 0 6px 18px rgba(255,255,255,.24); }
-  .pb-arr { flex: 0 0 auto; align-self: center; width: 38px; height: 38px; border-radius: 50%; cursor: pointer;
-    border: 1px solid rgba(125,140,255,.38); background: rgba(15,20,34,.85); color: #dfe4ff;
-    font-size: 22px; font-weight: 700; line-height: 1; display: inline-flex; align-items: center; justify-content: center;
-    transition: background .15s ease, color .15s ease, border-color .15s ease; }
-  .pb-arr:hover { background: rgba(125,140,255,.42); border-color: transparent; color: #fff; }
-  .pb-arr:focus-visible { outline: 2px solid rgba(125,140,255,.7); outline-offset: 2px; }
-  .pb-count { position: absolute; right: 12px; top: 6px; padding: 1px 8px; border-radius: 999px;
-    background: rgba(11,15,26,.6); border: 1px solid rgba(255,255,255,.12); color: #cfd5ff;
-    font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; }
+  .pb-txt { max-width: 100%; min-width: 0; font-size: 10.5px; line-height: 1.35; color: #cfd5ff;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   [dir="rtl"] .pb-nm, [dir="rtl"] .pb-txt { direction: ltr; unicode-bidi: isolate; }
 
   /* 보드 */
@@ -132,12 +119,16 @@
     gap: 18px; align-items: start;
   }
   .ib-grid > * { min-width: 0; }
-  .list { display: grid; gap: 10px; }
+  /* v54: 긴 unbroken URL 카드(Instinct 등)가 가운데 컬럼을 넓혀 오른쪽 컬럼과 겹치지 않게 min-width:0 체인 + 1fr 트랙 고정 */
+  #list, .main-grid > * { min-width: 0; }
+  .list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
 
   .inv {
+    min-width: 0; max-width: 100%;
     padding: 15px 16px 13px; border: 1px solid var(--line); border-radius: 16px;
     background: linear-gradient(180deg, var(--panel), var(--bg-soft));
   }
+  .inv-main { min-width: 0; max-width: 100%; }
   .inv.dead { opacity: .62; }
   .inv-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; overflow: hidden; margin-bottom: 9px; }
   .svc {
@@ -169,9 +160,9 @@
   }
   .when { margin-inline-start: auto; color: var(--dim); font-size: 11.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-  .code-row { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; }
+  .code-row { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; max-width: 100%; }
   .code {
-    flex: 1 1 auto; min-width: 0;
+    flex: 1 1 auto; min-width: 0; max-width: 100%;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: clamp(17px, 2.8vw, 20px); font-weight: 750; letter-spacing: .06em; color: #fff;
     line-height: 28px; /* v52: 코드형·링크형 행 높이를 같게 맞춰 카드 높이를 균일하게 */
@@ -436,6 +427,8 @@
   .submit:hover { background: #fff; border-color: #fff; }
   .submit:disabled { opacity: .6; cursor: default; }
   .reg-note { margin: 10px 0 0; color: var(--dim); font-size: 11.5px; line-height: 1.55; }
+  /* v54: 보드 목록 더 보기 버튼 아래 짧은 안내 */
+  .list-note { margin: 8px 0 0; color: var(--dim); font-size: 11.5px; line-height: 1.55; }
   .hp { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip-path: inset(50%); pointer-events: none; }
 
   /* 남은 횟수 입력칸(필수) */
@@ -633,16 +626,15 @@
     .site-header .nav { order: 3; width: 100%; flex-wrap: nowrap; gap: 14px; font-size: 12.5px; padding-bottom: 2px; }
     .site-header .nav a { min-height: 34px; }
 
-    /* 모바일 프로모션 배너(v53): 긴 혜택 문구는 숨기고 아이콘·이름·뱃지·CTA 만 — 손가락 가로 스와이프(scroll-snap) + 자동 순차 이동 */
+    /* 모바일 프로모션 배너(v54): 세로형 미니 타일 3장 나란히 + 손가락 가로 스와이프(scroll-snap) + 3.5초 자동 스크롤 */
     .pb { display: block; }
-    .pb-arr, .pb-count { display: none; }
-    .pb-view { border-radius: 16px; }
-    .pb-slide { min-height: 68px; padding: 11px 12px; gap: 10px; }
-    .pb-ico { width: 40px; height: 40px; border-radius: 11px; }
-    .pb-nm { font-size: 14.5px; }
-    .pb-bdg { font-size: 11px; padding: 1px 6px; }
-    .pb-txt { display: none; }
-    .pb-cta { font-size: 12.5px; padding: 8px 12px; }
+    .pb-view { border-radius: 14px; padding: 6px; }
+    .pb-track { gap: 8px; }
+    .pb-card { flex: 0 0 calc((100% - 16px) / 3); width: calc((100% - 16px) / 3); min-height: 92px; padding: 7px 5px 7px; gap: 2px; border-radius: 10px; }
+    .pb-ico { width: 30px; height: 30px; border-radius: 8px; }
+    .pb-nm { font-size: 12px; }
+    .pb-bdg { font-size: 10px; padding: 0 6px; }
+    .pb-txt { font-size: 10px; }
 
     .ib-grid { grid-template-columns: minmax(0, 1fr); }
     .ib-grid > div, .ib-grid > aside, .ib-grid > section, .list { min-width: 0; }
