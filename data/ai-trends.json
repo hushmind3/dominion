@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-19T09:18:00+09:00",
+  "generatedAt": "2026-12-19T21:15:00+09:00",
   "checkedWindow": "2026-12-02 ~ 12-19 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 마지막을 2026-12-19 09:12 KST에 조회했습니다(이번 갱신은 2026-12-19 09:18 KST 기준, 모델·툴 7건 — Google Gemini Helium·OpenAI GPT-Live-1.2·OpenAI Skydive Windows·Meta Muse Glimmer 1.5·Perplexity for Engineering·Anthropic FlashProve 업데이트·ChatGPT Apple Watch 앱 — 과 GitHub 급상승 5건(mattpocock/skills·google-gemini/gemini-skills·shanraisshan/claude-code-best-practice·Leonxlnx/cinetic·obra/superpowers) 추가). Gemini Helium·GPT-Live-1.2·Skydive Windows는 12-18 현지 발표(12-19 KST)라 직전 회차 뒤에 나왔고, Muse Glimmer 1.5·Perplexity for Engineering·FlashProve 업데이트·ChatGPT Apple Watch 앱은 12-17~18 현지 발표(12-18 KST)라 직전 회차가 놓친 항목을 실제 공개일로 넣었습니다. GLM 5.4의 Amazon Bedrock 보도(모델은 11-23 공개)와 직전 회차에 이미 담은 Thinking Machines Inkling Interaction·Mistral 5·Gemini Live 1·Muse Realtime Voice·Perplexity Hydra 1 Flash는 중복이라 넣지 않았습니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 마지막을 2026-12-19 21:12 KST에 조회했습니다(이번 갱신은 2026-12-19 21:15 KST 기준, 신규 7건 — NVIDIA SuperSONIC·Anthropic Rattle·web-casa/divemakeup·V3sr/chonk.cpp·fastrepl/anarlog·Anthropic AI 연구 안전장치·Google DeepMind AlphaProof Code 추가). 오전 09:18 KST 회차에서 Google Gemini Helium·OpenAI GPT-Live-1.2·OpenAI Skydive Windows·Meta Muse Glimmer 1.5·Perplexity for Engineering·Anthropic FlashProve 업데이트·ChatGPT Apple Watch 앱과 GitHub 급상승 5건을 추가한 뒤, 그 회차가 놓쳤거나 오후에 확산된 항목을 보충했습니다. NVIDIA SuperSONIC(12-18 현지, 12-19 02:56 KST)과 Anthropic AI 연구 안전장치(12-18)는 오전 회차 뒤에 뜬 항목이고, Anthropic Rattle(12-18 KST 공개)과 web-casa/divemakeup(12-17 공개)은 12-18 Hacker News에서 확산된 항목, fastrepl/anarlog(일간 트렌딩 10위·+598★)와 V3sr/chonk.cpp(12-18 공개 로컬 추론 포크)는 12-19 GitHub 급상승 항목입니다. AlphaProof Code는 12-16 arXiv 공개 뒤 12-18 Hacker News에서 확산돼 실제 공개일(12-18)로 넣었습니다. Google Gemini Helium·GPT-Live-1.2·Muse Glimmer 1.5·Mistral 5·Muse Video 2 등은 이미 담겨 있어 중복으로 넣지 않았고, GitHub 트렌딩의 google/GNM은 AI 모델·툴이 아닌 3D 인체 형상 모델이라 제외했습니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -279,9 +279,119 @@
       "name": "The Verge",
       "url": "https://www.theverge.com/ai-artificial-intelligence/1059712/openai-chatgpt-skydive-windows-voice-control",
       "note": "Skydive Windows 확장 보도(12-18 23:04 UTC)"
+    },
+    {
+      "name": "NVIDIA GEAR",
+      "url": "https://nvlabs.github.io/SuperSONIC/",
+      "note": "SuperSONIC 프로젝트 페이지·기술 보고서(12-18 현지, 12-19 02:56 KST)"
+    },
+    {
+      "name": "Anthropic",
+      "url": "https://www.anthropic.com/news/expanding-safeguards-ai-research",
+      "note": "AI 연구 안전장치 공지 — 다음 Opus부터 사전학습 연구 차단(12-18)"
+    },
+    {
+      "name": "arXiv",
+      "url": "https://arxiv.org/abs/2612.26424",
+      "note": "AlphaProof Code — Signal libsignal 기계어 보안 증명(12-16, 12-18 확산)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/anthropics/rattle",
+      "note": "anthropics/rattle 15,716★·956 포크(2026-12-19 21:12 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/fastrepl/anarlog",
+      "note": "fastrepl/anarlog 10,824★·일간 트렌딩 +598★(2026-12-19 21:12 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/web-casa/divemakeup",
+      "note": "web-casa/divemakeup 921★(2026-12-19 21:12 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/V3sr/chonk.cpp",
+      "note": "V3sr/chonk.cpp 166★(2026-12-19 21:12 KST 조회)"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-19-nvidia-supersonic-humanoid",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-19",
+      "title": "NVIDIA SuperSONIC (카메라 하나로 계단·문·집기까지 하는 휴머노이드 단일 정책 — 테이블 집기 94%·계단 97.2%)",
+      "title_en": "NVIDIA SuperSONIC (one RGB policy for humanoid walking, stairs, doors and pick-and-place — 94% tabletop pickup, 97.2% on stair flights in the wild)",
+      "summary": "엔비디아 GEAR 연구소가 Unitree G1 휴머노이드에서 하나의 RGB 정책으로 걷기·계단·문 통과·물건 집기·서랍 여닫기·언어 지시 수행을 모두 해내는 SuperSONIC을 공개했습니다. 50Hz 전신 컨트롤러(System 0) 위에 1.6초(80스텝)를 미리 계획하는 System 1을 얹었고, System 1은 2B GR00T 2 Lightning(플로 매칭)과 Qwen3.5-9B(자기회귀) 두 버전으로 학습했습니다. 실물 G1 결과는 테이블 집기 94%, 바닥 집기 78%, 열 곳 위치 집기 87%, 문·수납장·서랍 열기 78%, 처음 보는 방 내비게이션 97%, 건물 계단 171/176(97.2%)이고 넘어진 40가지 자세에서 스스로 일어났습니다. 아직 코드와 가중치는 '곧 공개' 상태이며 123쪽 기술 보고서와 프로젝트 페이지가 먼저 나왔습니다.",
+      "summary_en": "NVIDIA's GEAR lab unveiled SuperSONIC, a single RGB policy that runs a Unitree G1 humanoid through walking, stairs, unseen rooms, opening doors and drawers, and pick-and-place from text and visual prompts. A 50 Hz whole-body controller (System 0) sits under a System 1 policy that plans 80 steps (1.6 s) ahead, trained in two versions: a 2B GR00T 2 Lightning flow-matching model and an autoregressive Qwen3.5-9B. Real-robot results include 94% tabletop pickup, 78% floor pickup, 87% pickup across ten home locations, 78% on doors, cabinets and drawers, 97% navigation in unseen rooms and 171 of 176 stair flights (97.2%), plus getting up from all 40 fallen poses. Code and weights are still 'coming soon', with a 123-page technical report and project page released first.",
+      "meta": "휴머노이드 단일 RGB 정책 · System 0 50Hz + System 1 1.6초 계획 · GR00T 2 Lightning 2B / Qwen3.5-9B · 94% 테이블 집기 · 97.2% 계단 · 코드 공개 예정",
+      "stars": null,
+      "url": "https://nvlabs.github.io/SuperSONIC/",
+      "urlLabel": "NVIDIA GEAR",
+      "source": "NVIDIA GEAR"
+    },
+    {
+      "id": "ai-2026-12-19-github-anthropics-rattle",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-19",
+      "title": "anthropics/rattle (실행 바이트까지 증명하는 러스트풍 의존타입 언어 + AnTT 증명 보조기 · 공개 이틀 만에 15,716★)",
+      "title_en": "anthropics/rattle (Rust-like dependently typed language that verifies code down to x86-64 bytes, with the AnTT proof assistant — 15,716 stars in two days)",
+      "summary": "앤트로픽이 LLM이 코드를 대부분 쓰는 시대를 겨냥해 형식 검증 언어 Rattle을 Apache 2.0 연구 프리뷰로 공개했습니다. 함수마다 AnTT로 `requires`/`ensures` 계약을 적으면 컴파일러가 MIR 단계 증명 의무로 바꾸고, 검증된 백엔드가 x86-64 리눅스 실행 파일 바이트까지 정리를 옮깁니다. 저장소에는 언어·컴파일러·표준 라이브러리(rattle/), 의존타입 증명 보조기 AnTT(antt/), Lean과 AnTT 두 판으로 쓴 x86·리눅스 형식 모델(x86-model/)이 한 커밋에 들어 있고, 직접 만든 zlib가 libdeflate보다 약 1.5배 빠르다는 데모와 광선 추적기 검증이 있습니다. README는 프런트엔드와 AnTT 커널은 신뢰 대상, x86 모델은 증명이 아닌 테스트로 맞춘 것이라 밝히며 감사에서 프런트엔드 버그가 수십 개 나왔다고 씁니다. 연구 프리뷰라 유지보수·보안 감사를 하지 않고 부트스트랩에 12코어·32GiB로 4~6시간이 걸립니다. 12-18(KST) 공개 뒤 Hacker News 400포인트대에 오르고 12-19 21시 기준 15,716★·포크 956입니다.",
+      "summary_en": "Anthropic open-sourced Rattle, an Apache-2.0 research preview of a Rust-like dependently typed language built for end-to-end verification when LLMs write most code. Functions carry requires/ensures contracts in Anthropic's AnTT proof assistant that become proof obligations over MIR, and a verified backend carries them to the bytes of an x86-64 Linux executable. One commit holds the language, compiler and standard library (rattle/), the proof assistant (antt/) and a formal x86/Linux model written twice, in Lean and AnTT (x86-model/), with demos including a verified zlib decompressor about 1.5x faster than libdeflate and a proved ray tracer. The README says the frontend and AnTT kernel are trusted and the machine model is tested rather than proved, and an audit found dozens of frontend bugs; it is unmaintained, unaudited, and bootstrapping takes 4-6 hours on 12 cores with 32 GiB of RAM. Released 12-18 KST, it drew 400+ Hacker News points and stands at 15,716 stars and 956 forks on 12-19.",
+      "meta": "Apache 2.0 · Rust 유사 의존타입 언어 · AnTT 증명 보조기 · x86-64 리눅스 형식 모델 · 연구 프리뷰(감사 없음) · 15,716★",
+      "stars": 15716,
+      "url": "https://github.com/anthropics/rattle",
+      "urlLabel": "GitHub",
+      "source": "Anthropic · GitHub API"
+    },
+    {
+      "id": "ai-2026-12-19-github-web-casa-divemakeup",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-19",
+      "title": "web-casa/divemakeup (약 30MB Go로 만든 오픈소스 Skydive 대체 — 화면 주석·음성 컴퓨터 유즈 · 921★)",
+      "title_en": "web-casa/divemakeup (~30 MB open-source Go alternative to OpenAI Skydive — real-time voice and on-screen computer use · 921 stars)",
+      "summary": "Electron·WebView 없이 100% Go로 만든 실시간 시각 데스크톱 동반자·컴퓨터 유즈 도구로, 오픈AI Skydive의 오픈소스 대체를 표방합니다. 화면에 36칸 Set-of-Mark 주석을 그려 클릭 대상을 가리키고, 기본은 읽기 전용이라 쓰기 동작은 승인을 받아야 하며, Qwen·Gemini Live·OpenAI·Ollama를 각자 키(BYOK)로 붙이고 MCP도 지원합니다. macOS 14+·윈도우 10/11·리눅스(Wayland·X11)에서 돌고, v0.5.1에서 ByteDance Seed-Realtime 1.0과 OpenAI `/v1/responses`를 더했습니다. Apache 2.0, 12-17 공개 뒤 12-18 Hacker News 5위(263포인트)에 오르고 921★입니다.",
+      "summary_en": "A clean-room, 100% Go real-time visual desktop companion billed as an open-source alternative to OpenAI Skydive, at roughly 30 MB with no Electron or WebView. It draws 36-slot Set-of-Mark overlays on screen to point at click targets, is read-only by default with opt-in approval for writes, and connects to Qwen, Gemini Live, OpenAI or Ollama with your own keys (BYOK) plus MCP. It runs on macOS 14+, Windows 10/11 and Linux (Wayland and X11), and v0.5.1 added ByteDance's Seed-Realtime 1.0 and full-chain OpenAI /v1/responses. Apache-2.0 licensed; released 12-17, it hit #5 on Hacker News (263 points) on 12-18 and has 921 stars.",
+      "meta": "Apache 2.0 · Go · ~30MB · macOS/Windows/Linux · 읽기 전용 기본+클릭 승인 · BYOK(Qwen·Gemini Live·OpenAI·Ollama)·MCP · 921★",
+      "stars": 921,
+      "url": "https://github.com/web-casa/divemakeup",
+      "urlLabel": "GitHub",
+      "source": "GitHub API · Hacker News"
+    },
+    {
+      "id": "ai-2026-12-19-github-v3sr-chonk-cpp",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-19",
+      "title": "V3sr/chonk.cpp (24GB GPU 한 장에서 95B MoE를 108 tok/s로 — llama.cpp용 CUDA 전문가 캐시 확장 · 166★)",
+      "title_en": "V3sr/chonk.cpp (CUDA expert-caching extensions for llama.cpp that decode a 95B MoE at ~108 tok/s on one 24 GB RTX 3090 · 166 stars)",
+      "summary": "llama.cpp에 CUDA 확장으로 자주 쓰는 MoE 전문가를 VRAM에 캐시하고 PCIe 전송을 추론과 겹쳐 돌리는 로컬 추론 포크입니다. RTX 3090 24GB에서 49.7GiB짜리 NemoChonk-Nano-95B-A7B(Mistral 5 Nano)를 MTP-2 초안 모델 추측 디코딩과 함께 4,096토큰 프롬프트 기준 초당 108.2토큰(짧은 코드 프롬프트 119.3)으로 돌렸고, 같은 장비의 일반 llama.cpp는 28 tok/s라고 합니다. 전문가 약 44.6GiB는 시스템 RAM에 두고 VRAM과 오버랩하며, 품질 검사는 WikiText-2 퍼플렉시티 0.17% 차이·top-1 일치 98.15%, 8개 동시 세션 합계 209 tok/s입니다. MIT, CUDA 12.8·Vulkan 바이너리(v1.2.0)를 배포합니다.",
+      "summary_en": "A llama.cpp performance fork whose CUDA extensions cache hot MoE experts in VRAM and overlap PCIe expert transfers with inference. On a single 24 GB RTX 3090 it decodes the 49.7 GiB NemoChonk-Nano-95B-A7B (Mistral 5 Nano) at 108.2 tokens/s on 4,096-token prose prompts (119.3 on warm short-code prompts) using an MTP-2 draft model for speculative decoding, versus 28 tok/s for stock llama.cpp on the same setup. About 44.6 GiB of experts stay in system RAM, quality checks show a 0.17% WikiText-2 perplexity shift and 98.15% top-1 agreement, and eight concurrent sessions aggregate 209 tok/s. MIT licensed with CUDA 12.8 and Vulkan binaries (v1.2.0).",
+      "meta": "MIT · llama.cpp CUDA 확장 · RTX 3090 24GB에서 95B MoE 108 tok/s(일반 28) · MTP-2 추측 디코딩 · 166★",
+      "stars": 166,
+      "url": "https://github.com/V3sr/chonk.cpp",
+      "urlLabel": "GitHub",
+      "source": "GitHub API"
+    },
+    {
+      "id": "ai-2026-12-19-github-fastrepl-anarlog",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-19",
+      "title": "fastrepl/anarlog (봇 없이 기기 오디오로 받아쓰는 오픈소스 로컬 회의록 — Granola 대체 · 오늘 +598★)",
+      "title_en": "fastrepl/anarlog (open-source, local-first AI meeting notepad with no bot in the call — a Granola alternative in Rust/GPUI · +598 stars today)",
+      "summary": "YC S25 팀 fastrepl이 MIT로 공개한 회의록 앱으로, 봇을 통화에 들여보내지 않고 기기 오디오를 직접 녹음·전사해 메모를 로컬 SQLite에 저장합니다. 온디바이스 전사(Apple Silicon 라이브, 그 외 Whisper 배치)와 Ollama·LM Studio 같은 로컬 모델 또는 자기 API 키를 쓰고, 2.0에서 Tauri/웹뷰를 버리고 Rust+GPUI로 다시 써 콜드 스타트 4.4→0.25초, 유휴 메모리 985→52MB를 주장합니다. 원래 Hyprnote였다가 11월 anarlog로 이름을 바꿨고, 12-19 GitHub 일간 트렌딩 10위·Rust 1위로 하루 +598★, 누적 10,824★입니다.",
+      "summary_en": "An MIT-licensed meeting-notes app from YC S25 team fastrepl that records device audio without sending a bot into the call, transcribes it and keeps notes in local SQLite. Transcription can run on-device (live on Apple Silicon, Whisper in batches elsewhere) and summaries can use a local Ollama/LM Studio server or your own API key. Version 2.0 replaced Tauri and the system WebView with a native Rust/GPUI app, claiming cold start down from 4.4 s to 0.25 s and idle memory from 985 MB to 52 MB. Originally named Hyprnote and renamed anarlog in November, it was #10 on GitHub daily trending (#1 in Rust) on 12-19 with +598 stars today and 10,824 stars overall.",
+      "meta": "MIT · 로컬 SQLite · 봇 없는 회의록 · 온디바이스 전사·BYOK · Rust/GPUI · macOS/Windows/Linux · 10,824★ · 오늘 +598★",
+      "stars": 10824,
+      "url": "https://github.com/fastrepl/anarlog",
+      "urlLabel": "GitHub",
+      "source": "GitHub API"
+    },
     {
       "id": "ai-2026-12-19-google-gemini-helium",
       "cat": "frontier",
@@ -551,6 +661,36 @@
       "url": "https://www.engadget.com/2350205/chatgpt-apple-watch-openai-dots-personal-agents/",
       "urlLabel": "Engadget",
       "source": "OpenAI"
+    },
+    {
+      "id": "ai-2026-12-18-anthropic-ai-research-safeguards",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-18",
+      "title": "Anthropic AI 연구 안전장치 (다음 Opus부터 LLM 사전학습·토크나이저·아키텍처·옵티마이저·스케일링 차단, 이전 모델로 보이는 폴백)",
+      "title_en": "Anthropic AI research safeguards (next Opus blocks LLM pretraining data, tokenizer, architecture, optimizer and scaling work, with visible fallback to an earlier Claude)",
+      "summary": "앤트로픽이 다음 Opus 모델부터 모든 사용자에게 기본으로 LLM 사전학습 데이터·토크나이저·모델 아키텍처·옵티마이저·스케일링 연구를 차단한다고 밝혔습니다. 차단은 사용자에게 보이게 하고 앱에서는 자동으로 이전 Claude 모델로 폴백하며 API 개발자는 선택해 켤 수 있고, 대부분의 RL·커널 작업은 당장 막지 않지만 앞으로 넓힐 수 있다고 합니다. 또 Claude Fable 5.2부터 공개 모델 학습 단계에서도 LLM 연구 역량이 덜 성장하도록 조정했고 내부 연구 모델만 예외로 둡니다. 한 번 퍼지면 되돌릴 수 없는 알고리즘(compute multiplier)으로 위험 모델 확산·통제 이탈·중국 추격을 막는 게 목적이라며, 이번 조치가 인기 없을 것이라는 점도 인정했습니다. 12-19 Hacker News 1위(558포인트·582댓글)에 올랐습니다.",
+      "summary_en": "Anthropic said that starting with its next Opus model it will block LLM pretraining data, tokenizer, model architecture, optimizer and scaling research for all users by default. Blocks will be visible, blocked work will fall back automatically to an earlier Claude model in its apps (API developers can opt in), and most RL and kernel work is not blocked yet but may be later. Since Claude Fable 5.2 the company has also adjusted training so each publicly released model improves less at LLM research and development, leaving internal research models exempt. Co-founder Sam McCandlish framed it as containing compute multipliers that cannot be recalled once shared, and acknowledged the approach will be unpopular. It topped Hacker News on 12-19 with 558 points and 582 comments.",
+      "meta": "다음 Opus부터 기본 차단 · 사전학습 데이터·토크나이저·아키텍처·옵티마이저·스케일링 · 보이는 폴백 · Fable 5.2부터 학습 조정 · HN 558포인트",
+      "stars": null,
+      "url": "https://www.anthropic.com/news/expanding-safeguards-ai-research",
+      "urlLabel": "Anthropic",
+      "source": "Anthropic"
+    },
+    {
+      "id": "ai-2026-12-18-google-deepmind-alphaproof-code",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-18",
+      "title": "Google DeepMind AlphaProof Code (에이전트가 쓴 400만 줄 Lean 증명으로 Signal libsignal 기계어 보안 속성 첫 증명)",
+      "title_en": "Google DeepMind AlphaProof Code (first machine-code security proofs for Signal's compiled libsignal, from ~4 million lines of agent-written Lean)",
+      "summary": "구글 딥마인드와 협력 대학 연구진이 사람이 스펙을 쓰고 AI 에이전트가 Lean 4 증명을 쓰는 검증 프레임워크 AlphaProof Code로, 수정하지 않은 Signal 참조 구현 libsignal(AArch64, 약 246,000개 명령)의 컴파일된 기계어에 대한 첫 보안 증명을 내놨습니다. 증명은 약 400만 줄 Lean·약 146,000개 정리이고, 사람이 검토한 Signal 명세 약 15,000줄과 재사용 가능한 AArch64·리눅스 의미론 약 15,000줄을 신뢰 기반으로 둡니다. 기밀성·진정성·전방향 비밀성·포스트 컴프로미스 보안·양자 내성 핸드셰이크 등을 덮지만 일대일 세션만 다루고 그룹 채팅·다중 기기·타이밍 누출·양자 포스트 컴프로미스 보안은 아직 밝히지 못했습니다. 코드는 github.com/google-deepmind/code-verification에 공개됐고 12-16 arXiv 공개 뒤 12-18 Hacker News 189포인트에 올랐습니다.",
+      "summary_en": "Google DeepMind and academic collaborators introduced AlphaProof Code, a framework where humans write specifications and AI agents write Lean 4 proofs, and used it to prove key security properties of the unmodified compiled machine code of libsignal, Signal's reference implementation (about 246,000 AArch64 instructions). The proofs span roughly 4.0 million lines of Lean and about 146,000 machine-checked lemmas, resting on ~15,000 lines of human-vetted Signal-specific specs and ~15,000 lines of reusable AArch64/Linux semantics. They cover confidentiality, authenticity, forward secrecy, post-compromise security and the post-quantum handshake, but only one-to-one sessions: group chats, multi-device use, timing leaks and post-quantum post-compromise security remain open. Code is at github.com/google-deepmind/code-verification; the arXiv paper appeared 12-16 and reached the Hacker News front page with 189 points on 12-18.",
+      "meta": "arXiv 2612.26424 · 400만 줄 Lean · 146,000 정리 · libsignal AArch64 246,000 명령 · 일대일 세션 한정 · DeepMind",
+      "stars": null,
+      "url": "https://arxiv.org/abs/2612.26424",
+      "urlLabel": "arXiv",
+      "source": "Google DeepMind"
     },
     {
       "id": "ai-2026-12-17-mistral-5-nano-flash",
