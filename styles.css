@@ -41,9 +41,7 @@ a:hover { color: #fff; }
 
 /* header */
 .site-header {
-  position: sticky;
-  top: 0;
-  z-index: 20;
+  position: static;
   background: rgba(10, 11, 14, 0.82);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line-soft);

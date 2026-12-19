@@ -199,10 +199,23 @@
   .act.used:hover { color: #cfd5ff; border-color: rgba(125,140,255,.5); }
   .act.done { color: #9ef0b4; border-color: rgba(120,240,150,.35); }
 
+  /* v55: 카드 삭제 버튼 · 인라인 삭제 비밀번호 입력 */
+  .act.del { color: #ffb3b3; border-color: rgba(255,120,120,.30); }
+  .act.del:hover { color: #fff; border-color: rgba(255,120,120,.65); background: rgba(220,38,38,.16); }
+  .act.del.armed { color: #fff; border-color: #ff6b6b; background: #dc2626; font-weight: 800; }
+  .del-box { display: flex; align-items: center; gap: 6px; margin-top: 8px; min-width: 0; }
+  .inv.has-og .del-box { grid-column: 1 / -1; }
+  .del-in { flex: 1 1 auto; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--text); font-family: inherit; font-size: 13px; outline: none; }
+  .del-in:focus { border-color: rgba(255,120,120,.6); }
+  .del-in::placeholder { color: var(--dim); }
+  .act.del-go { flex: 0 0 auto; color: #fff; border-color: #dc2626; background: #dc2626; font-weight: 750; }
+  .act.del-go:hover { background: #ef4444; border-color: #ef4444; color: #fff; }
+
   /* ── URL 초대 카드: 데스크톱 반반(2컬럼) — 왼쪽 서비스·링크/복사·혜택·사용/신고, 오른쪽 클릭형 OG 미리보기 ── */
   .inv.has-og { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: stretch; }
   .inv.has-og .inv-main { min-width: 0; display: flex; flex-direction: column; }
-  .inv.has-og .inv-foot { margin-top: auto; padding-top: 11px; }
+  .inv.has-og .inv-foot { margin-top: auto; padding-top: 11px; gap: 6px 8px; }
+  .inv.has-og .inv-foot .act { padding: 5px 8px; }
   .inv.has-og .code-row { flex-wrap: nowrap; }
   .inv.has-og .code.link { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: normal; }
   .inv.has-og .code-row .cp { flex: 0 0 auto; }
@@ -368,6 +381,7 @@
   .aiv-toggle:hover { color: var(--text); background: rgba(255,255,255,.03); }
   .aiv-toggle[hidden] { display: none; }
   .aiv-otop { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; padding: 8px 13px 9px; border-top: 1px solid var(--line-soft); }
+  .aiv-otop-none { color: var(--dim); font-size: 11px; }
   .aiv-otop-l { flex: 0 0 100%; color: var(--dim); font-size: 11px; font-weight: 700; }
   .aiv-otop-i {
     display: inline-flex; align-items: baseline; gap: 3px; padding: 1px 6px; border-radius: 999px;
@@ -670,9 +684,10 @@
     .inv.has-og .inv-top { flex-wrap: wrap; min-width: 0; overflow: hidden; }
     .inv.has-og .chip2, .inv.has-og .when { flex: 0 0 auto; white-space: nowrap; }
     /* 좁은 왼쪽 칸(≈204px)에서도 하단 닉네임+버튼 2개가 한 줄에 들어가게 — 닉네임만 말줄임, 버튼은 유지 */
-    .inv.has-og .inv-foot { flex-wrap: nowrap; gap: 6px; }
+    .inv.has-og .inv-foot { flex-wrap: wrap; gap: 6px; }
     .inv.has-og .nick { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .inv.has-og .inv-foot .act { flex: 0 0 auto; padding: 10px 8px; }
+    .inv.has-og .inv-foot .act { flex: 0 0 auto; padding: 8px 8px; min-height: 36px; }
+    .del-in { min-height: 40px; font-size: 15px; }
     .og-card { padding: 9px 10px; }
     .benefit { font-size: 13px; }
     .inv-foot { gap: 8px; margin-top: 10px; }
