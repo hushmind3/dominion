@@ -1,8 +1,8 @@
 {
   "site": "dominionai.kr",
   "title": "중고 시세 — Mac Studio · Mac mini · MacBook · GPU · RAM · CPU · 미니PC",
-  "generatedAt": "2026-12-17T21:20:00+09:00",
-  "checkedWindow": "2026-12-17 21:03~21:20 KST",
+  "generatedAt": "2026-12-19T10:05:00+09:00",
+  "checkedWindow": "2026-12-19 10:01~10:05 KST",
   "disclaimer": "표시 가격은 판매자가 올린 호가(또는 부품 시세 집계의 중앙값)이며 실제 체결가와 다릅니다. 맥·미니PC·RTX 3090·램 매물은 네이버 중고나라 카페(cafe.naver.com/joonggonara)와 번개장터에서 '판매완료·예약중·삽니다' 글을 빼고 확인한 판매중 글만 실었습니다. GPU·CPU·맥북은 피씨시세 등록 호가, 램은 이컴얼마 실거래 시세표를 함께 봤습니다. 확인 시점 이후 판매완료·가격 변경될 수 있으니 거래 전 원문 링크에서 상태를 다시 확인하세요.",
   "sources": [
     {
@@ -45,6 +45,22 @@
       "spec": "32GB / 512GB~1TB",
       "mem": 32,
       "listings": [
+        {
+          "title": "[판매] 맥 스튜디오 M1 Max 32GB / 1TB + 매직 키보드",
+          "price": 2000000,
+          "url": "https://cafe.naver.com/joonggonara/1139763563",
+          "source": "중고나라 카페",
+          "date": "12-18 18:05",
+          "note": "10코어·24GPU · 2022년 7월 제조 국내 정발 · 동탄1동 · 직거래·택배거래 · 매직 키보드 포함 · 중고 (빠른 거래 194만)"
+        },
+        {
+          "title": "맥스튜디오 M1Max",
+          "price": 1700000,
+          "url": "https://cafe.naver.com/joonggonara/1139759950",
+          "source": "중고나라 카페",
+          "date": "12-18 16:39",
+          "note": "10코어·24GPU · 32GB/512GB · 길음제1동 · 직거래·택배거래 · 구성품 전체 · 중고"
+        },
         {
           "title": "Apple 맥 스튜디오 M1 Max CTO 10코어·32GPU 32GB/1TB",
           "price": 2300000,
@@ -114,11 +130,11 @@
         "median": 1880000,
         "low": 1700000,
         "high": 2300000,
-        "sample": 8,
+        "sample": 10,
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-17T21:20:00+09:00"
+      "checkedAt": "2026-12-19T10:05:00+09:00"
     },
     {
       "id": "mac-studio-m1-max-64",
@@ -275,23 +291,23 @@
       "listings": [
         {
           "title": "맥스튜디오 M2MAX 96GB/512GB 풀칩 38GPU",
-          "price": 5000000,
-          "url": "https://cafe.naver.com/joonggonara/1139358265",
+          "price": 4800000,
+          "url": "https://cafe.naver.com/joonggonara/1139771252",
           "source": "중고나라 카페",
-          "date": "12-09 11:18",
-          "note": "38GPU 풀칩, 신사동 · 신사동 · 직거래, 택배거래 · 중고"
+          "date": "12-18 21:28",
+          "note": "38GPU 풀칩 · 신사동 · 직거래·택배거래 · 구성품 없음 · 중고 (같은 판매자 재등록, 500만→480만)"
         }
       ],
-      "note": "같은 판매자가 1139358259로 중복 등록(같은 가격)해 1건만 반영했습니다.",
+      "note": "같은 판매자가 12-18 1139771252로 재등록(12-09 1139358265 500만 → 480만)해 최신 1건만 반영.",
       "stat": {
-        "median": 5000000,
-        "low": 5000000,
-        "high": 5000000,
+        "median": 4800000,
+        "low": 4800000,
+        "high": 4800000,
         "sample": 1,
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-16T21:15:00+09:00"
+      "checkedAt": "2026-12-19T10:05:00+09:00"
     },
     {
       "id": "mac-studio-m2-ultra-64",
@@ -301,14 +317,6 @@
       "spec": "64GB / 1TB~2TB",
       "mem": 64,
       "listings": [
-        {
-          "title": "맥 스튜디오 M2 Ultra 24코어·60GPU 64GB/1TB",
-          "price": 3800000,
-          "url": "https://cafe.naver.com/joonggonara/1139724040",
-          "source": "중고나라 카페",
-          "date": "12-17 19:35",
-          "note": "24코어·60GPU · 2023년 12월 구입 1주인·보호필름 시공·풀박스 · 마포 성산동 · 직거래(작동확인 가능)·타지역 노리턴 택배 · 중고"
-        },
         {
           "title": "애플 맥스튜디오 M2 Ultra 24코어 60코어 64GB 2TB",
           "price": 4900000,
@@ -327,14 +335,15 @@
         }
       ],
       "stat": {
-        "median": 4600000,
-        "low": 3800000,
+        "median": 4750000,
+        "low": 4600000,
         "high": 4900000,
-        "sample": 3,
+        "sample": 2,
         "basis": "판매중 매물 호가",
         "source": "중고나라 카페·번개장터"
       },
-      "checkedAt": "2026-12-12T21:05:00+09:00"
+      "checkedAt": "2026-12-19T10:05:00+09:00",
+      "note": "12-17 확인한 카페 글 1139724040(380만·마포 성산동)은 12-19 삭제(404)되어 제외. 번개장터 2건만 유지."
     },
     {
       "id": "mac-studio-m2-ultra-192",
@@ -2456,6 +2465,33 @@
         "source": "중고나라 카페·번개장터"
       },
       "checkedAt": "2026-12-17T21:20:00+09:00"
+    },
+    {
+      "id": "mac-studio-m1-ultra-64",
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "model": "Mac Studio M1 Ultra",
+      "spec": "64GB / 2TB",
+      "mem": 64,
+      "listings": [
+        {
+          "title": "맥스튜디오 M1 ULTRA 64GB/2TB",
+          "price": 4700000,
+          "url": "https://cafe.naver.com/joonggonara/1139771289",
+          "source": "중고나라 카페",
+          "date": "12-18 21:29",
+          "note": "M1 Ultra · 64GB/2TB · 신사동 · 직거래·택배거래 · 구성품 없음 · 중고"
+        }
+      ],
+      "stat": {
+        "median": 4700000,
+        "low": 4700000,
+        "high": 4700000,
+        "sample": 1,
+        "basis": "판매중 매물 호가",
+        "source": "중고나라 카페·번개장터"
+      },
+      "checkedAt": "2026-12-19T10:05:00+09:00"
     }
   ]
 }
