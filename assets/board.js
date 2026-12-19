@@ -235,7 +235,7 @@
 
   var state = { lang: 'ko', items: [], service: 'all', q: '', sort: 'good', loading: true, err: false, total: null };
   /* 목록은 처음 5개만 보여 주고 '더 보기'로 5개씩 추가한다(탭·정렬 전환 시 5개부터 다시) — v52 */
-  var PAGE = 5;
+  var PAGE = 4;
   var shownLimit = PAGE;
   function t(k) { var d = D[state.lang] || D.ko; return (k in d) ? d[k] : (D.ko[k] || k); }
   function fmt(s, n) { return String(s).replace('{n}', n); }
@@ -987,7 +987,7 @@
     var bots = rows.filter(function (p) { return p.key !== 'other'; });
     var other = null;
     for (var oi = 0; oi < rows.length; oi++) if (rows[oi].key === 'other') { other = rows[oi]; break; }
-    /* 그외(otherTop): '그외' 안에 든 알 수 없는 UA 토큰 상위 — v55: 비어 있어도 항상 노출(없으면 '없음', 들어오면 바로 목록) */
+    /* 그외(otherTop): '그외' 안에 든 알 수 없는 UA 토큰 상위 — v56: 펼쳤을 때만 노출(접힘 숨김 · 펼침에서 비면 '없음', 들어오면 바로 목록) */
     var otherTop = (AISTATS.otherTop && AISTATS.otherTop.length) ? AISTATS.otherTop.filter(function (x) { return x && (Number(x.n) || 0) > 0; }) : [];
     var hiddenN = Math.max(0, bots.length - AIV_TOP_N);
     var hasMore = hiddenN > 0;
@@ -1008,20 +1008,22 @@
     var no = 0;
     shown.forEach(function (p) { no++; addRow(p, no); });
     if (other) { no++; addRow(other, no); }
-    /* v55: '그외 내역'(aiv-otop)은 비어 있어도 항상 노출한다 — 비면 '없음', UA 토큰이 잡히면 바로 목록 */
-    var ot = el('li', 'aiv-otop');
-    ot.appendChild(el('span', 'aiv-otop-l', t('aiv.otherTop')));
-    if (otherTop.length) {
-      otherTop.forEach(function (x) {
-        var c = el('span', 'aiv-otop-i');
-        c.appendChild(document.createTextNode(String(x.k || '') + ' '));
-        c.appendChild(el('b', '', (Number(x.n) || 0).toLocaleString('en-US')));
-        ot.appendChild(c);
-      });
-    } else {
-      ot.appendChild(el('span', 'aiv-otop-none', t('aiv.none')));
+    /* v56: '그외 내역'(aiv-otop)은 펼침(expanded === true)일 때만 노출 — 접힘 상태에서는 숨긴다. 펼쳤을 때 비어 있으면 '없음' */
+    if (expanded) {
+      var ot = el('li', 'aiv-otop');
+      ot.appendChild(el('span', 'aiv-otop-l', t('aiv.otherTop')));
+      if (otherTop.length) {
+        otherTop.forEach(function (x) {
+          var c = el('span', 'aiv-otop-i');
+          c.appendChild(document.createTextNode(String(x.k || '') + ' '));
+          c.appendChild(el('b', '', (Number(x.n) || 0).toLocaleString('en-US')));
+          ot.appendChild(c);
+        });
+      } else {
+        ot.appendChild(el('span', 'aiv-otop-none', t('aiv.none')));
+      }
+      list.appendChild(ot);
     }
-    list.appendChild(ot);
     /* 접힘: 상위 7행 + 그외. 접어도 숨겨진 봇(hiddenN)이 있을 때만 '전체 보기 (+N)/접기' 버튼 노출 */
     if (toggleEl) {
       toggleEl.hidden = !hasMore;
@@ -1381,7 +1383,7 @@
       listBox.appendChild(empty);
       return;
     }
-    var limit = Math.min(shownLimit, rows.length); /* v52: PAGE=5 단위로 더보기 노출 */
+    var limit = Math.min(shownLimit, rows.length); /* v56: PAGE=4 단위로 더보기 노출 */
     rows.slice(0, limit).forEach(function (it) { listBox.appendChild(card(it)); });
     /* v53: 2줄 말줄임으로 잘린 긴 혜택에만 cursor:pointer + title, 클릭하면 expanded 토글로 전체 펼침(다시 누르면 접힘) */
     [].slice.call(listBox.querySelectorAll('.benefit:not(.is-empty)')).forEach(function (b) {

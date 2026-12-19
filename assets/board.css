@@ -305,7 +305,10 @@
   }
   .aiv-head { display: flex; align-items: baseline; gap: 8px; padding: 14px 15px 13px; border-bottom: 1px solid var(--line-soft); }
   .aiv-title { margin: 0; color: var(--text); font-size: 16px; font-weight: 800; letter-spacing: -.01em; }
-  .aiv-legend { margin-inline-start: auto; color: var(--dim); font-size: 12px; font-weight: 650; white-space: nowrap; }
+  /* v56: 12/15~ 누적 기준은 카드 하단 '총 방문' 라벨 옆의 작은 회색 주석으로 */
+  .aiv-legend { color: var(--dim); font-size: 10.5px; font-weight: 650; white-space: nowrap; letter-spacing: -.01em; }
+  .aiv-legend::before { content: "("; }
+  .aiv-legend::after { content: ")"; }
   .aiv-list { list-style: none; margin: 0; padding: 0; }
   .aiv-row { display: flex; align-items: center; gap: 9px; padding: 8px 13px; border-top: 1px solid var(--line-soft); }
   .aiv-row:first-child { border-top: 0; }
@@ -549,6 +552,8 @@
   @media (max-width: 1180px) {
     .ib-grid { grid-template-columns: 240px minmax(0, 1fr) 300px; gap: 14px; }
     .tab { width: 70px; }
+    /* v56: 왼쪽 칼럼이 240px로 좁아질 때 총 방문 옆 기준 문구가 넘치지 않게 줄바꿈 허용 */
+    .aiv-pair { flex-wrap: wrap; row-gap: 2px; }
   }
   /* 1단으로 쌓일 때: 서비스 순위(필터) → 보드 → 등록 폼 */
   @media (max-width: 900px) {
@@ -582,7 +587,7 @@
     .aiv { border-radius: 14px; }
     .aiv-head { padding: 10px 12px; }
     .aiv-title { font-size: 15px; }
-    .aiv-legend { font-size: 11px; }
+    .aiv-legend { font-size: 10px; }
     .aiv-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .aiv-row { padding: 7px 8px; gap: 5px; }
     .aiv-row:nth-child(-n+2) { border-top: 0; }

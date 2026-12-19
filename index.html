@@ -123,7 +123,7 @@
   ]
 }
 </script>
-<link rel="stylesheet" href="/assets/board.css?v=55" />
+<link rel="stylesheet" href="/assets/board.css?v=56" />
 <script>
 /* 언어 결정(첫 페인트 전): 경로(/en) > ?lang > 저장된 선택 > 서버 판별(__DLANG__) > 브라우저 언어 > en */
 (function () {
@@ -328,7 +328,6 @@
         <section class="aiv" aria-labelledby="aiv-h">
           <div class="aiv-head">
             <h2 class="aiv-title" id="aiv-h" data-i18n="aiv.t">AI 에이전트 방문 수</h2>
-            <span class="aiv-legend" data-i18n="aiv.legend">12/15~ 누적</span>
           </div>
           <ol class="aiv-list" id="aivList" aria-live="polite">
             <li class="aiv-loading" data-i18n="aiv.loading">불러오는 중…</li>
@@ -340,7 +339,7 @@
             <span class="aiv-sum aiv-crawlerrow"><span data-i18n="aiv.crawlers">크롤러</span> <span class="aiv-grow" id="aivCrawlerGrow" data-i18n="aiv.crawlerToday">오늘 크롤러 +0</span> <b id="aivCrawler">–</b></span>
             <span class="aiv-sum aiv-humanrow"><span data-i18n="aiv.human">일반 방문</span> <span class="aiv-grow" id="aivHumanGrow" data-i18n="aiv.humanToday">오늘 일반 +0</span> <b id="aivHuman">–</b></span>
             <span class="aiv-sum aiv-mixrow" id="aivMixRow" hidden><span id="aivMix"></span></span>
-            <span class="aiv-sum aiv-pair"><span class="aiv-pv"><span data-i18n="aiv.tpv">오늘 방문</span> <b id="aivTodayPv">–</b></span><span class="aiv-pv"><span data-i18n="aiv.pv">총 방문</span> <b id="aivPv">–</b></span></span>
+            <span class="aiv-sum aiv-pair"><span class="aiv-pv"><span data-i18n="aiv.tpv">오늘 방문</span> <b id="aivTodayPv">–</b></span><span class="aiv-pv"><span data-i18n="aiv.pv">총 방문</span> <span class="aiv-legend" data-i18n="aiv.legend">12/15~ 누적</span> <b id="aivPv">–</b></span></span>
             <span class="aiv-sum aiv-pair aiv-pair7"><span class="aiv-pv"><span data-i18n="aiv.pv7">7일</span> <b id="aivPv7">–</b></span><span class="aiv-dot" aria-hidden="true">·</span><span class="aiv-pv"><span data-i18n="aiv.ai7">AI</span> <b id="aivAi7">–</b></span><span class="aiv-pct" id="aivPct" data-i18n="aiv.growth7">↗ +0%</span></span>
             <span class="aiv-sum"><span data-i18n="aiv.codes">등록된 초대코드</span> <b id="aivCodes">–</b></span>
           </div>
@@ -993,7 +992,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="/assets/board.js?v=55" defer></script>
+<script src="/assets/board.js?v=56" defer></script>
 <script src="/support-widget.js" defer></script>
 </body>
 </html>
