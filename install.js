@@ -197,8 +197,8 @@
     btn.innerHTML = SVG + '<span>' + label() + '</span>';
     btn.addEventListener('click', onClick);
 
-    // 초대코드 보드: 제목·설명과 🌐 언어 선택기 사이
-    var langbox = document.querySelector('.ib-row .langsel-wrap') || document.querySelector('.ib-row .langbar');
+    // 초대코드 보드: 상단 네비게이션 바 맨 오른쪽 · 🌐 언어 선택기 바로 왼쪽
+    var langbox = document.querySelector('.site-header .hdr-right .langsel-wrap') || document.querySelector('.ib-row .langsel-wrap') || document.querySelector('.ib-row .langbar');
     if (langbox && langbox.parentNode) {
       langbox.parentNode.insertBefore(btn, langbox);
       return;
