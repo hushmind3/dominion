@@ -1,6 +1,6 @@
 /* DOMINION service worker — 앱 셸만 가볍게 캐시하고, API·분석 요청은 절대 캐시하지 않는다. */
-const CACHE = 'dominion-shell-v52';
-const SHELL = ['/', '/styles.css', '/i18n9.js', '/app.js', '/install.js', '/support-widget.css', '/support-widget.js', '/assets/char-sup-06.webp', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
+const CACHE = 'dominion-shell-v53';
+const SHELL = ['/', '/styles.css', '/assets/board.css?v=53', '/assets/board.js?v=53', '/i18n9.js', '/app.js', '/install.js', '/support-widget.css', '/support-widget.js', '/assets/char-sup-06.webp', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(
