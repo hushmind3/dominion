@@ -1,4 +1,4 @@
-/* DOMINION 도우미 위젯 — 우하단 플로팅 런처 + 홈/메시지/도움말 3탭 카드 + 이메일 문의(POST /api/contact). 2026-12-19
+/* DOMINION 고객센터 위젯 — 페이지 아래(푸터 위) 인플로우 도크 + 6번 캐릭터·말풍선(9개국어) + 홈/메시지/도움말 3탭 카드 + 이메일 문의(POST /api/contact). 2026-12-19
    페이지 언어(documentElement.lang · i18n9:change)를 따라 9개국어로 바뀐다. 스타일은 /support-widget.css */
 (function () {
   'use strict';
@@ -10,6 +10,9 @@
   /* 9개국어 사전: [ko, en, ja, zh-TW, es, ar, hi, pt, fr] */
   var K = {
     'launcher': ['도움말 · 문의', 'Help & support', 'ヘルプ・お問い合わせ', '說明・聯絡', 'Ayuda y contacto', 'المساعدة والدعم', 'मदद और संपर्क', 'Ajuda e contato', 'Aide et assistance'],
+    'bub.1': ['문의는… 어, 로봇들이 받아요.', 'Questions… ah, the robots handle those.', 'お問い合わせは…あ、ロボットが受け取ります。', '詢問…啊，是由機器人來接收。', 'Las consultas… ah, las reciben los robots.', 'الاستفسارات… آه، الروبوتات تستقبلها.', 'सवाल… अरे, रोबोट ही लेते हैं।', 'Dúvidas… ah, os robôs recebem.', 'Les questions… euh, ce sont les robots qui les reçoivent.'],
+    'bub.2': ['종이로 받아서 전달합니다.', 'They take them on paper and pass them along.', '紙で受け取って届けます。', '它們會用紙張收下再轉交。', 'Las reciben en papel y las pasan.', 'تستلمها على ورق ثم تمرّرها.', 'वे कागज़ पर लेकर आगे बढ़ाते हैं।', 'Eles recebem no papel e repassam.', 'Ils les reçoivent sur papier et les transmettent.'],
+    'bub.3': ['이메일로 보내주세요.', 'Please send us an email.', 'メールでお送りください。', '請寄電子郵件給我們。', 'Escríbenos un correo.', 'أرسل لنا بريدًا إلكترونيًا.', 'हमें ईमेल भेजें।', 'Envie um e-mail para nós.', 'Écrivez-nous par e-mail.'],
     'close': ['닫기', 'Close', '閉じる', '關閉', 'Cerrar', 'إغلاق', 'बंद करें', 'Fechar', 'Fermer'],
     'greet': ['안녕하세요 👋\n도움이 필요하신가요?', 'Hello 👋\nHow can we help?', 'こんにちは 👋\nお困りですか？', '您好 👋\n需要什麼協助嗎？', 'Hola 👋\n¿Necesitas ayuda?', 'مرحبًا 👋\nهل تحتاج إلى مساعدة؟', 'नमस्ते 👋\nक्या आपको मदद चाहिए?', 'Olá 👋\nPrecisa de ajuda?', 'Bonjour 👋\nBesoin d’aide ?'],
     'reg': ['초대코드 바로 등록하기', 'Post an invite code', '招待コードを今すぐ登録', '立即張貼邀請碼', 'Publicar un código de invitación', 'انشر كود دعوة الآن', 'इनवाइट कोड अभी पोस्ट करें', 'Postar um código de convite', 'Publier un code d’invitation'],
@@ -145,7 +148,6 @@
   };
 
   var TPL = [
-    '<button type="button" class="dw-launcher" data-act="toggle" aria-haspopup="dialog" aria-expanded="false">', IC.chat, IC.down, '</button>',
     '<div class="dw-panel" role="dialog" aria-modal="false" aria-label="DOMINION Agent" aria-hidden="true">',
     '  <section class="dw-view" data-view="home">',
     '    <div class="dw-hero">',
@@ -197,10 +199,16 @@
     '    <button type="button" class="dw-tab" data-tab="msgs" aria-pressed="false">', IC.msgb, '<span data-w="tab.msg"></span></button>',
     '    <button type="button" class="dw-tab" data-tab="help" aria-pressed="false">', IC.helpc, '<span data-w="tab.help"></span></button>',
     '  </nav>',
+    '</div>',
+    '<div class="dw-dock">',
+    '  <div class="dw-bubble" id="dwBubble" role="status" aria-live="polite"></div>',
+    '  <button type="button" class="dw-launcher" data-act="toggle" aria-haspopup="dialog" aria-expanded="false">',
+    '    <img class="dw-char" src="/assets/char-sup-06.webp" width="480" height="600" alt="" draggable="false" decoding="async" />',
+    '  </button>',
     '</div>'
   ].join('');
 
-  var root, launcher;
+  var root, launcher, bubIdx = 0;
   var state = { open: false, tab: 'home', chatStarted: false, msgs: [], pills: [], formOpen: false, formT0: 0, draft: { email: '', message: '' }, helpOpen: -1, helpQuery: '', status: 'idle', time: 0 };
   var lastLang = curLang();
 
@@ -340,7 +348,28 @@
     nodes = qa('[data-waria]');
     for (i = 0; i < nodes.length; i++) nodes[i].setAttribute('aria-label', t(nodes[i].getAttribute('data-waria')));
     launcher.setAttribute('aria-label', state.open ? t('close') : t('launcher'));
+    paintBubble();
     renderRules(); renderQuick(); renderPills(); renderChat(); renderTopics(); paintStatus();
+  }
+
+  /* 말풍선: 9개국어 로테이션 */
+  var BUB = ['bub.1', 'bub.2', 'bub.3'];
+  function paintBubble() {
+    var b = q('#dwBubble');
+    if (b) b.textContent = t(BUB[bubIdx % BUB.length]);
+  }
+  /* 스크롤을 내려야(>=260px 또는 열림) 페이지 아래 구석에 모습을 드러낸다 */
+  var REVEAL_AT = 260;
+  function scrollTopNow() {
+    return window.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop || 0;
+  }
+  function updateReveal() {
+    if (!root) return;
+    var y = scrollTopNow();
+    var maxY = Math.max(0, (document.documentElement.scrollHeight || 0) - (window.innerHeight || 0));
+    var need = Math.min(REVEAL_AT, maxY);
+    var show = state.open || y >= need;
+    root.classList.toggle('dw-away', !show);
   }
 
   function startChat() {
@@ -401,9 +430,10 @@
     var box = document.getElementById('regBox');
     if (box) {
       if (box.tagName === 'DETAILS') box.open = true;
+      else if (typeof window.dmOpenReg === 'function') window.dmOpenReg();
       if (box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
       setTimeout(function () {
-        var f = document.getElementById('code') || document.getElementById('svc');
+        var f = document.getElementById('code') || document.getElementById('service');
         if (f && f.focus) { try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } }
       }, 450);
       return;
@@ -474,10 +504,12 @@
     if (panel) panel.setAttribute('aria-hidden', state.open ? 'false' : 'true');
     launcher.setAttribute('aria-expanded', state.open ? 'true' : 'false');
     launcher.setAttribute('aria-label', state.open ? t('close') : t('launcher'));
+    updateReveal();
     if (state.open) {
       checkStatus();
       if (state.tab === 'msgs') { startChat(); renderChat(); renderPills(); }
       if (state.tab === 'help') renderTopics();
+      setTimeout(function () { var pn = q('.dw-panel'); if (pn && pn.scrollIntoView) pn.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 30);
     }
   }
 
@@ -532,7 +564,9 @@
     root.className = 'dw-root';
     root.id = 'dwRoot';
     root.innerHTML = TPL;
-    document.body.appendChild(root);
+    var footer = document.querySelector('footer.site-footer');
+    if (footer && footer.parentNode) footer.parentNode.insertBefore(root, footer);
+    else document.body.appendChild(root);
     launcher = root.querySelector('.dw-launcher');
 
     root.addEventListener('click', onClick);
@@ -548,9 +582,21 @@
     refreshTexts();
     openTab('home');
 
-    /* #regBox 로 들어온 경우(다른 페이지에서 '등록 폼으로 가기') 접힌 등록 폼을 펼친다 */
+    paintBubble();
+    setInterval(function () { bubIdx = (bubIdx + 1) % BUB.length; paintBubble(); }, 4600);
+    updateReveal();
+    window.addEventListener('scroll', updateReveal, { passive: true });
+    window.addEventListener('resize', updateReveal);
+    window.addEventListener('load', updateReveal);
+
+    /* #regBox 로 들어온 경우(다른 페이지에서 '등록 폼으로 가기') 캐릭터 패널을 펼친다 */
     if (location.hash === '#regBox' || location.hash === '#regForm') {
-      var openReg = function () { var b = document.getElementById('regBox'); if (b && b.tagName === 'DETAILS') b.open = true; };
+      var openReg = function () {
+        var b = document.getElementById('regBox');
+        if (!b) return;
+        if (b.tagName === 'DETAILS') b.open = true;
+        else if (typeof window.dmOpenReg === 'function') window.dmOpenReg();
+      };
       if (document.readyState === 'complete') openReg(); else window.addEventListener('load', openReg);
     }
   }

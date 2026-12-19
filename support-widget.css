@@ -1,4 +1,4 @@
-/* DOMINION 도우미 위젯 — 우하단 플로팅 런처 + 홈/메시지/도움말 3탭 카드 (support-widget.js 가 DOM 생성). 2026-12-19 */
+/* DOMINION 고객센터 위젯 — 페이지 아래(푸터 위) 인플로우 도크 + 6번 캐릭터·말풍선 + 홈/메시지/도움말 3탭 카드 (support-widget.js 가 DOM 생성). 2026-12-19 */
 .dw-root {
   --dw-bg: #0b0f18;
   --dw-panel: #0d111b;
@@ -10,55 +10,69 @@
   --dw-muted: #9aa3b7;
   --dw-accent: #7d8cff;
   --dw-accent2: #4c60ea;
-  position: fixed;
-  inset-inline-end: 20px;
-  inset-block-end: 20px;
-  z-index: 90;
+  /* 플로팅이 아니라 페이지 맨 아래(푸터 바로 위) 오른쪽 구석에 in-flow 로 자리 잡는다 */
+  width: 100%; max-width: var(--wrap, 1080px);
+  margin: 0 auto; padding: 10px 24px 2px;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
+  position: relative; z-index: 1;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", Roboto, "Helvetica Neue", Arial, sans-serif;
   color: var(--dw-text);
   font-size: 14px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  opacity: 1; transform: none;
+  transition: opacity .32s ease, transform .32s ease;
 }
+/* 페이지 위쪽(스크롤 260px 미만)에서는 숨긴다 */
+.dw-root.dw-away { opacity: 0; pointer-events: none; transform: translateY(14px); }
+@media (prefers-reduced-motion: reduce) { .dw-root { transition: none; } }
 .dw-root *, .dw-root *::before, .dw-root *::after { box-sizing: border-box; }
 .dw-root [hidden] { display: none !important; }
 .dw-root button { font-family: inherit; }
 .dw-root svg { display: block; }
 
-/* ── 플로팅 런처 ── */
-.dw-launcher {
-  width: 56px; height: 56px; border: 0; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center;
-  background: linear-gradient(135deg, #7b8cff 0%, #4c60ea 100%);
-  color: #fff; cursor: pointer;
-  box-shadow: 0 12px 30px rgba(76, 96, 234, .45), 0 2px 6px rgba(0, 0, 0, .45);
-  transition: transform .16s ease, box-shadow .16s ease;
+/* ── 하단 도크: 6번 캐릭터 + 말풍선 ── */
+.dw-dock { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 168px; max-width: 100%; }
+.dw-bubble {
+  position: relative; max-width: 100%; margin: 0 0 10px; padding: 9px 13px;
+  background: #f5f5f8; color: #14141c; border-radius: 16px;
+  font-size: 13px; font-weight: 700; line-height: 1.4; text-align: center; word-break: keep-all;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .32);
+  animation: dwBubPop .3s ease-out both;
 }
-.dw-launcher:hover { transform: translateY(-2px); box-shadow: 0 16px 34px rgba(76, 96, 234, .55), 0 2px 6px rgba(0, 0, 0, .45); }
-.dw-launcher:focus-visible { outline: 2px solid #cfd5ff; outline-offset: 3px; }
-.dw-launcher svg { width: 27px; height: 27px; }
-.dw-launcher .dw-ic-x { display: none; width: 26px; height: 26px; }
-.dw-root.dw-open .dw-launcher .dw-ic-chat { display: none; }
-.dw-root.dw-open .dw-launcher .dw-ic-x { display: block; }
+.dw-bubble:after { content: ""; position: absolute; left: 50%; bottom: -8px; margin-left: -8px; border: 8px solid transparent; border-top-color: #f5f5f8; border-bottom: 0; }
+.dw-root.dw-open .dw-bubble { display: none; }
+.dw-launcher {
+  display: block; width: 150px; max-width: 100%; padding: 0; border: 0; border-radius: 16px;
+  background: transparent; cursor: pointer; line-height: 0; -webkit-tap-highlight-color: transparent;
+}
+.dw-launcher .dw-char {
+  display: block; width: 100%; height: auto; max-width: 100%;
+  border-radius: 0; object-fit: contain; pointer-events: none;
+  animation: dwCharFloat 4.2s ease-in-out infinite;
+  filter: drop-shadow(0 12px 12px rgba(0, 0, 0, .5));
+  transition: transform .16s ease;
+}
+.dw-launcher:hover .dw-char { transform: translateY(-3px); }
+.dw-launcher:focus-visible { outline: 2px solid #cfd5ff; outline-offset: 4px; }
+@keyframes dwCharFloat { 0%, 100% { transform: translateY(0) rotate(-.4deg); } 50% { transform: translateY(-7px) rotate(.4deg); } }
+@keyframes dwBubPop { 0% { transform: scale(.96); opacity: .3; } 100% { transform: scale(1); opacity: 1; } }
 
 /* ── 패널 ── */
+/* 캐릭터 위쪽으로 인플로우로 펼쳐진다 — 본문을 가리지 않는다(모바일도 동일) */
 .dw-panel {
-  position: fixed;
-  inset-inline-end: 20px;
-  inset-block-end: 88px;
-  width: 372px;
-  max-width: calc(100vw - 24px);
-  height: min(590px, calc(100dvh - 112px));
-  display: flex; flex-direction: column;
+  display: none;
+  width: 372px; max-width: 100%;
+  height: min(590px, 78vh);
+  flex-direction: column;
   background: var(--dw-panel);
   border: 1px solid var(--dw-line);
   border-radius: 18px;
   overflow: hidden;
   box-shadow: 0 24px 70px rgba(0, 0, 0, .62), 0 0 0 1px rgba(255, 255, 255, .02);
-  opacity: 0; visibility: hidden; transform: translateY(10px) scale(.985);
-  transition: opacity .16s ease, transform .16s ease, visibility .16s;
 }
-.dw-root.dw-open .dw-panel { opacity: 1; visibility: visible; transform: none; }
+.dw-root.dw-open .dw-panel { display: flex; animation: dwPanelIn .22s ease-out both; }
+@keyframes dwPanelIn { 0% { opacity: 0; transform: translateY(10px) scale(.985); } 100% { opacity: 1; transform: none; } }
 .dw-view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .dw-scroll { overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
 
@@ -214,21 +228,18 @@
 /* RTL: 화살표 방향 반전 */
 [dir="rtl"] .dw-root .dw-arrow, [dir="rtl"] .dw-root .dw-dir { transform: scaleX(-1); }
 
-/* ── 모바일: 본문을 가리지 않게 컴팩트 ── */
+/* ── 모바일: 본문을 가리지 않게 컴팩트 (패널은 캐릭터 위쪽 인플로우) ── */
 @media (max-width: 640px) {
-  .dw-root { inset-inline-end: 12px; inset-block-end: 12px; }
-  .dw-launcher { width: 48px; height: 48px; }
-  .dw-launcher svg { width: 23px; height: 23px; }
-  .dw-launcher .dw-ic-x { width: 22px; height: 22px; }
-  .dw-panel {
-    inset-inline-start: 8px; inset-inline-end: 8px; width: auto;
-    inset-block-end: 68px; height: min(76dvh, 580px); border-radius: 16px;
-  }
+  .dw-root { padding: 8px 12px 2px; }
+  .dw-dock { width: 132px; }
+  .dw-launcher { width: 118px; }
+  .dw-bubble { font-size: 12.5px; padding: 8px 11px; }
+  .dw-panel { width: 100%; height: min(72dvh, 560px); border-radius: 16px; }
   .dw-greet { font-size: 22px; }
 }
 @media (max-height: 520px) {
-  .dw-panel { height: calc(100dvh - 84px); }
+  .dw-panel { height: min(66dvh, 420px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dw-panel, .dw-launcher, .dw-chev, .dw-topic-btn svg { transition: none; }
+  .dw-panel, .dw-launcher, .dw-chev, .dw-topic-btn svg, .dw-launcher .dw-char, .dw-bubble { animation: none; transition: none; }
 }
