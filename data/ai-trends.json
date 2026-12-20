@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-19T21:15:00+09:00",
-  "checkedWindow": "2026-12-02 ~ 12-19 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 마지막을 2026-12-19 21:12 KST에 조회했습니다(이번 갱신은 2026-12-19 21:15 KST 기준, 신규 7건 — NVIDIA SuperSONIC·Anthropic Rattle·web-casa/divemakeup·V3sr/chonk.cpp·fastrepl/anarlog·Anthropic AI 연구 안전장치·Google DeepMind AlphaProof Code 추가). 오전 09:18 KST 회차에서 Google Gemini Helium·OpenAI GPT-Live-1.2·OpenAI Skydive Windows·Meta Muse Glimmer 1.5·Perplexity for Engineering·Anthropic FlashProve 업데이트·ChatGPT Apple Watch 앱과 GitHub 급상승 5건을 추가한 뒤, 그 회차가 놓쳤거나 오후에 확산된 항목을 보충했습니다. NVIDIA SuperSONIC(12-18 현지, 12-19 02:56 KST)과 Anthropic AI 연구 안전장치(12-18)는 오전 회차 뒤에 뜬 항목이고, Anthropic Rattle(12-18 KST 공개)과 web-casa/divemakeup(12-17 공개)은 12-18 Hacker News에서 확산된 항목, fastrepl/anarlog(일간 트렌딩 10위·+598★)와 V3sr/chonk.cpp(12-18 공개 로컬 추론 포크)는 12-19 GitHub 급상승 항목입니다. AlphaProof Code는 12-16 arXiv 공개 뒤 12-18 Hacker News에서 확산돼 실제 공개일(12-18)로 넣었습니다. Google Gemini Helium·GPT-Live-1.2·Muse Glimmer 1.5·Mistral 5·Muse Video 2 등은 이미 담겨 있어 중복으로 넣지 않았고, GitHub 트렌딩의 google/GNM은 AI 모델·툴이 아닌 3D 인체 형상 모델이라 제외했습니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "generatedAt": "2026-12-20T09:17:00+09:00",
+  "checkedWindow": "2026-12-02 ~ 12-20 KST",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 마지막을 2026-12-20 09:15 KST에 조회했습니다(이번 갱신은 2026-12-20 09:17 KST 기준, 신규 7건 — Prime Intellect INTELLECT-4·Google SpannerCG·Paradigm nanoclimb·the-shop/mitnc·Bndrwe/bob·NVIDIA Nemotron-Labs Cascade-3·Tether QVAC Grid 추가). 직전 12-19 21:15 KST 회차가 놓쳤거나 밤사이 확산된 항목을 보충했습니다. INTELLECT-4(12-18 밤 현지, 12-19 KST)와 NVIDIA Cascade-3(12-18)는 직전 회차 뒤에 뜬 오픈웨이트 모델이고, SpannerCG(Google Cloud 블로그 12-18 현지, 12-19 KST)와 QVAC Grid(Tether 12-18)는 밤사이 보도가 번진 추론·개발 툴, Paradigm Nanoclimb(12-18 게시, 12-19 확산)은 에이전트 떼 스케일링 법칙 연구와 오픈소스 하네스입니다. GitHub 급상승의 the-shop/mitnc는 Anthropic의 AI 연구 안전장치 발표(12-18)에 반발해 12-19 22:24 KST 공개된 라이선스로 Hacker News 1,572포인트·395댓글을 기록했고, Bndrwe/bob은 12-19 KST 공개된 Rattle 기반 3D 모델링 엔진입니다. Google Gemini Helium·GPT-Live-1.2·Muse Glimmer 1.5·Mistral 5·SuperSONIC·Anthropic Rattle 등은 이미 담겨 있어 중복으로 넣지 않았고, GitHub 트렌딩 1위인 google/GNM은 AI 모델·툴이 아닌 3D 인체 형상 모델이라 지난 회차와 같이 제외했습니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -314,9 +314,144 @@
       "name": "GitHub API",
       "url": "https://api.github.com/repos/V3sr/chonk.cpp",
       "note": "V3sr/chonk.cpp 166★(2026-12-19 21:12 KST 조회)"
+    },
+    {
+      "name": "Prime Intellect",
+      "url": "https://www.primeintellect.ai/blog/intellect-4",
+      "note": "INTELLECT-4 284B/13B MIT 오픈웨이트 공식 발표(12-18 현지, 12-19 KST)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/PrimeIntellect/INTELLECT-4",
+      "note": "PrimeIntellect/INTELLECT-4 가중치(MIT, 12-18 생성)"
+    },
+    {
+      "name": "Google Cloud Blog",
+      "url": "https://cloud.google.com/blog/products/databases/cut-ai-coding-agent-token-costs-with-code-graphs-on-spanner",
+      "note": "SpannerCG 공개(12-18 현지, 12-19 KST) — 코딩 에이전트 토큰·툴 호출 절감"
+    },
+    {
+      "name": "Paradigm",
+      "url": "https://www.paradigm.xyz/writing/swarm-scaling-laws",
+      "note": "Swarm Scaling Laws·nanoclimb 공개(12-18 게시, 12-19 KST 확산)"
+    },
+    {
+      "name": "NVIDIA Research",
+      "url": "https://research.nvidia.com/labs/nemotron/nemotron-cascade-3/",
+      "note": "Nemotron-Labs Cascade-3-30B-A3B 공개(12-18)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/nvidia/Nemotron-Labs-Cascade-3-30B-A3B",
+      "note": "Nemotron-Labs Cascade-3 모델 카드(OpenMDW 1.1)"
+    },
+    {
+      "name": "QVAC Blog",
+      "url": "https://qvac.tether.io/blog/introducing-qvac-grid",
+      "note": "QVAC Grid 공개(12-18) — C++ 추론 엔진, Apache 2.0"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/the-shop/mitnc",
+      "note": "the-shop/mitnc 1,608★·44 포크·HN 1,572포인트(2026-12-20 09:15 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/Bndrwe/bob",
+      "note": "Bndrwe/bob 1,196★·107 포크·v0.1.8(2026-12-20 09:15 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/paradigmxyz/nanoclimb",
+      "note": "paradigmxyz/nanoclimb 94★·Apache 2.0(2026-12-20 09:15 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/cloudspannerecosystem/spannercg",
+      "note": "cloudspannerecosystem/spannercg 61★·MIT(2026-12-20 09:15 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/tetherto/qvac-grid",
+      "note": "tetherto/qvac-grid 93★·Apache 2.0(2026-12-20 09:15 KST 조회)"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-19-prime-intellect-intellect-4",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-19",
+      "title": "Prime Intellect INTELLECT-4 (284B·13B 활성 MIT 오픈웨이트 — 코드로 도구를 부르는 재귀 언어 모델 · 1M 문맥)",
+      "title_en": "Prime Intellect INTELLECT-4 (MIT-licensed 284B/13B open-weight recursive language model for long-horizon agents · 1M context)",
+      "summary": "프라임 인텔렉트가 DeepSeek-V4-Flash-Base를 자체 포스트트레이닝해 만든 284B 총량·13B 활성 MoE 모델 INTELLECT-4를 MIT 라이선스로 공개했습니다. 재귀 언어 모델(RLM)로 네이티브 학습돼 파이썬을 영구 커널에서 실행하며 코드에서 도구를 호출하고, 문맥을 스스로 압축하며 하위 에이전트에 작업을 넘겨 1M 토큰 문맥 너머까지 일을 이어갑니다. Model Factory에서 456개 B200 GPU로 9.5일간 1,130 RL 스텝(롤아웃 500만 건 이상·동시 마이크로VM 6만 개 이상)을 돌렸고, Data Factory로 SFT 520만 시퀀스와 RL 과제 약 2만 1,400개를 만들었습니다. 자체 벤치마크로 DeepSWE 1.1 58.0, Terminal-Bench 2.1 81.0, AutomationBench v1.0.6 74.5, APEX-Agents 1.1 64.3을 기록했고 GDP.pdf는 16.3으로 약합니다. 가중치는 허깅페이스에 있고 Prime Agent에서 무료, OpenRouter와 Prime Inference에서도 쓸 수 있으며 vLLM은 main에서 지원합니다.",
+      "summary_en": "Prime Intellect released INTELLECT-4, a 284B-parameter (13B active) Mixture-of-Experts model under the MIT license, fully post-trained from DeepSeek-V4-Flash-Base on its Model Factory stack. Trained natively as a recursive language model (RLM), it writes Python in a persistent kernel, calls tools from code, compacts its own context and hands subtasks to sub-agents to keep working past 1M tokens. RL ran 1,130 steps over 9.5 days on 456 B200 GPUs with 5M+ rollouts and 60,000+ concurrent microVMs; Data Factory produced 5.2M SFT sequences and about 21,400 RL tasks. Vendor benchmarks include DeepSWE 1.1 58.0, Terminal-Bench 2.1 81.0, AutomationBench v1.0.6 74.5 and APEX-Agents 1.1 64.3, with a weak GDP.pdf 16.3. Weights are on Hugging Face, free in Prime Agent, on OpenRouter/Prime Inference, and supported on vLLM main (0.37.0 expected).",
+      "meta": "MIT · 284B/13B MoE · 1M 문맥 · DeepSeek-V4-Flash-Base 포스트트레이닝 · 네이티브 RLM · 456 B200 9.5일 RL · 무료 Prime Agent",
+      "stars": null,
+      "url": "https://www.primeintellect.ai/blog/intellect-4",
+      "urlLabel": "Prime Intellect",
+      "source": "Prime Intellect"
+    },
+    {
+      "id": "ai-2026-12-19-google-spannercg",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-19",
+      "title": "Google SpannerCG (코딩 에이전트 토큰을 절반으로 줄이는 오픈소스 코드 그래프 MCP — 최대 50% 토큰·65% 툴 호출 절감)",
+      "title_en": "Google Cloud SpannerCG (open-source code-graph MCP server for coding agents — up to 50% fewer tokens and 65% fewer tool calls)",
+      "summary": "구글 클라우드가 저장소의 구문·심볼·호출 경로·저장소 간 의존성을 Spanner 그래프로 색인해 코딩 에이전트에 MCP로 제공하는 오픈소스(MIT) 도구 SpannerCG를 공개했습니다. 에이전트가 파일을 여러 번 훑는 대신 그래프 질의 한 번으로 정확한 코드 조각과 호출 사슬, 영향 범위를 받아 내부 A/B 테스트에서 토큰을 최대 50%, 툴 호출을 최대 65% 줄였다고 합니다. Claude Code·Google Antigravity·Codex 플러그인으로 바로 붙고 `npm install -g @google-cloud/spannercg` 후 `spannercg connect`로 연결하며, 소스는 고객 환경에 두고 그래프 메타데이터만 사내 Spanner 인스턴스에 저장합니다. CI/CD에서 `spannercg sync`로 증분 갱신하고 CodeGraph를 기반으로 MIT로 공개됐으며, 수치는 구글 자체 테스트라 독립 검증은 아직 없습니다.",
+      "summary_en": "Google Cloud open-sourced (MIT) SpannerCG, a code-graph indexer and MCP server that lets coding agents query repository structure instead of re-reading files. It indexes syntax, symbols, call paths and cross-repo dependencies into Spanner Graph and reports up to 50% fewer tokens and 65% fewer tool calls in internal A/B tests. It connects natively as an MCP plugin to Claude Code, Google Antigravity and OpenAI Codex (or `npm i -g @google-cloud/spannercg`), keeps source code in the customer's environment while storing graph metadata in a private Spanner instance, and syncs incrementally from CI/CD via `spannercg sync`. Derived from CodeGraph; figures are Google's own and have no independent benchmark.",
+      "meta": "MIT · Spanner Graph 기반 코드 그래프 · MCP(Claude Code·Antigravity·Codex) · 최대 -50% 토큰·-65% 툴 호출(자체 테스트) · 61★",
+      "stars": 61,
+      "url": "https://cloud.google.com/blog/products/databases/cut-ai-coding-agent-token-costs-with-code-graphs-on-spanner",
+      "urlLabel": "Google Cloud Blog",
+      "source": "Google Cloud · GitHub API"
+    },
+    {
+      "id": "ai-2026-12-19-paradigm-nanoclimb-swarm",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-19",
+      "title": "Paradigm Swarm Scaling Laws · Nanoclimb (에이전트 떼 '릴레이' 스케일링 법칙과 오픈소스 autoresearch 하네스 · 400달러 4-agent 떼가 3,481달러 128-agent 떼를 이김)",
+      "title_en": "Paradigm Swarm Scaling Laws & nanoclimb (a scaling law for agent swarms and relays, plus an open-source autoresearch harness — a $400 4-agent swarm beat a $3,481 128-agent swarm)",
+      "summary": "패러다임 리서치가 7만 5,000달러 이상을 들인 실험(최대 128개 에이전트, 주로 Opus 5.5, Anthropic Take-Home Challenge)으로 에이전트 '떼(swarm)'의 스케일링 법칙을 공개하고 자동 연구 하네스 nanoclimb을 오픈소스로 냈습니다. 문맥을 비우고 최선의 해만 넘기는 '릴레이'가 단독 장기 실행 에이전트를 이기며, 어려운 목표에서는 떼가 초선형으로 확장해 더 싸질 수 있고, 서로 직접 대화하지 못할 때 가장 잘 작동했다고 합니다. 1,027개 트랜스크립트에서 단독 세션은 첫 20달러 이후 대규모 구조적 돌파가 0건이었고, 릴레이의 새 구조 발견 확률은 1구간 17%에서 25구간 뒤 0%로 떨어졌습니다. nanoclimb(Rust)은 400달러 4-agent 떼로 3,481달러 128-agent Claude Code 떼를 이겼고, 16-agent 한 번은 약 600명 중 상위 25위 점수 873에 닿았으며 80달러 통제 실험 중앙값 907.5로 Karpathy autoresearch 956을 앞섰습니다. 실험 트랜스크립트도 전부 공개됐습니다.",
+      "summary_en": "Paradigm published Swarm Scaling Laws from more than $75,000 of experiments (up to 128 agents, mostly Opus 5.5, on Anthropic's Take-Home Challenge) and released nanoclimb, its open-source autoresearch harness. Relays — short-lived agents that inherit only the current best solution — beat long-running solo agents; swarms can scale superlinearly on hard targets, and did best when agents could not talk to each other beyond passing along the best answer. Across 1,027 transcripts, solo sessions produced no major architectural breakthrough after the first $20, and a relay's odds of finding a new idea fell from 17% in leg one to 0% after leg 25. nanoclimb (Rust) beat a $3,481 128-agent vanilla Claude Code swarm with a $400 4-agent swarm, reached score 873 with 16 agents (top 25 of ~600) and posted a 907.5-cycle median in $80 runs versus 956 for Karpathy's autoresearch. All experiment transcripts were released too.",
+      "meta": "오픈소스(Rust·Apache/MIT) 하네스 · 릴레이>단독 · 떼 초선형 확장 · 7.5만달러 실험 · 400달러 4-agent > 3,481달러 128-agent · 94★",
+      "stars": 94,
+      "url": "https://www.paradigm.xyz/writing/swarm-scaling-laws",
+      "urlLabel": "Paradigm",
+      "source": "Paradigm · GitHub API"
+    },
+    {
+      "id": "ai-2026-12-19-github-the-shop-mitnc",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-19",
+      "title": "the-shop/mitnc (앤트로픽만 빼고 MIT 허용하는 'MITNC-1.0' 라이선스 · 반나절 만에 1,608★·HN 1,572점)",
+      "title_en": "the-shop/mitnc (an MIT-style license that excludes Anthropic, PBC — MITNC-1.0 · 1,608 stars in half a day, 1,572 Hacker News points)",
+      "summary": "앤트로픽이 12-18 'AI 연구 안전장치 확대'로 다음 Opus부터 LLM 사전학습 연구를 막고 공개 모델의 AI R&D 능력에 상한을 두겠다고 하자, 공개 빌더들이 반발해 만든 MIT 변형 라이선스 MITNC-1.0입니다. 앤트로픽(PBC)과 계열사·그 직원·크롤러·학습·평가 파이프라인·제품·내부 연구 모델만 모든 권리에서 제외하고, 그 밖의 누구에게나 코드·연구·글·벤치마크·데이터·가중치를 MIT식으로 사용·수정·재배포·판매하도록 허용하며 EU DSM 지침 4조 3항의 텍스트·데이터마이닝 권리를 유보합니다. 저장소는 LICENSE 복사, SPDX 식별자 `LicenseRef-MITNC-1.0`, 배지 추가, 앤트로픽 크롤러 차단 설정 방법을 안내합니다. 12-19 22:24 KST 공개 뒤 Hacker News 1,572포인트·395댓글로 확산되며 12-20 09시 기준 1,608★·포크 44를 기록했습니다.",
+      "summary_en": "After Anthropic announced on 12-18 that its next Opus will block LLM pretraining research and cap released models' AI R&D capabilities, builders responded with MITNC-1.0, an MIT-style license that grants everyone except Anthropic, PBC the right to use, modify, redistribute and sell code, research, prose, benchmarks, data and weights while reserving text-and-data-mining rights under EU DSM Directive Art. 4(3). Anthropic and its affiliates, staff acting for it, crawlers, training/evaluation pipelines, products and internal research models get no rights at all. The repo ships the LICENSE, the SPDX identifier LicenseRef-MITNC-1.0, badge and crawler-blocking guidance. Created 22:24 KST on 12-19, it hit 1,572 points and 395 comments on Hacker News and stood at 1,608 stars and 44 forks by the morning of 12-20.",
+      "meta": "MITNC-1.0 라이선스 · 앤트로픽만 제외 · EU TDM 권리 유보 · SPDX LicenseRef-MITNC-1.0 · HN 1,572점 · 1,608★",
+      "stars": 1608,
+      "url": "https://github.com/the-shop/mitnc",
+      "urlLabel": "GitHub",
+      "source": "GitHub API · Hacker News"
+    },
+    {
+      "id": "ai-2026-12-19-github-bndrwe-bob",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-19",
+      "title": "Bndrwe/bob (1.09MB 단일 바이너리 3D 모델링·패스 트레이서, AI 에이전트가 스스로 검사 — Anthropic Rattle로 작성 · 1,196★)",
+      "title_en": "Bndrwe/bob (a single 1.09 MB binary for 3D modeling, lighting and path tracing built for AI agents, written in Anthropic's Rattle — 1,196 stars)",
+      "summary": "AI 에이전트가 짧은 Bob 스크립트를 써서 3D 모델을 만들고 렌더링·GLB/STL/OBJ 출력까지 하도록 설계한 1.09MB 정적 바이너리 엔진입니다. 각 부품마다 닫힌 솔리드 여부·구멍·부피·치수·거의 닿는 부품을 압축된 검사 결과로 돌려줘 에이전트가 스스로 오류를 고치고, 언어 명세가 `bob spec` 약 1,300토큰이라 학습 비용이 싸며 CLI와 MCP 서버로 모두 동작합니다. HDRI·물리 하늘·금속·유리·SSS·피사계심도·AgX/ACES를 지원하는 CPU 패스 트레이서를 갖췄고, 자체 31개 부품 벤치마크에서 Blender보다 평균 192배(최대 407배), Sculta보다 4.3배 빠르며 피크 메모리는 1.90MB라고 합니다. 놀랍게도 Anthropic이 공개한 검증 언어 Rattle(.rt)로 작성됐고 MIT 라이선스, 12-19 05:56 KST 공개 뒤 하루 만에 1,196★·포크 107을 기록했습니다.",
+      "summary_en": "Bob is a 1.09 MB dependency-free static binary for 3D modeling, lighting and path tracing designed to be driven by AI agents: the agent writes a short Bob script, reads compact checks back (closed solid, holes, volume, bounding box, parts almost touching) and fixes its own mistakes. Its core language fits in about 1,300 tokens (`bob spec`), runs from the shell or as an MCP server, and includes a CPU path tracer with HDRI, physical skies, metals, glass, subsurface scattering, depth of field and AgX/ACES tone mapping. On its own 31-part benchmark it claims to be 192x faster than Blender on average (up to 407x) and 4.3x faster than Sculta, with 1.90 MB peak memory. It is written in Anthropic's verified systems language Rattle (.rt), MIT-licensed, and reached 1,196 stars and 107 forks within a day of its 12-19 KST launch.",
+      "meta": "MIT · 1.09MB 단일 바이너리 · Rattle로 작성 · CPU 패스 트레이서 · 에이전트용 자체 검사 · MCP 서버 · 1,196★",
+      "stars": 1196,
+      "url": "https://github.com/Bndrwe/bob",
+      "urlLabel": "GitHub",
+      "source": "GitHub API"
+    },
     {
       "id": "ai-2026-12-19-nvidia-supersonic-humanoid",
       "cat": "frontier",
@@ -691,6 +826,36 @@
       "url": "https://arxiv.org/abs/2612.26424",
       "urlLabel": "arXiv",
       "source": "Google DeepMind"
+    },
+    {
+      "id": "ai-2026-12-18-nvidia-nemotron-cascade-3",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-18",
+      "title": "NVIDIA Nemotron-Labs Cascade-3-30B-A3B (3B만 활성화하는 30B 에이전트 코딩 오픈웨이트 — SWE Verified 75.7·Terminal-Bench 2.1 85.3)",
+      "title_en": "NVIDIA Nemotron-Labs Cascade-3-30B-A3B (open 30B MoE activating ~3B for agentic coding — SWE Verified 75.7, Terminal-Bench 2.1 85.3)",
+      "summary": "엔비디아가 Nemotron-3-Nano-30B-A3B 기반을 Cascade RL과 다영역 온폴리시 증류(MOPD)로 포스트트레이닝한 에이전트 코딩용 30B MoE(토큰당 약 3B 활성)를 OpenMDW 1.1로 공개했습니다. 소프트웨어 엔지니어링·터미널·프런트엔드·사이버보안·3D 제작에 걸쳐 거의 100만 개 환경과 과제로 학습했고, 52층 중 23개 Mamba·23개 MoE·6개 어텐션, 라우티드 전문가 128개(토큰당 6개 선택) 구조에 문맥 한도 1,048,576토큰을 둡니다. mini-swe-agent·Claude Code·OpenCode·OpenHands에서 돌고, NVIDIA 자체 측정으로 SWE Verified 75.7, SWE Multilingual 73.1, Terminal-Bench 2.1 85.3, CyberGym 74.5, AIME26 93.8이지만 HLE(도구 없음)는 15.4로 약합니다. 양자화 시 48GB 노트북 CPU에서 초당 약 45토큰이 나온다는 보도가 있고, 기술 보고서는 '곧 공개' 예정입니다.",
+      "summary_en": "NVIDIA released Nemotron-Labs Cascade-3-30B-A3B under the OpenMDW 1.1 license, an open 30B Mixture-of-Experts model activating about 3B parameters per token for agentic coding. Post-trained from Nemotron-3-Nano-30B-A3B with Cascade RL and multi-domain on-policy distillation (MOPD) on nearly 1M environments and tasks across SWE, terminal, front-end, cybersecurity and 3D creation, it has 52 layers (23 Mamba, 23 MoE, 6 attention), 128 routed experts (6 selected) plus one shared expert, and a 1,048,576-token context limit. It runs in mini-swe-agent, Claude Code, OpenCode and OpenHands; NVIDIA-reported scores are SWE Verified 75.7, SWE Multilingual 73.1, Terminal-Bench 2.1 85.3, CyberGym 74.5 and AIME26 93.8, with a weak 15.4 on HLE without tools. Press reports about 45 tok/s for a quantized build on a 48 GB laptop CPU; the technical report is 'coming soon'.",
+      "meta": "OpenMDW 1.1 · 30B/3B 활성 MoE · 1M 문맥 · Cascade RL+MOPD · ~100만 환경 · SWE Verified 75.7 · Terminal-Bench 2.1 85.3 · HLE 15.4",
+      "stars": null,
+      "url": "https://research.nvidia.com/labs/nemotron/nemotron-cascade-3/",
+      "urlLabel": "NVIDIA Research",
+      "source": "NVIDIA Research · Hugging Face"
+    },
+    {
+      "id": "ai-2026-12-18-qvac-grid",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-18",
+      "title": "Tether QVAC Grid (파이썬 없는 C++ 추론 엔진 — B300 1명 509 tok/s로 SGLang의 2.6배 · Apache 2.0)",
+      "title_en": "Tether QVAC Grid (a pure C++ inference engine with no Python in the serving loop — 509 tok/s single-user on 8x B300, 2.6x SGLang · Apache 2.0)",
+      "summary": "테더 AI 리서치가 NVIDIA H100·B300 GPU 서버용 오픈소스(아파치 2.0) LLM 추론 엔진 QVAC Grid를 공개했습니다. SGLang을 C++20/LibTorch로 옮겨 스케줄러·메모리 풀·접두 캐시·추측 디코딩을 네이티브로 돌려 서빙 경로에서 파이썬과 GIL을 없앴고, OpenAI 호환 API를 제공합니다. 자체 벤치마크(DeepSeek-V4.1-Flash-1214, 16K 프롬프트·1,024토큰 답변)에서 8x B300 단일 사용자 509 tok/s로 SGLang 195·vLLM 270을 앞섰고, 8x H100 64명 동시 7,568 tok/s(+24% vLLM, +39% SGLang), 8x B300 64명 14,672 tok/s를 냈으며 H100 피크 메모리도 66.4GiB로 vLLM 75.4·SGLang 77~78GiB보다 적었습니다. 모든 수치는 제조사 자체 측정이며 독립 재현은 아직 없고 저장소는 93★입니다.",
+      "summary_en": "Tether AI Research released QVAC Grid, an Apache-2.0 inference engine for NVIDIA H100 and B300 GPUs. It is a C++20/LibTorch port of SGLang that moves scheduling, memory pools, prefix caching and speculative decoding out of Python, removing interpreter overhead and the GIL from the serving process, and exposes an OpenAI-compatible API. In vendor benchmarks on DeepSeek-V4.1-Flash-1214 (16K prompts, 1,024-token answers) it hit 509 tok/s for one user on 8x B300 versus 195 for SGLang and 270 for vLLM, 7,568 tok/s with 64 users on 8x H100 (+24% vLLM, +39% SGLang) and 14,672 tok/s with 64 users on 8x B300, while peaking at 66.4 GiB per H100 versus 75.4 for vLLM and 77-78 GiB for SGLang. All figures are vendor-run with no independent replication; the repo has 93 stars.",
+      "meta": "Apache 2.0 · C++20/LibTorch · SGLang C++ 포트 · 파이썬 없는 서빙 · OpenAI 호환 API · B300 1명 509 tok/s · 93★",
+      "stars": 93,
+      "url": "https://qvac.tether.io/blog/introducing-qvac-grid",
+      "urlLabel": "QVAC Blog",
+      "source": "Tether AI Research · GitHub API"
     },
     {
       "id": "ai-2026-12-17-mistral-5-nano-flash",
