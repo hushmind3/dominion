@@ -123,7 +123,7 @@
   ]
 }
 </script>
-<link rel="stylesheet" href="/assets/board.css?v=56" />
+<link rel="stylesheet" href="/assets/board.css?v=61" />
 <script>
 /* 언어 결정(첫 페인트 전): 경로(/en) > ?lang > 저장된 선택 > 서버 판별(__DLANG__) > 브라우저 언어 > en */
 (function () {
@@ -382,6 +382,7 @@
             <div class="f">
               <label for="code" data-i18n="reg.code">초대코드 또는 초대링크</label>
               <input type="text" id="code" maxlength="120" autocomplete="off" placeholder="붙여넣기 · 예: HZIVTM" data-i18n-ph="reg.code.ph" />
+              <p class="dup-note" id="codeDup" aria-live="polite" hidden></p>
               <p class="dm-paste" id="dmPaste" aria-live="polite" hidden></p>
             </div>
             <div class="reg-adv" id="regAdv" hidden>
@@ -984,7 +985,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="/assets/board.js?v=56" defer></script>
+<script src="/assets/board.js?v=61" defer></script>
 <script src="/support-widget.js" defer></script>
 </body>
 </html>
