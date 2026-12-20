@@ -1,8 +1,8 @@
-/* DOMINION 고객센터 위젯 (v57 · 2026-12-20 메신저형 챗봇 + 운영자 메일 문의)
+/* DOMINION 고객센터 위젯 (v59 · 2026-12-20 메신저형 챗봇 + 운영자 메일 문의: 내용 → 이메일 순서)
    - 외부 LLM API 호출 없이 브라우저 안에서 무료로 답한다(9개국어).
    - 보드 실시간 현황은 GET /api/invites · GET /api/ai-stats 를 읽어 말풍선으로 답한다.
-   - 운영자 문의/스폰서·제휴 문의/답할 수 없는 질문은 채팅 흐름에서 이메일과 내용을 받아
-     POST /api/contact 로 보낸다(t0 ≥ 1.2s · hp 허니팟 · mailed 확인).
+   - 운영자 문의/스폰서·제휴 문의/답할 수 없는 질문은 채팅 흐름에서 문의 내용(5자 이상)을 먼저,
+     다음 단계로 이메일 주소를 받아 POST /api/contact 로 보낸다(t0 ≥ 1.2s · hp 허니팟 · mailed 확인).
    - 페이지 언어(documentElement.lang · i18n9:change)를 따라 9개국어로 바뀐다. 스타일은 /support-widget.css */
 (function () {
   'use strict';
@@ -18,7 +18,7 @@
     'title': ['고객센터', 'Support', 'サポート', '客服中心', 'Soporte', 'الدعم', 'सहायता', 'Suporte', 'Assistance'],
     'online': ['자동 응답', 'Auto-reply', '自動応答', '自動回覆', 'Respuesta automática', 'رد تلقائي', 'स्वतः उत्तर', 'Resposta automática', 'Réponse auto'],
     'input.ph': ['메시지를 입력하세요…', 'Type a message…', 'メッセージを入力…', '輸入訊息…', 'Escribe un mensaje…', 'اكتب رسالة…', 'संदेश लिखें…', 'Digite uma mensagem…', 'Écrivez un message…'],
-    'email.ph': ['회신받을 이메일 주소', 'Your email for reply', '返信先メールアドレス', '回覆用電子郵件', 'Tu correo para la respuesta', 'بريدك للرد', 'जवाब के लिए आपका ईमेल', 'Seu e-mail para resposta', 'Votre e-mail pour la réponse'],
+    'email.ph': ['답변받으실 이메일 주소', 'Your email for our reply', '返信先メールアドレス', '接收回覆的電子郵件', 'Tu correo para la respuesta', 'بريدك للرد', 'जवाब के लिए आपका ईमेल', 'Seu e-mail para a resposta', 'Votre e-mail pour la réponse'],
     'msg.ph': ['문의 내용을 입력하세요 (5자 이상)', 'Type your message (at least 5 characters)', 'お問い合わせ内容を入力（5文字以上）', '輸入詢問內容（至少 5 個字）', 'Escribe tu mensaje (mín. 5 caracteres)', 'اكتب رسالتك (5 أحرف على الأقل)', 'संदेश लिखें (कम से कम 5 अक्षर)', 'Digite sua mensagem (mín. 5 caracteres)', 'Votre message (5 caractères minimum)'],
     'send': ['보내기', 'Send', '送信', '傳送', 'Enviar', 'إرسال', 'भेजें', 'Enviar', 'Envoyer'],
 
@@ -95,10 +95,10 @@
       'Em /boards você vê outros 22 quadros de códigos de convite. Também há /llms.txt para agentes de IA e uma API JSON: GET /api/invites (códigos postados) e GET /api/ai-stats (status de visitas).',
       'Sur /boards, vous trouverez 22 autres tableaux de codes d’invitation. Il y a aussi /llms.txt pour les agents IA et une API JSON : GET /api/invites (codes publiés) et GET /api/ai-stats (statistiques de visites).'],
 
-    'ans.contact': ['운영자에게 문의를 남길게요. 회신받을 이메일 주소를 입력해 주세요.', 'I’ll pass this to the operator. Please enter the email address for our reply.', '運営に伝えます。返信先のメールアドレスを入力してください。', '我會轉給管理員，請輸入回覆用的電子郵件。', 'Lo paso al operador. Escribe el correo donde quieres recibir la respuesta.', 'سأمرر رسالتك إلى المشرف. أدخل البريد الإلكتروني للرد.', 'संचालक तक पहुँचाऊँगा। जवाब पाने का ईमेल पता लिखें।', 'Vou encaminhar ao operador. Digite o e-mail para a resposta.', 'Je transmets à l’opérateur. Indiquez l’adresse e-mail pour la réponse.'],
-    'ans.fallback': ['그 질문은 제가 바로 답하기 어려워요. 운영자에게 전달해서 답변을 받을 수 있게 이메일 주소를 입력해 주세요.', 'I can’t answer that one directly. I’ll pass it to the operator — please enter your email so we can reply.', 'そのご質問はすぐにはお答えできません。運営に伝えますので、返信先のメールアドレスを入力してください。', '這個問題我沒辦法直接回答。我會轉給管理員，請輸入電子郵件以便回覆。', 'Esa pregunta no la puedo responder directamente. La paso al operador: escribe tu correo para responderte.', 'لا يمكنني الإجابة عن هذا السؤال مباشرة. سأمرره إلى المشرف، فأدخل بريدك الإلكتروني لنرد عليك.', 'यह सवाल मैं सीधे नहीं बता सकता। इसे संचालक तक भेजूँगा, जवाब के लिए अपना ईमेल लिखें।', 'Não consigo responder isso diretamente. Vou encaminhar ao operador — digite seu e-mail para responder.', 'Je ne peux pas répondre directement à cette question. Je la transmets à l’opérateur : indiquez votre e-mail pour la réponse.'],
-    'ask.email': ['회신받을 이메일 주소를 입력해 주세요.', 'Please enter the email address for our reply.', '返信先のメールアドレスを入力してください。', '請輸入回覆用的電子郵件地址。', 'Escribe el correo donde quieres recibir la respuesta.', 'أدخل البريد الإلكتروني للرد.', 'जवाब पाने का ईमेल पता लिखें।', 'Digite o e-mail para a resposta.', 'Indiquez l’adresse e-mail pour la réponse.'],
-    'ask.msg': ['문의 내용을 입력해 주세요. (5자 이상)', 'Now type your message (at least 5 characters).', 'お問い合わせ内容を入力してください（5文字以上）。', '請輸入詢問內容（至少 5 個字）。', 'Ahora escribe tu mensaje (mín. 5 caracteres).', 'الآن اكتب رسالتك (5 أحرف على الأقل).', 'अब अपना संदेश लिखें (कम से कम 5 अक्षर)।', 'Agora digite sua mensagem (mín. 5 caracteres).', 'Saisissez maintenant votre message (5 caractères minimum).'],
+    'ans.contact': ['어떤 내용을 운영자에게 전달할까요? 문의 내용을 입력해 주세요 (5자 이상)', 'What would you like to send to the operator? Please enter your message (at least 5 characters).', '運営にお伝えしたい内容は何でしょうか？お問い合わせ内容を入力してください（5文字以上）。', '想轉達給管理員什麼內容呢？請輸入詢問內容（至少 5 個字）。', '¿Qué quieres enviar al operador? Escribe tu mensaje (mín. 5 caracteres).', 'ماذا تريد أن ترسل إلى المشرف؟ اكتب رسالتك (5 أحرف على الأقل).', 'संचालक को क्या संदेश देना चाहेंगे? अपना संदेश लिखें (कम से कम 5 अक्षर)।', 'O que você gostaria de enviar ao operador? Digite sua mensagem (mín. 5 caracteres).', 'Que souhaitez-vous transmettre à l’opérateur ? Saisissez votre message (5 caractères minimum).'],
+    'ans.fallback': ['그 질문은 제가 바로 답하기 어려워요. 운영자에게 전달할게요.', 'I can’t answer that one directly. I’ll pass it to the operator.', 'そのご質問はすぐにはお答えできません。運営にお伝えします。', '這個問題我沒辦法直接回答，我會轉給管理員。', 'Esa pregunta no la puedo responder directamente. La paso al operador.', 'لا يمكنني الإجابة عن هذا السؤال مباشرة. سأمرره إلى المشرف.', 'यह सवाल मैं सीधे नहीं बता सकता। इसे संचालक तक भेजूँगा।', 'Não consigo responder isso diretamente. Vou encaminhar ao operador.', 'Je ne peux pas répondre directement à cette question. Je la transmets à l’opérateur.'],
+    'ask.email': ['답변받으실 이메일 주소를 입력해 주세요.', 'Please enter the email address where you’d like to receive our reply.', '返信を受け取るメールアドレスを入力してください。', '請輸入要接收回覆的電子郵件地址。', 'Escribe el correo electrónico donde quieres recibir la respuesta.', 'أدخل البريد الإلكتروني الذي تريد تلقي الرد عليه.', 'जवाब पाने के लिए अपना ईमेल पता लिखें।', 'Digite o e-mail onde você quer receber a resposta.', 'Indiquez l’adresse e-mail à laquelle vous souhaitez recevoir la réponse.'],
+    'ask.msg': ['어떤 내용을 운영자에게 전달할까요? 문의 내용을 입력해 주세요 (5자 이상)', 'What would you like to send to the operator? Please enter your message (at least 5 characters).', '運営にお伝えしたい内容は何でしょうか？お問い合わせ内容を入力してください（5文字以上）。', '想轉達給管理員什麼內容呢？請輸入詢問內容（至少 5 個字）。', '¿Qué quieres enviar al operador? Escribe tu mensaje (mín. 5 caracteres).', 'ماذا تريد أن ترسل إلى المشرف؟ اكتب رسالتك (5 أحرف على الأقل).', 'संचालक को क्या संदेश देना चाहेंगे? अपना संदेश लिखें (कम से कम 5 अक्षर)।', 'O que você gostaria de enviar ao operador? Digite sua mensagem (mín. 5 caracteres).', 'Que souhaitez-vous transmettre à l’opérateur ? Saisissez votre message (5 caractères minimum).'],
 
     'err.email': ['이메일 주소를 확인해 주세요.', 'Please check the email address.', 'メールアドレスをご確認ください。', '請確認電子郵件地址。', 'Revisa la dirección de correo.', 'يرجى التحقق من عنوان البريد الإلكتروني.', 'कृपया ईमेल पता जाँचें।', 'Confira o endereço de e-mail.', 'Veuillez vérifier l’adresse e-mail.'],
     'err.msg': ['문의 내용을 5자 이상 적어 주세요.', 'Please write at least 5 characters.', 'お問い合わせ内容を5文字以上で入力してください。', '請至少填寫 5 個字元。', 'Escribe al menos 5 caracteres.', 'اكتب 5 أحرف على الأقل.', 'कम से कम 5 अक्षर लिखें।', 'Escreva pelo menos 5 caracteres.', 'Écrivez au moins 5 caractères.'],
@@ -282,12 +282,12 @@
     return null;
   }
 
-  /* ── 운영자 메일 문의: 채팅 흐름 안에서 이메일 → 내용 → POST /api/contact ── */
+  /* ── 운영자 메일 문의: 채팅 흐름 안에서 내용 → 이메일 → POST /api/contact ── */
   var RE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
   function composerPlaceholderKey() {
-    if (state.flow === 'email') return 'email.ph';
     if (state.flow === 'message') return 'msg.ph';
+    if (state.flow === 'email') return 'email.ph';
     return 'input.ph';
   }
   function applyComposerMode() {
@@ -305,43 +305,52 @@
       inp.setAttribute('autocomplete', 'off');
     }
   }
-  function beginContact(introKey, prefill, askAfter) {
+  /* 문의 흐름 시작: 먼저 문의 내용(5자 이상)을 받고, 그다음 단계에서 이메일을 받는다 */
+  function beginContact(introKey, prefill, askMsg) {
     if (introKey) addBot(introKey);
-    if (askAfter) addBot('ask.email');
+    if (askMsg) addBot('ask.msg');
     state.t0 = Date.now();
     state.email = '';
     state.pendingMsg = prefill ? String(prefill).slice(0, 2000) : '';
-    state.flow = 'email';
-    applyComposerMode();
-    var inp = q('#dwInput');
-    if (inp) { inp.value = ''; try { inp.focus(); } catch (e) {} }
-  }
-  function submitEmail(v) {
-    var email = String(v || '').trim();
-    if (!RE_EMAIL.test(email) || email.length > 254) {
-      addBot('err.email');
-      var inp = q('#dwInput'); if (inp) { inp.value = ''; try { inp.focus(); } catch (e) {} }
-      return;
-    }
-    addUser(email);
-    state.email = email;
     state.flow = 'message';
     applyComposerMode();
-    addBot('ask.msg');
-    var inp2 = q('#dwInput');
-    if (inp2) {
-      inp2.value = state.pendingMsg || '';
-      try { inp2.focus(); if (state.pendingMsg) inp2.setSelectionRange(inp2.value.length, inp2.value.length); } catch (e) {}
+    var inp = q('#dwInput');
+    if (inp) {
+      inp.value = state.pendingMsg || '';
+      try { inp.focus(); if (state.pendingMsg) inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}
     }
   }
+  /* 1단계: 문의 내용 검증 → 이메일 단계로 */
   function submitMessage(v) {
     if (state.sending) return;
     var message = String(v || '').trim();
-    if (message.length < 5) { addBot('err.msg'); return; }
+    if (message.length < 5) {
+      addBot('err.msg');
+      var inp0 = q('#dwInput'); if (inp0) { try { inp0.focus(); } catch (e0) {} }
+      return;
+    }
     if (message.length > 2000) message = message.slice(0, 2000);
-    var email = state.email;
-    if (!email) { state.flow = 'email'; applyComposerMode(); addBot('ask.email'); return; }
     if (!(state.pendingMsg && message === state.pendingMsg)) addUser(message);
+    state.pendingMsg = message;
+    state.flow = 'email';
+    applyComposerMode();
+    addBot('ask.email');
+    var inp = q('#dwInput');
+    if (inp) { inp.value = ''; try { inp.focus(); } catch (e) {} }
+  }
+  /* 2단계: 이메일 검증 → POST /api/contact (내용은 1단계 값 사용) */
+  function submitEmail(v) {
+    if (state.sending) return;
+    var email = String(v || '').trim();
+    if (!RE_EMAIL.test(email) || email.length > 254) {
+      addBot('err.email');
+      var inp0 = q('#dwInput'); if (inp0) { inp0.value = ''; try { inp0.focus(); } catch (e0) {} }
+      return;
+    }
+    var message = state.pendingMsg;
+    if (!message || message.length < 5) { state.flow = 'message'; applyComposerMode(); addBot('ask.msg'); return; }
+    addUser(email);
+    state.email = email;
     state.sending = true;
     var btn = q('#dwSend'); if (btn) btn.disabled = true;
     var inp = q('#dwInput'); if (inp) inp.value = '';
@@ -372,15 +381,23 @@
           }
           var e = d.error;
           m.key = (e === 'rate') ? 'err.rate' : ((e === 'email') ? 'err.email' : ((e === 'short' || e === 'msg_short') ? 'err.msg' : 'err.generic'));
+          if (e === 'short' || e === 'msg_short') {
+            state.flow = 'message'; state.email = ''; applyComposerMode();
+            renderMsgs();
+            var inpM = q('#dwInput'); if (inpM) { inpM.value = message; try { inpM.focus(); } catch (e3) {} }
+            return;
+          }
           renderMsgs();
           var inp3 = q('#dwInput');
-          if (inp3 && state.flow === 'message') { inp3.value = message; try { inp3.focus(); } catch (e2) {} }
+          if (inp3 && state.flow === 'email') { inp3.value = email; try { inp3.focus(); } catch (e2) {} }
         })
         .catch(function () {
           state.sending = false;
           if (btn) btn.disabled = false;
           m.key = 'err.generic';
           renderMsgs();
+          var inp4 = q('#dwInput');
+          if (inp4 && state.flow === 'email') { inp4.value = email; try { inp4.focus(); } catch (e4) {} }
         });
     }, wait);
   }
@@ -410,7 +427,7 @@
     if (intent === 'contact') { beginContact('ans.contact', '', false); return; }
     if (intent === 'greet') { addBot('greet'); return; }
     if (intent === 'thanks') { addBot('ans.thanks'); return; }
-    beginContact('ans.fallback', v, false);
+    beginContact('ans.fallback', v, true);
   }
   function onSubmit(ev) {
     if (ev) ev.preventDefault();
