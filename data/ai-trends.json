@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-22T09:35:00+09:00",
+  "generatedAt": "2026-12-22T21:35:00+09:00",
   "checkedWindow": "2026-12-02 ~ 12-22 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 마지막을 2026-12-22 09:20 KST에 조회했습니다(이번 갱신은 2026-12-22 09:35 KST 기준, 신규 18건 — Claude Opus 5.6·Sonnet 5.6 + 3D Builds, OpenAI GPT-6.2 Cyber, OpenAI Voyager·GPT-Ada, World Labs Martel, SubQ Savant 1.5, Reflection Beam 2.0 Base, Liquid AI LFM3-DFlash2, Shanghai AI Lab Sage-A1.5-27B, Earendil Pi Roam, vLLM Semantic Router recipes, Shopify Shell, Google Antigravity Android·iOS, Meta Muse Network, debpalash/VoiceStudio, openhackai/OpenHack, 1jehuang/jcode, zhu-j-faceonlive/Chotu-TTS, qybaihe/skyphone 추가). 직전 12-20 09:17 KST 회차 이후 12-20 21:09 KST 회차는 변동 없이 지나갔고, 12-21~12-22 KST 사이에 쏟아진 발표를 모았습니다: Anthropic Claude Opus 5.6·Sonnet 5.6과 3D Builds, OpenAI GPT-6.2 Cyber·Voyager(GPT-Ada), 월드 랩스 Martel, SubQ Savant 1.5, Reflection Beam 2.0 Base, Liquid AI DFlash2, 상하이 AI 랩 Sage-A1.5-27B, Earendil Pi Roam, vLLM-SR 라우팅 레시피, Shopify Shell, Google Antigravity 모바일 앱, Meta Muse Network가 12-21 현지 발표(한국 시간 12-21 밤~12-22 새벽)이며, GitHub 급상승 5건은 12-22 09시 GitHub 트렌딩·GitHub API에서 확인했습니다. 12-22에 재유포된 LongCat-2.5(11월 공개)·Kimi K3.1 Pro(10~11월 공개)·Muse Spark Open(10-15)·Qwen3.5(2월 공개)는 새 소식이 아니어서 제외했고, Mistral Voxtral 3.1은 Voxtral 3의 포인트 릴리스라 제외했으며, 지난 회차처럼 google/GNM은 AI 모델·툴이 아닌 3D 인체 형상 모델이라 제외했습니다. 모델 성능 수치는 각 발표자 또는 Artificial Analysis가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 마지막을 2026-12-22 21:20 KST에 조회했습니다(이번 갱신은 2026-12-22 21:35 KST 기준, 신규 10건 — Moonshot Kimi K3.2 Flash, Tencent Hy World 3, Grok Build CLI 클라우드 에이전트, Amazon×Instinct Alexa for Shopping MCP, OpenRouter :tee 암호화 추론·Verified ZDR, NVIDIA/NOCA, kalil0321/reverse-api-engineer, sickn33/agentic-awesome-skills, google-research/harness2, HKUDS/Vibe-Trading 추가). 직전 12-22 09:35 KST 회차 이후 12-22 11시 Kimi K3.2 Flash(문샷)와 오후 6시 Hy World 3(텐센트 혼원), 12-22 오전 Grok Build CLI 클라우드 에이전트(xAI, 12-21 22:36 UTC)가 나왔고, 12-21 밤(한국 시간) Amazon·Instinct 쇼핑 제휴와 OpenRouter :tee 암호화 추론·Verified ZDR을 더했습니다. GitHub 급상승 5건은 12-22 21시 GitHub 일간 트렌딩(1·4·6·7·9위)과 GitHub API에서 확인했습니다. 12-22에 다시 도는 YandexGPT 4(2024-10 공개)·LongCat-2.0(6-30 공개)·Qwen3.5(2월 공개)·DeepSeek 3FS 논문(12-18)은 새 소식이 아니어서 제외했고, LLM-jp-Moshi-v1.1(프로토타입)·NVIDIA garak(기존 도구)·google/GNM(3D 인체 형상 모델)도 제외했습니다. 모델 성능 수치는 각 발표자 또는 Artificial Analysis가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -489,9 +489,214 @@
       "name": "GitHub API",
       "url": "https://api.github.com/repos/earendil-works/pi",
       "note": "earendil-works/pi 128,082★·16,664 포크·MIT(2026-12-22 09:20 KST 조회)"
+    },
+    {
+      "name": "Moonshot AI",
+      "url": "https://www.kimi.ai/blog/kimi-k3-2-flash",
+      "note": "Kimi K3.2 Flash 기술 블로그 — 1M 문맥·이미지/영상 입력·$0.30/$1.20·한계(12-22)"
+    },
+    {
+      "name": "Artificial Analysis",
+      "url": "https://artificialanalysis.ai/articles/kimi-k3-2-flash",
+      "note": "Kimi K3.2 Flash AA 지능지수 43·AA-Briefcase 1,747 Elo·문제당 277K 토큰(12-21/22)"
+    },
+    {
+      "name": "TestingCatalog",
+      "url": "https://www.testingcatalog.com/moonshot-ai-launches-kimi-k3-2-flash-with-1m-context/",
+      "note": "Kimi K3.2 Flash 출시·벤치마크·Arena 결과 정리(12-22)"
+    },
+    {
+      "name": "Tencent Hunyuan",
+      "url": "https://3d-models.hunyuan.tencent.com/world/",
+      "note": "Hy World 3 온라인 체험 페이지(12-22)"
+    },
+    {
+      "name": "arXiv",
+      "url": "https://arxiv.org/abs/2612.34622",
+      "note": "Hy World 3 기술 보고서 — Hy-World Team Tencent(12-21)"
+    },
+    {
+      "name": "IT之家",
+      "url": "https://www.ithome.com/1/045/892.htm",
+      "note": "Hy World 3 공개 보도(12-22 18:34 CST)"
+    },
+    {
+      "name": "Grok Build (X)",
+      "url": "https://x.com/build/status/2135142326679019936",
+      "note": "Grok Build CLI 클라우드 에이전트(& · /project) 공지(12-21 22:36 UTC)"
+    },
+    {
+      "name": "Crypto Briefing",
+      "url": "https://cryptobriefing.com/grok-build-cli-cloud-agents-vms/",
+      "note": "Grok Build CLI 클라우드 에이전트 보도(12-21)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/NVIDIA/NOCA",
+      "note": "NOCA 7,208★·680 포크·Apache-2.0(2026-12-22 21:20 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/kalil0321/reverse-api-engineer",
+      "note": "reverse-api-engineer 6,974★·729 포크·MIT(2026-12-22 21:20 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/sickn33/agentic-awesome-skills",
+      "note": "agentic-awesome-skills 53,985★·7,752 포크·MIT(2026-12-22 21:20 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/google-research/harness2",
+      "note": "harness2 31,974★·3,170 포크·Apache-2.0(2026-12-22 21:20 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/HKUDS/Vibe-Trading",
+      "note": "Vibe-Trading 42,101★·6,730 포크·MIT(2026-12-22 21:20 KST 조회)"
+    },
+    {
+      "name": "Amazon",
+      "url": "https://www.aboutamazon.com/news/retail/amazon-instinct-alexa-for-shopping",
+      "note": "Amazon·Instinct Alexa for Shopping 제휴 — 쇼핑 MCP·iMessage/RCS(12-21)"
+    },
+    {
+      "name": "The Verge",
+      "url": "https://www.theverge.com/tech/1060096/amazon-shopping-instinct-ai-agent-integration",
+      "note": "Instinct 첫 서드파티 아마존 쇼핑 통합 보도(12-21)"
+    },
+    {
+      "name": "OpenRouter Blog",
+      "url": "https://openrouter.ai/blog/announcements/tee-encrypted-inference/",
+      "note": ":tee TEE 암호화 추론 출시 공지 — 16개 모델·폴백 없음(12-21)"
+    },
+    {
+      "name": "OpenRouter Blog",
+      "url": "https://openrouter.ai/blog/announcements/verified-zdr/",
+      "note": "Verified ZDR 출시 공지 — 분기 독립 감사·127개 모델(12-21)"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-22-moonshot-kimi-k3-2-flash",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-22",
+      "title": "Moonshot Kimi K3.2 Flash (첫 Flash 모델 · 1M 문맥·이미지/영상 입력 · AA 지능지수 43 — K3.1 Pro와 동급, $0.30/$1.20)",
+      "title_en": "Moonshot Kimi K3.2 Flash (its first Flash model — 1M context, native image/video input, AA Intelligence Index 43 level with K3.1 Pro, $0.30/$1.20)",
+      "summary": "문샷 AI가 첫 Flash 모델 Kimi K3.2 Flash를 내놨습니다. 100만 토큰 문맥에 이미지·영상을 네이티브로 입력받고(텍스트 출력) 저비용·고속 작업을 겨냥하며, Kimi Work·Kimi Code·Kimi.ai·Kimi 앱에 오늘부터 순차 배포(최대 12시간), API와 공개 가중치는 몇 주 안에 풀린다고 합니다. API 가격은 백만 토큰당 입력 $0.30·출력 $1.20(캐시 입력 $0.006, 98% 할인)이고 화웨이 어센드 950DT·알리바바 T-헤드 전무 M890 칩에 최적화했습니다. Artificial Analysis 지능지수 43으로 K3.1 Pro(43)·MiniMax-M4(max, 43)와 동급이고 DeepSeek V4.1 Flash 1214(max, 38)보다 5점 높으며, AA-Briefcase 1,747 Elo로 GPT-6.3 Astra(1,750) 수준, FrontierCode-AA 2.0 30%(전 25%)·FrontierPhysics 10%(전 5%)입니다. 다만 지능지수 한 문제당 출력 토큰을 277K나 써(3.4배) 일상 작업엔 Low·High 추론을 권장하고, 군더더기 설명·Max 과잉 사고·작업 폴더 밖 탐색을 한계로 꼽았습니다.",
+      "summary_en": "Moonshot AI released Kimi K3.2 Flash, its first Flash-tier model. It has a 1M-token context window, native image and video input (text output) and targets fast, low-cost everyday work, rolling out today in Kimi Work, Kimi Code, Kimi.ai and the Kimi app (up to 12 hours), with API access and open weights promised in the coming weeks. API pricing is $0.30 input / $1.20 output per million tokens ($0.006 cached, 98% off), and it is optimized for Huawei Ascend 950DT and T-Head Zhenwu M890 chips. Artificial Analysis scores it 43 on its Intelligence Index, level with Kimi K3.1 Pro and MiniMax-M4 (max) and 5 points ahead of DeepSeek V4.1 Flash 1214 (max), with 1,747 Elo on AA-Briefcase (about GPT-6.3 Astra's 1,750), FrontierCode-AA 2.0 at 30% (from 25%) and FrontierPhysics at 10% (from 5%). The trade-off is token use — 277K output tokens per index task, 3.4x K3.1 Pro — so Moonshot advises Low or High effort for routine work and flags over-explaining, overthinking at Max and scope overreach as limitations.",
+      "meta": "Moonshot AI · 첫 Flash 모델 · 1M 문맥 · 이미지·비디오 입력 · $0.30/$1.20 · 캐시 입력 $0.006 · 화웨이·T-헤드 칩 최적화 · AA 지능지수 43 · API·공개 가중치 예정",
+      "stars": null,
+      "url": "https://www.kimi.ai/blog/kimi-k3-2-flash",
+      "urlLabel": "Kimi Blog",
+      "source": "Moonshot AI · Artificial Analysis · TestingCatalog"
+    },
+    {
+      "id": "ai-2026-12-22-tencent-hy-world-3",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-22",
+      "title": "Tencent Hunyuan Hy World 3 (글·한 장의 사진에서 탐험·편집 가능한 3DGS 세계로 — 8K 파노라마·단일 패스 재구성·에이전트 장면 편집)",
+      "title_en": "Tencent Hunyuan Hy World 3 (turns text or a photo into an explorable, editable 3D Gaussian-splat world — 8K panoramas, single-pass reconstruction, agent-assisted scene editing)",
+      "summary": "텐센트 혼원이 3D 월드 모델 Hy World 3를 공개했습니다. 텍스트·한 장 이상의 참조 이미지·파노라마를 넣으면 걸어 다닐 수 있는 3DGS 세계를 만들어 주고, 8K 파노라마 생성과 카메라 인덱스 기반 RoPE로 수백 프레임 떨어진 시점도 일관되게 잇습니다. 한 번의 전방 계산으로 초기 3D 가우시안 장면을 만들고 복원 파노라마로 다듬어 흐려짐·겹침을 줄였으며, 코딩 에이전트가 쓰는 편집 하네스가 장면을 배경과 물체로 나눠 Hy3D 텍스처 메시로 바꿔 블렌더에서 의자 하나만 옮기는 식의 편집이 됩니다. 기술 보고서(arXiv 2612.34622)의 5점 척도 평가에서 Hy World 3가 3.07로 Hy-World 2.1(2.71)·Marble 1.1-Plus(2.67)·Lyra 2.0(1.50)을 앞섰고, 온라인 체험 페이지도 열었습니다.",
+      "summary_en": "Tencent Hunyuan released Hy World 3, a 3D world model that turns a text prompt, one or more reference images or a panorama into a navigable 3D Gaussian-splat world. A generator makes 8K panoramas and novel views with camera-indexed RoPE so views hundreds of frames apart stay consistent; a reconstructor builds an initial 3DGS scene in a single forward pass and refines it against restored panoramas; and an agent-assisted composer uses coding agents to split the scene into background and objects and swap them for textured Hy3D meshes, so you can move a single chair in Blender without rebuilding the room. In the technical report (arXiv 2612.34622) it led on a five-point evaluation at 3.07 versus Hy-World 2.1 (2.71), Marble 1.1-Plus (2.67) and Lyra 2.0 (1.50), and an online demo is open.",
+      "meta": "Tencent Hunyuan · 3D 월드 모델 · 텍스트·이미지·파노라마 입력 · 8K 파노라마 · 단일 패스 3DGS · 코딩 에이전트 장면 편집·Blender 편집 · arXiv 2612.34622 · 5점 평가 3.07",
+      "stars": null,
+      "url": "https://3d-models.hunyuan.tencent.com/world/",
+      "urlLabel": "Tencent Hunyuan",
+      "source": "Tencent Hunyuan · arXiv · IT之家"
+    },
+    {
+      "id": "ai-2026-12-22-grok-build-cli-cloud-agents",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-22",
+      "title": "Grok Build CLI 클라우드 에이전트 (프롬프트 앞 &으로 클라우드 VM 실행, /project로 병렬 팀 — 터미널 닫아도 계속)",
+      "title_en": "Grok Build CLI cloud agents (prefix a prompt with & to run in the cloud, /project for a parallel team — keeps going after you close the terminal)",
+      "summary": "xAI의 코딩 에이전트 Grok Build CLI가 터미널에서 바로 클라우드 에이전트를 띄울 수 있게 됐습니다. 프롬프트 앞에 &를 붙이면 macOS·Windows·Linux 가상머신의 클라우드에서 실행되고, /project를 치면 각자 격리된 VM에서 도는 병렬 에이전트 팀을 보냅니다. 터미널을 닫아도 작업은 계속되고, CLI는 x.ai 공식 스크립트로 설치합니다.",
+      "summary_en": "xAI's Grok Build CLI can now launch cloud agents directly from the terminal. Starting a prompt with & runs it on a macOS, Windows or Linux virtual machine in the cloud, and /project dispatches a team of cloud agents running in parallel, each in its own isolated VM. The jobs keep working after you close the terminal, and the CLI installs from x.ai's official scripts.",
+      "meta": "xAI · Grok Build CLI · & 프리픽스로 클라우드 에이전트 · /project 병렬 에이전트 팀 · macOS·Windows·Linux VM · 터미널 닫아도 지속 · 격리 VM",
+      "stars": null,
+      "url": "https://cryptobriefing.com/grok-build-cli-cloud-agents-vms/",
+      "urlLabel": "Crypto Briefing",
+      "source": "Grok Build (X) · Crypto Briefing"
+    },
+    {
+      "id": "ai-2026-12-22-github-nvidia-noca",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-22",
+      "title": "NVIDIA/NOCA (컴퓨터 유즈 에이전트 연구용 오픈 툴킷 — 격리 VM·샌드박스, OSWorld 1.0 88.1% · 7,208★ · 오늘 +3,282★)",
+      "title_en": "NVIDIA/NOCA (open research toolkit for computer-use agents — isolated VMs and sandbox, OSWorld 1.0 88.1% · 7,208 stars, +3,282 today)",
+      "summary": "엔비디아가 데스크톱 앱·브라우저·터미널을 오가는 컴퓨터 유즈 에이전트를 연구용으로 돌려 보는 실험 툴킷 NVIDIA Open Computer Agent(NOCA)를 Apache-2.0으로 공개했습니다. Go로 쓴 CLI가 격리 VM과 에이전트 샌드박스(엔비디아 OpenShell, 파일시스템·네트워크 런타임 제어)를 만들고, 파이썬 에이전트가 계획·실행·평가 모델을 바꿔 가며 도구 승인과 수행 기록을 남깁니다. 동봉 벤치마크에서 Claude Opus 5.5로 OSWorld 1.0 88.1%(부분 점수 포함 90.8%)·OSWorld 2.1 44.4%(83.0%)·WebArena-Verified 76.4%, MyPCBench 63.6%(Opus 4.8)·60.3%(GPT-5.6-sol), WeaveBench 42.1%를 냈습니다. 12-22 GitHub 일간 트렌딩 1위로 오늘 +3,282★, 누적 7,208★·포크 680입니다.",
+      "summary_en": "NVIDIA released NOCA (NVIDIA Open Computer Agent), an Apache-2.0 experimental toolkit for studying computer-use agents across desktop apps, browsers and terminals. A Go CLI creates and manages isolated VMs and an agent sandbox (NVIDIA OpenShell, with runtime filesystem and network controls), while a Python agent lets researchers swap planning, execution and assessment models and inspect tool approvals and recorded actions. Its bundled benchmarks, run with Claude Opus 5.5, report OSWorld 1.0 88.1% (90.8% with partial credit), OSWorld 2.1 44.4% (83.0%) and WebArena-Verified 76.4%, plus MyPCBench 63.6% (Opus 4.8) and 60.3% (GPT-5.6-sol) and WeaveBench 42.1%. It was #1 on GitHub daily trending on 12-22 with +3,282 stars today, 7,208 stars and 680 forks.",
+      "meta": "Apache-2.0 · NVIDIA Open Computer Agent · 컴퓨터 유즈 에이전트 연구 툴킷 · Go CLI+Python 에이전트 · 격리 VM·OpenShell 샌드박스 · OSWorld 1.0 88.1% · arXiv 2612.29645 · 7,208★ · 오늘 +3,282★",
+      "stars": 7208,
+      "url": "https://github.com/NVIDIA/NOCA",
+      "urlLabel": "GitHub",
+      "source": "GitHub API · GitHub Trending"
+    },
+    {
+      "id": "ai-2026-12-22-github-kalil0321-reverse-api-engineer",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-22",
+      "title": "kalil0321/reverse-api-engineer (웹사이트를 타입 있는 API 클라이언트로 역공학 — 브라우저 HAR 캡처+LLM, 11개 언어 · 6,974★)",
+      "title_en": "kalil0321/reverse-api-engineer (reverse-engineers any website into a typed API client — browser HAR capture plus an LLM, 11 languages · 6,974 stars)",
+      "summary": "웹사이트와 목표를 주면 브라우저(직접 조종 또는 AI 에이전트)가 사이트를 돌아다니며 네트워크 트래픽을 HAR로 캡처하고, 설정한 모델이 그 트래픽을 읽어 실제로 쓰이는 엔드포인트의 API 클라이언트를 Python·JavaScript·TypeScript·Go·Java·C#·PHP·Ruby·C·PowerShell로 써 줍니다. `pip install reverse-api-engineer`(또는 uv)로 설치하고, `npx skills add kalil0321/reverse-api-engineer`로 Claude Code·Codex·Cursor·OpenCode에서 스킬로 호출합니다. MIT, Python 3.11+이며 12-22 GitHub 일간 트렌딩 4위로 오늘 +341★, 누적 6,974★·포크 729입니다.",
+      "summary_en": "Give it a website and a goal, and a browser (driven by you or by an AI agent) visits the site and captures network traffic to a HAR file; your configured model then reads that traffic and writes a working API client for the endpoints the site actually uses, in Python, JavaScript, TypeScript, Go, Java, C#, PHP, Ruby, C or PowerShell. Install it with pip or uv, and add `npx skills add kalil0321/reverse-api-engineer` so Claude Code, Codex, Cursor or OpenCode can drive it as a skill. It is MIT-licensed, needs Python 3.11+, and was #4 on GitHub daily trending on 12-22 with +341 stars today, 6,974 stars and 729 forks.",
+      "meta": "MIT · 웹사이트→타입 API 클라이언트 역공학 · 브라우저 HAR 캡처+LLM · 11개 언어 출력 · Claude Code/Codex/Cursor/OpenCode 스킬 · 6,974★ · 오늘 +341★",
+      "stars": 6974,
+      "url": "https://github.com/kalil0321/reverse-api-engineer",
+      "urlLabel": "GitHub",
+      "source": "GitHub API · GitHub Trending"
+    },
+    {
+      "id": "ai-2026-12-22-github-sickn33-agentic-awesome-skills",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-22",
+      "title": "sickn33/agentic-awesome-skills (AI 코딩 에이전트용 스킬 3,899개 카탈로그+AAS Core — Claude Code·Codex·Cursor·Gemini CLI · 53,985★)",
+      "title_en": "sickn33/agentic-awesome-skills (a catalog of 3,899+ installable skills for AI coding agents plus AAS Core — Claude Code, Codex, Cursor, Gemini CLI · 53,985 stars)",
+      "summary": "PR 리뷰부터 DB 마이그레이션 계획까지 반복 작업을 SKILL.md로 정리한 스킬 3,899개를 모은 라이브러리입니다(옛 이름 Antigravity Awesome Skills, 현재 v23.0.0). 로컬 카탈로그 탐색과 에이전트가 직접 스킬을 고르는 AAS Core, CLI·MCP·플러그인을 함께 제공하고 Claude Code·Codex·Cursor·Gemini CLI 등에서 설치해 씁니다. 원 저작 코드는 MIT·문서는 CC BY 4.0이며, 12-21 GitHub 일간 트렌딩 1위를 찍었고 12-22 21시 트렌딩 6위로 오늘 +826★, 누적 53,985★·포크 7,752입니다.",
+      "summary_en": "A community library of 3,899+ installable skills for AI coding agents (formerly Antigravity Awesome Skills, now v23.0.0), each a SKILL.md that gives Claude Code, Codex, Cursor, Gemini CLI and others a repeatable way to handle tasks from pull-request reviews to database migrations. It ships AAS Core for local catalog discovery, agent-owned selection and plan preview, plus CLI, MCP and plugin access. Original code is MIT and original writing CC BY 4.0; it hit #1 on GitHub daily trending on 12-21 and was #6 on 12-22 with +826 stars today, 53,985 stars and 7,752 forks.",
+      "meta": "MIT·CC BY 4.0 · AI 에이전트 스킬 3,899개 카탈로그 · AAS Core · CLI·MCP·플러그인 · Claude Code/Codex/Cursor/Gemini CLI · 12-21 트렌딩 1위 · 53,985★ · 오늘 +826★",
+      "stars": 53985,
+      "url": "https://github.com/sickn33/agentic-awesome-skills",
+      "urlLabel": "GitHub",
+      "source": "GitHub API · GitHub Trending"
+    },
+    {
+      "id": "ai-2026-12-22-github-google-research-harness2",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-22",
+      "title": "google-research/harness2 (모델 가중치 고정한 채 하네스를 재귀적으로 튜닝하는 프레임워크 — Propose–Probe–Compose · 31,974★)",
+      "title_en": "google-research/harness2 (a framework for recursive agent harnessing with model weights fixed — Propose–Probe–Compose · 31,974 stars)",
+      "summary": "구글 리서치가 공개한 'Harness²: Recursive Agent Harnessing for an Open World' 구현입니다. 모델 가중치는 그대로 두고 프롬프트·가드레일·메모리·툴 안내·서브에이전트·스킬·스크립트·플러그인 8개 요소로 이뤄진 하네스를, 작업 단위에서는 정답 피드백 없이 제안–탐침–조합(Propose–Probe–Compose)으로, 누적 단위에서는 배운 교훈을 개선 하네스에 쌓는 식으로 두 단계로 다듬습니다. OpenCode·Codex 실행기를 지원하고 JobBench·LAB·WorkBuddy-Bench에서 GLM-5·Gemini 3.5 Flash가 한 단계만으로 최대 +11.5점(WorkBuddy-Bench)·+4.5점(JobBench)·+11.8%p(LAB 부분 통과율)를 얻었다고 보고했습니다. Apache-2.0, 12-22 트렌딩 9위·오늘 +941★, 누적 31,974★·포크 3,170입니다.",
+      "summary_en": "Google Research released the code for Harness²: Recursive Agent Harnessing for an Open World. With model weights fixed, it refines the harness around a model — eight editable components: system prompt, guardrails, memory, tool guidance, subagents, skills, scripts and plugins — at two levels: task-level recursion proposes edits, probes them and composes a refined harness from behavioral contrasts without ground-truth feedback, while harnessing-level recursion stores adopted harnesses and lessons in a persistent improvement harness. It supports OpenCode and Codex executors and JobBench, LAB and WorkBuddy-Bench; the authors report a single Harness² step lifted GLM-5 and Gemini 3.5 Flash by up to 11.5 points on WorkBuddy-Bench, 4.5 on JobBench and 11.8 percentage points on LAB partial pass rate. Apache-2.0; #9 on GitHub daily trending on 12-22 with +941 stars today, 31,974 stars and 3,170 forks.",
+      "meta": "Apache-2.0 · Google Research · 재귀적 에이전트 하네싱 · 작업 단위·누적 단위 2단계 · Propose–Probe–Compose · OpenCode·Codex 실행기 · WorkBuddy-Bench +11.5점 · arXiv 2610.14224 · 31,974★ · 오늘 +941★",
+      "stars": 31974,
+      "url": "https://github.com/google-research/harness2",
+      "urlLabel": "GitHub",
+      "source": "GitHub API · GitHub Trending"
+    },
+    {
+      "id": "ai-2026-12-22-github-hkuds-vibe-trading",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-22",
+      "title": "HKUDS/Vibe-Trading (개인 트레이딩 AI 에이전트 — 백테스트·페이퍼 트레이딩·멀티에이전트 리서치 데스크 · 42,101★)",
+      "title_en": "HKUDS/Vibe-Trading (a personal trading AI agent — backtesting, paper trading and a multi-agent research desk · 42,101 stars)",
+      "summary": "홍콩대 데이터 인텔리전스 랩(HKUDS)의 개인 트레이딩 에이전트로, `pip install vibe-trading-ai` 한 줄로 웹 UI·CLI·API·MCP 툴을 붙여 주식·선물·외환·크립토 백테스트와 페이퍼·섀도 계좌, 팩터 연구(Alpha Zoo), 거래일지 기반 전략 분석을 에이전트와 대화로 돌립니다. 최근 v0.1.21에서 연구·트레이딩 엔진을 갈아엎고 리드 에이전트가 전문가들에게 작업을 나눠 주는 멀티에이전트 리서치 데스크 프리뷰, 11개 언어 웹 UI를 붙였습니다(MIT, arXiv 2611.24845). 12-22 GitHub 일간 트렌딩 7위로 오늘 +829★, 누적 42,101★·포크 6,730입니다.",
+      "summary_en": "A personal trading agent from HKU's Data Intelligence Lab (HKUDS): `pip install vibe-trading-ai` brings up a web UI, CLI, API and MCP tools that let an agent run backtests and factor research (Alpha Zoo) across equities, futures, FX and crypto, keep paper and shadow accounts, and turn a trade journal into a tested strategy. Release v0.1.21 rebuilt the research and trading engine and added a multi-agent research desk preview, a redesigned 11-language web UI and paper trading (MIT, arXiv 2611.24845). It was #7 on GitHub daily trending on 12-22 with +829 stars today, 42,101 stars and 6,730 forks.",
+      "meta": "MIT · HKUDS · 개인 트레이딩 AI 에이전트 · 백테스트·페이퍼/섀도 계좌·멀티에이전트 리서치 데스크 · 웹 UI·CLI·API·MCP · arXiv 2611.24845 · 42,101★ · 오늘 +829★",
+      "stars": 42101,
+      "url": "https://github.com/HKUDS/Vibe-Trading",
+      "urlLabel": "GitHub",
+      "source": "GitHub API · GitHub Trending"
+    },
     {
       "id": "ai-2026-12-22-github-debpalash-voicestudio",
       "cat": "github",
@@ -566,6 +771,36 @@
       "url": "https://github.com/qybaihe/skyphone",
       "urlLabel": "GitHub",
       "source": "GitHub API"
+    },
+    {
+      "id": "ai-2026-12-21-amazon-instinct-shopping-mcp",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-21",
+      "title": "Amazon × Instinct (아마존 목록을 추천에 쓰는 첫 서드파티 개인 AI 비서 — Alexa for Shopping·쇼핑 MCP, 결제는 아마존에서)",
+      "title_en": "Amazon × Instinct (the first third-party personal AI assistant allowed to recommend Amazon listings — via Alexa for Shopping and Amazon's Shopping MCP, checkout stays on Amazon)",
+      "summary": "아마존이 개인 AI 비서 Instinct와 제휴해 Instinct가 추천할 때 아마존 상품 목록을 보여 줄 수 있게 했습니다. 아마존의 쇼핑 에이전트 Alexa for Shopping과 아마존 쇼핑 MCP로 에이전트끼리 대화하는 방식이라 Instinct 사용자는 별도 설정이나 아마존 계정 연동 없이 iMessage·RCS 대화에서 추천을 받고, 링크를 눌러 아마존 앱·웹의 Alexa for Shopping에서 결제를 마칩니다. 아마존이 Meta Muse·ChatGPT 같은 외부 에이전트를 막아 둔 가운데 허용된 첫 서드파티 개인 비서 통합이며, 미국 Instinct 사용자 전체가 쓸 수 있습니다(제휴 조건은 비공개).",
+      "summary_en": "Amazon partnered with personal AI assistant Instinct so its recommendations can include Amazon listings. Instinct's agent talks to Amazon's Alexa for Shopping agent over Amazon's Shopping Model Context Protocol, so U.S. Instinct users on iMessage and RCS get recommendations with no setup or Amazon account linking, then follow a link to the Amazon app or website to finish shopping and checkout with Alexa for Shopping. It is the first third-party personal AI assistant with an approved Amazon shopping integration after Amazon blocked outside agents such as Meta's Muse and OpenAI's ChatGPT; all U.S. Instinct users can use it, and commercial terms were not disclosed.",
+      "meta": "Amazon · Instinct · 첫 서드파티 아마존 쇼핑 통합 · Alexa for Shopping · Shopping MCP · 설정·계정 연동 불필요 · iMessage·RCS(미국) · 결제는 아마존에서",
+      "stars": null,
+      "url": "https://www.aboutamazon.com/news/retail/amazon-instinct-alexa-for-shopping",
+      "urlLabel": "Amazon",
+      "source": "Amazon · The Verge · CNBC"
+    },
+    {
+      "id": "ai-2026-12-21-openrouter-tee-verified-zdr",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-21",
+      "title": "OpenRouter :tee 암호화 추론 · Verified ZDR (모델 슬러그에 :tee면 TEE 증명된 제공자로만 라우팅 — 폴백 없음 · 분기별 감사 ZDR)",
+      "title_en": "OpenRouter :tee encrypted inference & Verified ZDR (append :tee and requests go only to hardware-attested TEE providers — no fallback · quarterly-audited ZDR)",
+      "summary": "OpenRouter가 모델 이름 뒤에 :tee를 붙이거나 provider.tee를 켜면 하드웨어 신뢰 실행 환경(TEE) 안에서 모델을 돌리는 제공자로만 요청을 보내는 기능을 열었습니다. TEE 제공자는 칩 서명 증명을 계속 검증받고 OpenRouter가 요청을 enclave 공개키로 봉인해 보내며, 조건을 못 채우면 일반 엔드포인트로 몰래 넘기지 않고 실패시킵니다(제공자·호스트·내부 직원도 프롬프트를 못 읽음. 단 OpenRouter→제공자 enclave 구간이고 기기에서 끝까지 가는 E2E는 아님). 출시 시점에 NEAR AI·Chutes·Cohere·Tinfoil의 16개 모델에서 동작합니다. 함께 낸 Verified ZDR은 분기마다 독립 감사를 받는 제로 데이터 보존 등급(첫날 127개 모델, Modal 첫 통과)입니다.",
+      "summary_en": "OpenRouter launched `:tee`: add it to a model slug (or set provider.tee) and requests are routed only to providers running the model inside a hardware Trusted Execution Environment. Those providers publish chip attestations that are continuously verified, OpenRouter seals each request to the enclave key, and if no attested TEE endpoint is available the request fails rather than falling back. The provider, its host and staff see only ciphertext (it is encryption from OpenRouter to the enclave, not end-to-end from your device), and at launch it covers 16 models across NEAR AI, Chutes, Cohere and Tinfoil. Alongside it, Verified ZDR adds a tier of Zero Data Retention providers audited quarterly by independent firms — 127 models on day one, with Modal the first audited provider.",
+      "meta": "OpenRouter · :tee TEE 암호화 추론 · 증명 계속 검증·enclave 봉인·폴백 없음 · NEAR AI·Chutes·Cohere·Tinfoil 16개 모델 · Verified ZDR 분기 감사(127개 모델, Modal 첫 통과) · OpenRouter→enclave 구간",
+      "stars": null,
+      "url": "https://openrouter.ai/blog/announcements/tee-encrypted-inference/",
+      "urlLabel": "OpenRouter Blog",
+      "source": "OpenRouter Blog"
     },
     {
       "id": "ai-2026-12-21-claude-opus-5-6-sonnet-5-6",
