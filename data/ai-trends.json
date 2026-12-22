@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-20T09:17:00+09:00",
-  "checkedWindow": "2026-12-02 ~ 12-20 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 마지막을 2026-12-20 09:15 KST에 조회했습니다(이번 갱신은 2026-12-20 09:17 KST 기준, 신규 7건 — Prime Intellect INTELLECT-4·Google SpannerCG·Paradigm nanoclimb·the-shop/mitnc·Bndrwe/bob·NVIDIA Nemotron-Labs Cascade-3·Tether QVAC Grid 추가). 직전 12-19 21:15 KST 회차가 놓쳤거나 밤사이 확산된 항목을 보충했습니다. INTELLECT-4(12-18 밤 현지, 12-19 KST)와 NVIDIA Cascade-3(12-18)는 직전 회차 뒤에 뜬 오픈웨이트 모델이고, SpannerCG(Google Cloud 블로그 12-18 현지, 12-19 KST)와 QVAC Grid(Tether 12-18)는 밤사이 보도가 번진 추론·개발 툴, Paradigm Nanoclimb(12-18 게시, 12-19 확산)은 에이전트 떼 스케일링 법칙 연구와 오픈소스 하네스입니다. GitHub 급상승의 the-shop/mitnc는 Anthropic의 AI 연구 안전장치 발표(12-18)에 반발해 12-19 22:24 KST 공개된 라이선스로 Hacker News 1,572포인트·395댓글을 기록했고, Bndrwe/bob은 12-19 KST 공개된 Rattle 기반 3D 모델링 엔진입니다. Google Gemini Helium·GPT-Live-1.2·Muse Glimmer 1.5·Mistral 5·SuperSONIC·Anthropic Rattle 등은 이미 담겨 있어 중복으로 넣지 않았고, GitHub 트렌딩 1위인 google/GNM은 AI 모델·툴이 아닌 3D 인체 형상 모델이라 지난 회차와 같이 제외했습니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "generatedAt": "2026-12-22T09:35:00+09:00",
+  "checkedWindow": "2026-12-02 ~ 12-22 KST",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 마지막을 2026-12-22 09:20 KST에 조회했습니다(이번 갱신은 2026-12-22 09:35 KST 기준, 신규 18건 — Claude Opus 5.6·Sonnet 5.6 + 3D Builds, OpenAI GPT-6.2 Cyber, OpenAI Voyager·GPT-Ada, World Labs Martel, SubQ Savant 1.5, Reflection Beam 2.0 Base, Liquid AI LFM3-DFlash2, Shanghai AI Lab Sage-A1.5-27B, Earendil Pi Roam, vLLM Semantic Router recipes, Shopify Shell, Google Antigravity Android·iOS, Meta Muse Network, debpalash/VoiceStudio, openhackai/OpenHack, 1jehuang/jcode, zhu-j-faceonlive/Chotu-TTS, qybaihe/skyphone 추가). 직전 12-20 09:17 KST 회차 이후 12-20 21:09 KST 회차는 변동 없이 지나갔고, 12-21~12-22 KST 사이에 쏟아진 발표를 모았습니다: Anthropic Claude Opus 5.6·Sonnet 5.6과 3D Builds, OpenAI GPT-6.2 Cyber·Voyager(GPT-Ada), 월드 랩스 Martel, SubQ Savant 1.5, Reflection Beam 2.0 Base, Liquid AI DFlash2, 상하이 AI 랩 Sage-A1.5-27B, Earendil Pi Roam, vLLM-SR 라우팅 레시피, Shopify Shell, Google Antigravity 모바일 앱, Meta Muse Network가 12-21 현지 발표(한국 시간 12-21 밤~12-22 새벽)이며, GitHub 급상승 5건은 12-22 09시 GitHub 트렌딩·GitHub API에서 확인했습니다. 12-22에 재유포된 LongCat-2.5(11월 공개)·Kimi K3.1 Pro(10~11월 공개)·Muse Spark Open(10-15)·Qwen3.5(2월 공개)는 새 소식이 아니어서 제외했고, Mistral Voxtral 3.1은 Voxtral 3의 포인트 릴리스라 제외했으며, 지난 회차처럼 google/GNM은 AI 모델·툴이 아닌 3D 인체 형상 모델이라 제외했습니다. 모델 성능 수치는 각 발표자 또는 Artificial Analysis가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -374,9 +374,394 @@
       "name": "GitHub API",
       "url": "https://api.github.com/repos/tetherto/qvac-grid",
       "note": "tetherto/qvac-grid 93★·Apache 2.0(2026-12-20 09:15 KST 조회)"
+    },
+    {
+      "name": "Anthropic",
+      "url": "https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6",
+      "note": "Claude Opus 5.6·Sonnet 5.6·Claude 3D Builds 공식 발표(12-21)"
+    },
+    {
+      "name": "Artificial Analysis",
+      "url": "https://artificialanalysis.ai/articles/claude-opus-5-6-and-sonnet-5-6",
+      "note": "Opus 5.6 AA 지능지수 65 1위·비용 분석(12-21)"
+    },
+    {
+      "name": "OpenAI",
+      "url": "https://openai.com/index/introducing-gpt-6-2-cyber/",
+      "note": "GPT-6.2 Cyber·Daybreak 확대 공식 발표(12-21)"
+    },
+    {
+      "name": "OpenAI",
+      "url": "https://openai.com/index/voyager/",
+      "note": "OpenAI Voyager·GPT-Ada 공식 발표(12-21)"
+    },
+    {
+      "name": "World Labs",
+      "url": "https://www.worldlabs.ai/blog/martel",
+      "note": "Martel 3D 월드 생성 모델 공개(12-21)"
+    },
+    {
+      "name": "Subquadratic",
+      "url": "https://subq.ai/subq-savant-1-5",
+      "note": "SubQ Savant 1.5 발표(12-21)"
+    },
+    {
+      "name": "Artificial Analysis",
+      "url": "https://artificialanalysis.ai/articles/subq-savant-1-5",
+      "note": "Savant 1.5 Coding Agent Index 51·SWE-Atlas-QnA-AA 74%(12-21)"
+    },
+    {
+      "name": "Reflection AI",
+      "url": "https://reflection.ai/blog/beam2-base-access",
+      "note": "Beam 2.0 Base Trusted Access Program 공지(12-21)"
+    },
+    {
+      "name": "VentureBeat",
+      "url": "https://venturebeat.com/technology/reflection-ai-opens-access-to-beam-2-0-base-allowing-approved-enterprises-to-build-and-own-custom-post-trained-models",
+      "note": "Beam 2.0 Base 839B/39B·TAP 게이트 보도(12-21)"
+    },
+    {
+      "name": "Liquid AI",
+      "url": "https://www.liquid.ai/blog/lfm3-dflash2",
+      "note": "LFM3-DFlash2 드래프터 공개(12-21)"
+    },
+    {
+      "name": "Hugging Face Blog",
+      "url": "https://huggingface.co/blog/LiquidAI/lfm3-dflash2",
+      "note": "LFM3-DFlash2 M5 Max 1,353 tok/s·S26 울트라 178 tok/s(12-21)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/InternScience/Sage-A1.5-27B",
+      "note": "Shanghai AI Lab Sage-A1.5-27B 가중치(Apache 2.0, 12-21)"
+    },
+    {
+      "name": "TechCrunch",
+      "url": "https://techcrunch.com/2026/12/21/earendil-releases-pi-roam-an-open-source-agentic-operating-system/",
+      "note": "Earendil Pi Roam 알파·$25M 시드 보도(12-21)"
+    },
+    {
+      "name": "vLLM Blog",
+      "url": "https://vllm.ai/blog/2026-12-21-vllm-sr-recipes",
+      "note": "vLLM Semantic Router recipes 공개(12-21)"
+    },
+    {
+      "name": "Shopify",
+      "url": "https://www.shopify.com/news/introducing-shell",
+      "note": "Shopify Shell(Shopify Labs) 발표(12-21)"
+    },
+    {
+      "name": "Google Antigravity",
+      "url": "https://antigravity.google/blog/antigravity-mobile/",
+      "note": "Antigravity Android·iOS 앱 출시(12-21)"
+    },
+    {
+      "name": "Muse Blog",
+      "url": "https://muse.ai/blog/how-we-built-muse-network",
+      "note": "Meta Muse Network 공개(12-21)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/debpalash/VoiceStudio",
+      "note": "VoiceStudio 133,122★·14,965 포크(2026-12-22 09:20 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/openhackai/OpenHack",
+      "note": "OpenHack 4,060★·664 포크·AGPL-3.0(2026-12-22 09:20 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/1jehuang/jcode",
+      "note": "jcode 23,425★·2,759 포크·MIT(2026-12-22 09:20 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/zhu-j-faceonlive/Chotu-TTS",
+      "note": "Chotu-TTS 188★·Apache-2.0(2026-12-22 09:20 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/qybaihe/skyphone",
+      "note": "skyphone 359★·70 포크·작성 12-20(2026-12-22 09:20 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/earendil-works/pi",
+      "note": "earendil-works/pi 128,082★·16,664 포크·MIT(2026-12-22 09:20 KST 조회)"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-22-github-debpalash-voicestudio",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-22",
+      "title": "debpalash/VoiceStudio (완전 로컬 오픈소스 ElevenLabs 대체 — 음성 복제·더빙·전사·오디오북 646개 언어 · 133,122★)",
+      "title_en": "debpalash/VoiceStudio (fully local, open-source ElevenLabs alternative — voice cloning, dubbing, transcription and audiobooks in 646 languages · 133,122 stars)",
+      "summary": "노트북·데스크톱·서버·폰에서 로컬로 돌아가는 오픈소스(AGPL-3.0) AI 음성 스튜디오입니다. 음성 복제, 보이스 디자인, 영상 더빙, 받아쓰기, 전사, 오디오북 제작을 646개 언어로 지원하고 클라우드 유료판·Pro 판도 따로 있습니다. 12-22 GitHub 일간 트렌딩 4위로 오늘 +1,640★, 누적 133,122★·포크 14,965를 기록했습니다.",
+      "summary_en": "An open-source (AGPL-3.0) AI voice studio that runs fully locally on a laptop, desktop, server or phone. It covers voice cloning, voice design, video dubbing, dictation, transcription and audiobook creation in 646 languages, with optional Pro and Cloud tiers. It was #4 on GitHub daily trending on 12-22 with +1,640 stars today and 133,122 stars and 14,965 forks overall.",
+      "meta": "AGPL-3.0 · 완전 로컬 ElevenLabs 대체 · 음성 복제·더빙·전사·오디오북 · 646개 언어 · 133,122★ · 오늘 +1,640★",
+      "stars": 133122,
+      "url": "https://github.com/debpalash/VoiceStudio",
+      "urlLabel": "GitHub",
+      "source": "GitHub API · GitHub Trending"
+    },
+    {
+      "id": "ai-2026-12-22-github-openhackai-openhack",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-22",
+      "title": "openhackai/OpenHack (소스 스캔·실행 중 웹앱 펜테스트를 하는 로컬 AI 보안 스캐너 — Docker 샌드박스·PoC 자동 검증 · 4,060★)",
+      "title_en": "openhackai/OpenHack (a local AI security scanner for source reviews and live web-app pentests — Docker sandbox, verified PoCs · 4,060 stars)",
+      "summary": "자기 AI 제공자를 연결해 소스 코드를 검토하고 승인된 웹앱을 실제로 펜테스트하는 로컬 우선 도구입니다. 소스 스캔은 후보 취약점을 서로 반박·검증해 확인된 것마다 실행 가능한 PoC를 주고, 펜테스트는 Docker 샌드박스에서 별도 에이전트가 재현하고 PoC를 작성·실행합니다. 스캔 기록은 로컬에 남고 계정이 필요 없으며, 12-22 GitHub 일간 트렌딩 3위로 오늘 +1,134★, 누적 4,060★·포크 664(AGPL-3.0, v2.1.1)입니다.",
+      "summary_en": "A local-first AI security scanner that reviews source code and pentests running web apps you are authorized to test using your own AI provider. Source scans challenge and judge each candidate finding and return a runnable proof of concept, while pentests run in a Docker sandbox where a separate agent reproduces each finding and writes and runs its PoC. History and notes stay in a local workspace with no account; it was #3 on GitHub daily trending on 12-22 with +1,134 stars today and 4,060 stars and 664 forks (AGPL-3.0, v2.1.1).",
+      "meta": "AGPL-3.0 · 로컬 AI 보안 스캐너 · 소스 스캔+웹앱 펜테스트 · Docker 샌드박스 · PoC 자동 검증 · 계정 불필요 · 4,060★ · 오늘 +1,134★",
+      "stars": 4060,
+      "url": "https://github.com/openhackai/OpenHack",
+      "urlLabel": "GitHub",
+      "source": "GitHub API · GitHub Trending"
+    },
+    {
+      "id": "ai-2026-12-22-github-1jehuang-jcode",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-22",
+      "title": "1jehuang/jcode (Rust로 쓴 고성능 코딩 에이전트 하네스 — 병렬 에이전트·공유 백그라운드 프로세스 · YC S26 · 23,425★)",
+      "title_en": "1jehuang/jcode (high-performance Rust coding-agent harness for parallel agents with a shared background process · YC S26 · 23,425 stars)",
+      "summary": "Rust로 작성하고 YC S26에 참여한 코딩 에이전트 하네스입니다. 하나의 공유 백그라운드 프로세스로 여러 에이전트를 병렬 실행하는 데 초점을 맞추고 macOS·Linux·Windows용 설치 스크립트와 세션 라이브 업데이트를 제공합니다. 12-22 GitHub 일간 트렌딩 10위로 오늘 +442★, 누적 23,425★·포크 2,759(MIT)입니다.",
+      "summary_en": "A coding-agent harness written in Rust and in Y Combinator's S26 batch, built for heavy multi-agent workflows: it runs agents in parallel behind one shared background process. It ships installers for macOS, Linux and Windows plus live-updating sessions. It was #10 on GitHub daily trending on 12-22 with +442 stars today and 23,425 stars and 2,759 forks (MIT).",
+      "meta": "MIT · Rust · 고성능 코딩 에이전트 하네스 · 병렬 에이전트·공유 백그라운드 프로세스 · YC S26 · 23,425★ · 오늘 +442★",
+      "stars": 23425,
+      "url": "https://github.com/1jehuang/jcode",
+      "urlLabel": "GitHub",
+      "source": "GitHub API · GitHub Trending"
+    },
+    {
+      "id": "ai-2026-12-22-github-zhu-j-faceonlive-chotu-tts",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-22",
+      "title": "zhu-j-faceonlive/Chotu-TTS (0.99MB ONNX 스트리밍 TTS — CPU 코어 하나로 실시간의 100배, 첫 소리 5ms · 브라우저 WASM · 188★)",
+      "title_en": "zhu-j-faceonlive/Chotu-TTS (a 0.99 MB ONNX streaming TTS — ~100x real time on one CPU core, ~5 ms to first audio, runs in-browser via WASM · 188 stars)",
+      "summary": "보코더까지 포함한 영어 신경 TTS 모델 전체가 0.99MB ONNX 파일 하나인 초소형 스트리밍 모델입니다. GPU 없이 CPU 코어 하나로 실시간의 약 100배로 돌며 첫 단어가 들어온 뒤 몇 ms 만에 소리를 내기 시작해 LLM 음성 에이전트·온디바이스·엣지·오프라인 브라우저(ONNX+WebAssembly)에 맞습니다. Apache-2.0으로 12-20 공개돼 허깅페이스 데모·모델(v0.3)과 파이썬 패키지, 통합 가이드를 제공하며 12-22 기준 188★·포크 3입니다.",
+      "summary_en": "A tiny English neural TTS model — 0.99 MB ONNX including the vocoder — that streams: it needs no GPU, runs about 100x faster than real time on a single CPU core, and starts speaking a few milliseconds after the first words arrive, targeting LLM voice agents, on-device assistants and offline browser use (ONNX + WebAssembly). Released under Apache-2.0 on 12-20 with a Hugging Face demo and v0.3 model, Python package and integration guides, it has 188 stars and 3 forks as of 12-22.",
+      "meta": "Apache-2.0 · 0.99MB ONNX 스트리밍 TTS · CPU 1코어 100x 실시간 · 첫 소리 ~5ms · ONNX+WASM 브라우저 · 12-20 공개 · 188★",
+      "stars": 188,
+      "url": "https://github.com/zhu-j-faceonlive/Chotu-TTS",
+      "urlLabel": "GitHub",
+      "source": "GitHub API"
+    },
+    {
+      "id": "ai-2026-12-22-github-qybaihe-skyphone",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-22",
+      "title": "qybaihe/skyphone (안드로이드 폰 화면을 ChatGPT Skydive에 잇는 Rust CLI — 제로 트랜스코드 H.264 WebRTC · MCP·스킬 설정 · 359★)",
+      "title_en": "qybaihe/skyphone (a Rust CLI that streams your Android phone screen to ChatGPT Skydive — zero-transcode H.264 over WebRTC, one-click MCP and Skill setup · 359 stars)",
+      "summary": "안드로이드 폰·에뮬레이터·아이폰 화면을 하드웨어 인코딩 H.264 제로 트랜스코드 WebRTC로 ChatGPT Skydive 실시간 컴퓨터 유즈 엔진에 보내고, 음성·텍스트 명령을 밀리초 단위 터치로 실행하는 Rust CLI입니다. 해상도 적응 제어와 MCP·Skill 원클릭 설정으로 AI 에이전트가 폰을 조종하게 할 수 있고, MIT/Apache-2.0 이중 라이선스·v0.2.0·공식 사이트 skyphone.dev, 12-20 공개 뒤 12-22 기준 359★·포크 70입니다.",
+      "summary_en": "A Rust CLI that streams an Android phone, emulator or iPhone screen to ChatGPT's Skydive realtime computer-use engine over hardware-encoded, zero-transcode H.264 WebRTC and turns voice or text commands into millisecond touch input. It adds resolution-adaptive control and one-click MCP and Skill setup so AI agents can drive a phone, is dual-licensed MIT/Apache-2.0 at v0.2.0 (skyphone.dev), and has 359 stars and 70 forks since its 12-20 release.",
+      "meta": "MIT/Apache-2.0 · Rust CLI · 안드로이드→ChatGPT Skydive WebRTC · 제로 트랜스코드 H.264 · MCP·스킬 설정 · v0.2.0 · 359★",
+      "stars": 359,
+      "url": "https://github.com/qybaihe/skyphone",
+      "urlLabel": "GitHub",
+      "source": "GitHub API"
+    },
+    {
+      "id": "ai-2026-12-21-claude-opus-5-6-sonnet-5-6",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-21",
+      "title": "Anthropic Claude Opus 5.6 · Sonnet 5.6 + Claude 3D Builds (AA 지능지수 65로 1위 · Terminal-Bench 4.1 73% · 같은 값에 똑똑해진 프론티어 모델)",
+      "title_en": "Anthropic Claude Opus 5.6 & Sonnet 5.6 + Claude 3D Builds (tops the Artificial Analysis Intelligence Index at 65 · Terminal-Bench 4.1 73% · smarter at the same prices)",
+      "summary": "앤트로픽이 Claude Opus 5.6과 Sonnet 5.6을 공개했습니다. 가격은 Opus $4/$20, Sonnet $2/$10(백만 토큰당)으로 5.5와 같고 Sonnet 5.6은 무료 플랜 기본 모델이 됐으며, 시각·공간 지각이 좋아져 대화로 3D 모델을 만들어 3D프린팅·CAD로 내보내는 'Claude 3D Builds' 아티팩트(베타)와 Claude Duet에도 들어갑니다. Artificial Analysis 지능지수 v5.1에서 Opus 5.6(max)이 65로 1위(전 1위 Fable 5.2는 62, Opus 5.5는 55)이고 Terminal-Bench 4.1 73%·FrontierCode-AA 2.0 51%·AutomationBench-AA 92%로 코딩 신기록을 세웠으며, Fable 5.2 수준 지능을 약 10분의 1 비용(작업당 $3.35 vs $32.63)에 냅니다. 생물·사이버·암호학·LLM 사전학습 연구 요청은 이전 모델로 돌리도록 안전장치를 걸었고 Opus 5.6 정식 출시를 일부러 늦췄다고 하며, 12-21~1-3 유료 플랜 사용량을 최대 2배로 올립니다.",
+      "summary_en": "Anthropic released Claude Opus 5.6 and Sonnet 5.6 at unchanged per-token prices (Opus $4/$20, Sonnet $2/$10 per million); Sonnet 5.6 is now the default on the Free plan. Improvements in vision and spatial awareness feed the new beta Claude 3D Builds artifact (design 3D objects in chat and export to CAD or 3D printing) and roll out in Claude Duet. Opus 5.6 (max) takes #1 on the Artificial Analysis Intelligence Index v5.1 at 65 (Fable 5.2: 62, Opus 5.5: 55) and sets coding highs of 73% on Terminal-Bench 4.1, 51% on FrontierCode-AA 2.0 and 92% on AutomationBench-AA, matching Fable 5.2's intelligence at about 10% of the cost per task ($3.35 vs $32.63). Safeguards redirect biology, cyber, cryptography and LLM-pretraining requests to earlier models, the general release of Opus 5.6 was held back to strengthen protections, and paid-plan limits are doubled from Dec 21 to Jan 3.",
+      "meta": "Opus 5.6 $4/$20 · Sonnet 5.6 $2/$10 · 무료 기본 Sonnet 5.6 · 3D Builds 베타 · AA 지능지수 65 1위 · Terminal-Bench 4.1 73% · 1M 문맥 · Fable 5.2 지능을 10% 비용에",
+      "stars": null,
+      "url": "https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6",
+      "urlLabel": "Anthropic",
+      "source": "Anthropic · Artificial Analysis"
+    },
+    {
+      "id": "ai-2026-12-21-openai-gpt-6-2-cyber",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-21",
+      "title": "OpenAI GPT-6.2 Cyber (익스플로잇 발굴·패치 특화 사이버 모델 — ExploitBench Plus 82.7% · 소스 없이 바이너리·펌웨어 패치)",
+      "title_en": "OpenAI GPT-6.2 Cyber (cyber-specialized model for exploit discovery and patching — 82.7% arbitrary code execution on ExploitBench Plus, patches binaries without source)",
+      "summary": "OpenAI가 취약점 발굴·익스플로잇 개발·패치를 하는 사이버 특화 모델 GPT-6.2 Cyber를 Daybreak Red 고객(Amazon Bedrock 포함)에게 제한 공개하고, Daybreak Blue에는 GPT-6 Astra·GPT-6.1 Sol, Red에는 GPT-6.3 Astra를 거부율을 낮춰 확대했습니다. ExploitBench Plus(Chrome 렌더러 임의 코드 실행)에서 82.7%로 Gemini Titanium 63.5%·Mythos 5.2 36.5%를 앞서며 토큰은 5분의 1 이하로 썼고, ExploitGym 78.3%(하드닝 75.4%), Binary ExploitBench 93.3%, RemoteExploitBench 100%(GPT-6.3 Astra는 0%)를 기록했습니다. 소스코드 없이 컴파일된 바이너리·펌웨어를 분석해 직접 패치하고 스스로 에뮬레이터를 만들어 고치는 사례(리눅스 커널·엔터프라이즈 방화벽 원격 루트 체인 등)를 공개했으며, Critical 사이버 등급으로 사전 심사된 고객만 쓸 수 있습니다.",
+      "summary_en": "OpenAI introduced GPT-6.2 Cyber, a cyber-specialized variant of GPT-6.2 Astra for authorized vulnerability discovery, exploit development and patching, available to vetted Daybreak Red customers (including via Amazon Bedrock) while expanding lower-refusal access to GPT-6.3 Astra, GPT-6 Astra and GPT-6.1 Sol. It scores 82.7% arbitrary code execution on ExploitBench Plus versus 63.5% for Gemini Titanium and 36.5% for Mythos 5.2 while using 5x fewer output tokens, 78.3% on ExploitGym (75.4% hardened), 93.3% on Binary ExploitBench and 100% on RemoteExploitBench (GPT-6.3 Astra: 0%). OpenAI showed it analyzing and directly patching compiled binaries and firmware without source, even building emulators to test fixes, and rates it Critical in cybersecurity.",
+      "meta": "OpenAI · 사이버 특화(GPT-6.2 Astra 기반) · ExploitBench Plus 82.7% · ExploitGym 78.3% · Binary ExploitBench 93.3% · Daybreak Red 제한 공개 · Critical 등급",
+      "stars": null,
+      "url": "https://openai.com/index/introducing-gpt-6-2-cyber/",
+      "urlLabel": "OpenAI",
+      "source": "OpenAI · OpenAI System Card"
+    },
+    {
+      "id": "ai-2026-12-21-openai-voyager-gpt-ada",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-21",
+      "title": "OpenAI Voyager · GPT-Ada (칩 설계부터 게임 제작까지 하는 미공개 프론티어 모델 — 사양만으로 64비트 RISC-V 코어 설계 · GDPx 37.1)",
+      "title_en": "OpenAI Voyager & GPT-Ada (an unreleased frontier model for chip design to game building — designs a 64-bit RISC-V core from a spec · GDPx 37.1)",
+      "summary": "OpenAI가 기업·연구기관에 미공개 최전선 모델과 기능을 먼저 주는 파트너 프로그램 Voyager를 발표하고 첫 모델로 GPT-Ada를 공개했습니다. GPT-Ada는 글 사양만으로 참조 코어보다 평균 5.0배 처리량인 64비트 비순차 RISC-V 코어 RTL을 설계(90% 설계가 기준 통과), 엔지니어 한 명이 이틀 만에 내부 프로덕션용 JavaScript 엔진을 완성, GPT-6.3 Astra의 Codex 처리량을 30% 이상 끌어올렸고, Blender 랠리카 장면과 언리얼 게임 2종(CRITTERS·Bite Size Town)을 2주 만에 만들었습니다. GDPx 벤치마크 37.1점으로 Claude Fable 5.2(15.6)의 두 배가 넘고 사이버 Critical·생물/화학 High·AI 자기개선 High 등급이며, Codex·OpenAI API·파트너 플랫폼으로 심사된 파트너만 쓸 수 있습니다(GitHub Copilot 비공개 프리뷰에도 12-21 추가).",
+      "summary_en": "OpenAI launched Voyager, an invite-based program giving select companies and research labs early access to frontier capabilities, with GPT-Ada as its first model. GPT-Ada designed a 64-bit out-of-order RISC-V CPU core in RTL from a written spec (90% of designs met all criteria, averaging 5.0x the reference core's throughput), let one engineer ship an internal JavaScript engine in two days, raised GPT-6.3 Astra's throughput in Codex by over 30%, and built two playable games in two weeks (CRITTERS and Bite Size Town in Unreal). It scores 37.1 on GDPx against 15.6 for Claude Fable 5.2, is rated Critical for cybersecurity and High for bio/chem and AI self-improvement, and is available only to vetted Voyager partners via Codex, the OpenAI API and partner platforms (GPT-Ada also entered private preview in GitHub Copilot on 12-21).",
+      "meta": "OpenAI Voyager 파트너 프로그램 · GPT-Ada 첫 모델 · 64비트 RISC-V 코어 설계(참조의 5.0x) · GDPx 37.1 · Codex·API·GitHub Copilot 비공개 프리뷰 · 사이버 Critical",
+      "stars": null,
+      "url": "https://openai.com/index/voyager/",
+      "urlLabel": "OpenAI",
+      "source": "OpenAI · GitHub Changelog"
+    },
+    {
+      "id": "ai-2026-12-21-world-labs-martel",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-21",
+      "title": "World Labs Martel (한 장의 사진에서 영구적 3D 세계를 직접 생성 — 14B 확산 트랜스포머 · 가우시안 스플랫·PBR 메시)",
+      "title_en": "World Labs Martel (generates persistent 3D worlds directly from a single image — 14B diffusion transformers · Gaussian splats or PBR meshes)",
+      "summary": "월드 랩스가 뷰를 이어 붙이던 Atlas와 달리 처음부터 3D 복셀 격자에 기하를 만들고 외형을 입히는 3D 월드 생성 모델 Martel을 공개했습니다. 한 장의 사진(또는 평면도)에서 10m 블록을 약 1분에 생성하고, 거친 복셀 레이아웃으로 마을·도시 전체를 잇거나 바깥으로 확장하며, 가우시안 스플랫뿐 아니라 재조명 가능한 PBR 메시로도 출력해 표준 3D 도구에서 편집·이동·복제가 됩니다. 기하·외형 모델은 Atlas 가중치에서 시작한 14B 확산 트랜스포머이며, 기술 보고서와 브라우저 데모 7종을 공개했지만 API·가중치·라이선스는 아직 없고 벤치마크 수치도 제시되지 않았습니다.",
+      "summary_en": "World Labs introduced Martel, which generates persistent 3D worlds directly — unlike its view-based Atlas, Martel builds geometry on a voxel grid and then appearance, from a single image or top-down map. It generates a detailed 10-meter block in about a minute, composes or extends whole villages and city streets from a coarse layout, and outputs editable Gaussian splats or relightable PBR triangle meshes that open in standard 3D tools. Its geometry and appearance models are 14-billion-parameter diffusion transformers starting from Atlas weights; World Labs published a technical report and seven browser demos, with no API, weights, license or benchmark numbers yet.",
+      "meta": "World Labs · 3D 직접 생성(뷰 아님) · 14B 확산 트랜스포머 · 가우시안 스플랫/PBR 메시 · 평면도→월드 · 연구 공개(API·가중치 없음)",
+      "stars": null,
+      "url": "https://www.worldlabs.ai/blog/martel",
+      "urlLabel": "World Labs",
+      "source": "World Labs"
+    },
+    {
+      "id": "ai-2026-12-21-subq-savant-1-5",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-21",
+      "title": "SubQ Savant 1.5 (400만 토큰 문맥 · SWE-Atlas-QnA-AA 73.7% 1위 — $0.10/$0.50, 19일 만에 100조 토큰 처리)",
+      "title_en": "SubQ Savant 1.5 (4M-token context · #1 on SWE-Atlas-QnA-AA at 73.7% — $0.10/$0.50, 100T tokens served in 19 days)",
+      "summary": "서브쿼드라틱이 400만 토큰 문맥·장기 에이전트 작업을 겨냥한 Savant 1.5를 공개했습니다. 직전 모델(1.4)과 같은 4,194,304토큰 창과 $0.10 입력/$0.01 캐시/$0.50 출력(백만 토큰) 가격을 유지하면서 툴 호출, 장기 작업 완수, 안정된 용량 기반 저지연을 개선했고 RULER 4M에서 90.8%를 냅니다. Artificial Analysis 측정으로 Coding Agent Index 51.3, SWE-Atlas-QnA-AA 73.7%로 1위(2위 Muse Wonder Full 69%), AA 지능지수는 37이며 작업당 평균 17.2분·$0.91로 느리고 토큰을 많이 쓰는 편이고, 출시 후 19일 만에 25만 사용자에게 100조 토큰을 처리했습니다.",
+      "summary_en": "Subquadratic released SubQ Savant 1.5, a 4M-token-context model for agentic coding and long-horizon work. It keeps Savant 1.4's 4,194,304-token window and $0.10 input / $0.01 cached / $0.50 output per million pricing while improving tool calling, long-horizon completion and latency (RULER at 4M: 90.8%). Artificial Analysis measures a 51.3 Coding Agent Index score and 73.7% on SWE-Atlas-QnA-AA — #1, ahead of Muse Wonder Full at 69% — with an Intelligence Index of 37 but notably slow tasks (17.2 min, $0.91 per task) and very high token use. Subquadratic says it served 100 trillion tokens to 250,000+ users in its first 19 days.",
+      "meta": "Subquadratic API 전용 · 4M 문맥 · SWE-Atlas-QnA-AA 73.7% 1위 · AA 지능지수 37 · Coding Agent Index 51.3 · $0.10/$0.50 · 19일간 100조 토큰 · 작업당 17.2분(느림)",
+      "stars": null,
+      "url": "https://subq.ai/subq-savant-1-5",
+      "urlLabel": "Subquadratic",
+      "source": "Subquadratic · Artificial Analysis"
+    },
+    {
+      "id": "ai-2026-12-21-reflection-beam-2-0-base",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-21",
+      "title": "Reflection AI Beam 2.0 Base (839B·39B 활성 MoE 사전학습 완료 — 비정렬 베이스라 Trusted Access Program 게이트 공개)",
+      "title_en": "Reflection AI Beam 2.0 Base (839B/39B-active MoE finishes pretraining — gated via Trusted Access Program because the raw base is unaligned)",
+      "summary": "리플렉션이 Beam 1.0(501B/23B)의 후속인 839B 총량·39B 활성 MoE 베이스 모델 Beam 2.0 Base의 사전학습을 마치고, 기업·연구팀이 자사 데이터로 포스트트레이닝할 수 있도록 신청제 Trusted Access Program(TAP) 접수를 열었습니다. 30.7조 토큰·32K 문맥으로 학습돼 Beam 1.0 Base 대비 사전학습 컴퓨트 효율이 2배이고 멀티토큰 예측으로 RL·추론 롤아웃이 30~50% 빨라졌습니다. 정렬이 없는 베이스 모델이라 Apache 2.0이 아닌 별도 독점 라이선스이고 가중치는 내년 초 정식 Beam 2.0(완성판은 Apache 2.0 예정) 공개와 안전 심사 뒤 승인된 팀에만 제공되며, 파생 모델 가중치·데이터 소유권은 고객에게 있습니다.",
+      "summary_en": "Reflection AI finished pretraining Beam 2.0 Base, an 839B-parameter MoE that activates 39B per token, and opened applications through its Trusted Access Program for vetted enterprises that want to post-train it on their own data. Trained on 30.7 trillion tokens at 32K context, it doubles Beam 1.0 Base's pretraining compute efficiency and speeds RL and inference rollouts 30–50% via multi-token prediction. Because the raw base is unaligned, it will not be released under Apache 2.0: approved partners get proprietary-licensed weights early next year after safety reviews, while the finished Beam 2.0 is still planned as permissive — and customers own their post-trained derivative weights.",
+      "meta": "Reflection AI · 839B/39B MoE 베이스 · 30.7T 토큰 · Beam 1.0 대비 사전학습 효율 2x · 멀티토큰 예측 RL 30~50% 빠름 · TAP 신청제(독점 라이선스) · 완성판은 Apache 2.0 예정",
+      "stars": null,
+      "url": "https://reflection.ai/blog/beam2-base-access",
+      "urlLabel": "Reflection AI",
+      "source": "Reflection AI · VentureBeat"
+    },
+    {
+      "id": "ai-2026-12-21-liquid-ai-lfm3-dflash2",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-21",
+      "title": "Liquid AI LFM3-DFlash2 (엣지 추측 디코딩 드래프터 — M5 Max 1,353 tok/s · 갤럭시 S26 울트라 178 tok/s, 최대 4.5배)",
+      "title_en": "Liquid AI LFM3-DFlash2 (speculative-decoding drafters for edge LFM3 — 1,353 tok/s on M5 Max, 178 tok/s on Galaxy S26 Ultra, up to 4.5x)",
+      "summary": "리퀴드 AI가 LFM3-1.7B와 LFM3-VL-2B용 추측 디코딩 드래프터 LFM3-DFlash2(각 3.388억 파라미터, 한 번에 15토큰 초안)를 허깅페이스에 공개했습니다. 후보들을 확률 점수 기반 나무(tree)로 묶어 타깃 모델이 한 번의 전방 패스로 검증하고, 샘플링 분포는 타깃 단독과 똑같이 유지합니다. M5 Max에서 4비트 LFM3-1.7B가 1,353 tok/s(3.4배, VL-2B 1,283), 갤럭시 S26 울트라 NPU에서 178 tok/s(4.5배, VL-2B 195)를 냈고 Apple 실리콘용 최소 추론 엔진 `lfm3-metal`도 함께 공개했으며 수치는 제조사 자체 측정입니다.",
+      "summary_en": "Liquid AI released LFM3-DFlash2, speculative-decoding drafters for the 4-bit LFM3-1.7B and LFM3-VL-2B edge models (338.8M parameters each, drafting 15 tokens per pass). They build a probability-scored tree of candidate tokens that the target verifies in a single forward pass while preserving the target's sampling distribution. With Liquid's new minimal Apple-silicon engine (`lfm3-metal`), LFM3-1.7B reaches 1,353 tok/s on an Apple M5 Max (3.4x) and 178 tok/s on a Galaxy S26 Ultra NPU (4.5x), with VL-2B at 1,283 and 195 tok/s. All figures are vendor-run and the drafters are on Hugging Face.",
+      "meta": "Liquid AI · 추측 디코딩 드래프터(338.8M) · LFM3-1.7B/VL-2B용 · M5 Max 1,353 tok/s(3.4x) · S26 울트라 178 tok/s(4.5x) · lfm3-metal 엔진 · HF 공개 · 자체 측정",
+      "stars": null,
+      "url": "https://www.liquid.ai/blog/lfm3-dflash2",
+      "urlLabel": "Liquid AI",
+      "source": "Liquid AI · Hugging Face Blog"
+    },
+    {
+      "id": "ai-2026-12-21-shanghai-ai-lab-sage-a1-5-27b",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-21",
+      "title": "Shanghai AI Lab Sage-A1.5-27B (Apache 2.0 덴스 27B 연구 에이전트 — GAIA 93.2·DeepSWE 61.1 · 서브에이전트 위임 모드)",
+      "title_en": "Shanghai AI Lab Sage-A1.5-27B (Apache-2.0 dense 27B research agent — GAIA 93.2, DeepSWE 61.1 · subagent orchestration mode)",
+      "summary": "상하이 AI 랩(InternScience)이 Qwen3.8-27B와 자체 Sage-A1.5를 바탕으로 만든 27B 덴스 연구 에이전트 모델을 Apache 2.0으로 공개했습니다. 262,144토큰 네이티브 문맥(YaRN으로 524,288까지)에 SGLang·vLLM 서빙 레시피를 제공하고, 연구 질문을 독립 하위 과제로 쪼개 별도 문맥의 서브에이전트에 병렬 위임하는 '에이전틱 오케스트레이션'과 증거를 대조해 계획을 고치는 '검증 모드'(둘 다 기본 꺼짐)를 갖췄습니다. 자체 평가로 GAIA 93.2, BrowseComp 85.6, DeepSWE 61.1(Qwen3.8-27B 베이스 42.2), SWE-bench Pro 62.9를 기록했지만 35B MoE Sage-A1.5(GAIA 95.2)가 17개 항목 중 6개에서 27B를 앞서고 독립 검증은 아직 없습니다.",
+      "summary_en": "Shanghai AI Laboratory's InternScience team released Sage-A1.5-27B, a dense 27B research-agent model under Apache 2.0, built on Qwen3.8-27B and its larger Sage-A1.5 sibling. It has a native 262,144-token context (524,288 with YaRN) with SGLang/vLLM recipes, plus optional Agentic Orchestration (splits a question into parallel subagent tasks, each with its own context) and Verification Mode (checks evidence and revises its plan). Lab-reported scores are GAIA 93.2, BrowseComp 85.6, DeepSWE 61.1 (base: 42.2) and SWE-bench Pro 62.9 — though the 35B MoE Sage-A1.5 (GAIA 95.2) still beats it on 6 of 17 rows, and no independent evaluation exists yet.",
+      "meta": "Apache 2.0 · 27B 덴스 · Qwen3.8-27B 기반 · 256K 문맥(YaRN 512K) · 서브에이전트 오케스트레이션 · GAIA 93.2(자체 보고) · DeepSWE 61.1 · SGLang/vLLM",
+      "stars": null,
+      "url": "https://huggingface.co/InternScience/Sage-A1.5-27B",
+      "urlLabel": "Hugging Face",
+      "source": "Shanghai AI Lab (InternScience) · Hugging Face"
+    },
+    {
+      "id": "ai-2026-12-21-earendil-pi-roam",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-21",
+      "title": "Earendil Pi Roam (여러 사용자가 함께 에이전트 앱을 만들고 실행하는 오픈소스 에이전트 OS — 퍼블릭 알파 · $25M 시드)",
+      "title_en": "Earendil Pi Roam (open-source agentic OS for building and running multiplayer agent apps — public alpha · $25M seed)",
+      "summary": "Pi CLI 하네스를 만든 비엔나의 Earendil이 여러 사람이 에이전트 애플리케이션을 함께 만들고 공유·실행하는 오픈소스(MIT) '에이전트 운영체제' Pi Roam을 퍼블릭 알파로 공개하고 USV·Accel·Balderton이 이끄는 2,500만 달러 시드를 유치했습니다. 각자 기기에서 서버를 돌리거나 Radius 연결 서비스로 원격 접속해 브라우저·데스크톱에서 역할별 권한(Viewer~Admin)으로 협업하고, 코딩 앱도 플러그인 하나일 만큼 에이전트가 새 플러그인·앱(캘린더, 이슈 트래커, 게임 등)을 스스로 만듭니다. Pi Durable은 주 240만 회 다운로드되며 Pi 저장소는 12.8만★, 다만 알파에는 아직 샌드박싱이 없습니다.",
+      "summary_en": "Earendil, the Vienna PBC behind the minimalist Pi harness, released Pi Roam in public alpha — an MIT-licensed 'agentic operating system' where multiple people build, share and run agentic apps on hardware they control — alongside a $25M seed led by USV, Accel and Balderton. Users run a Pi server locally or reach it remotely via Radius and collaborate in desktop or browser with roles from Viewer to Admin; the coding app is just a plugin, and agents can write new plugins and apps (calendars, issue trackers, games). Pi Durable is downloaded 2.4 million times a week and the Pi repo has ~128k stars, though the alpha has no sandboxing yet.",
+      "meta": "오픈소스(MIT) · 퍼블릭 알파 · 멀티플레이어 에이전트 OS · 로컬 서버/Radius 원격 · 역할 권한 · 에이전트가 플러그인 작성 · $25M 시드 · Pi 128,082★",
+      "stars": 128082,
+      "url": "https://techcrunch.com/2026/12/21/earendil-releases-pi-roam-an-open-source-agentic-operating-system/",
+      "urlLabel": "TechCrunch",
+      "source": "TechCrunch · GitHub API · Earendil"
+    },
+    {
+      "id": "ai-2026-12-21-vllm-sr-recipes",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-21",
+      "title": "vLLM Semantic Router recipes (에이전트 턴마다 알맞은 모델로 돌리는 원클릭 라우팅 레시피 9종 — 하네스 7종 지원)",
+      "title_en": "vLLM Semantic Router recipes (one-command agent routing: 9 ready-to-run recipes across 7 agent harnesses)",
+      "summary": "vLLM 팀이 에이전트 세션의 매 턴을 Free~Max 5단계 모델 중 알맞은 곳으로 보내는 라우팅 레시피 사이트 recipes.vllm-sr.ai를 열었습니다. 소프트웨어 엔지니어링·연구·프라이빗 어시스턴트 등 5개 분야 9개 레시피가 있고, `vllm-sr serve --recipe` 한 줄로 라우터·결정 모델·대시보드가 떠서 오픈웨이트(로컬 vLLM)·폐쇄 모델·하이브리드 중 골라 Claude Code·Codex·OpenCode·OpenClaw·Antigravity·DeepSeek Harness·Pi 7개 하네스에 원클릭으로 연결합니다. 엔진 모드로는 결정 모델 18종을 단독으로 띄워 가드레일·의도 분류·답변 평가에 쓸 수 있습니다.",
+      "summary_en": "The vLLM Semantic Router team launched recipes.vllm-sr.ai, a catalog of nine ready-to-run routing recipes that send each turn of an agent session to the right model or thinking level across five tiers from Free to Max. One command (`vllm-sr serve --recipe software-engineering`) starts the router, its decision model and a dashboard, with Open Weights (local vLLM), Closed Models or Hybrid AI presets, and one-command connections to seven harnesses — Claude Code, Codex, OpenCode, OpenClaw, Antigravity, DeepSeek Harness and Pi. Engine mode serves 18 open decision models standalone for guardrails, moderation, intent and answer scoring.",
+      "meta": "vLLM Semantic Router · 9개 라우팅 레시피 · Free~Max 5단계 · 오픈웨이트/폐쇄/하이브리드 · 하네스 7종 원클릭 · 엔진 모드 결정 모델 18종 · 오픈소스",
+      "stars": null,
+      "url": "https://vllm.ai/blog/2026-12-21-vllm-sr-recipes",
+      "urlLabel": "vLLM Blog",
+      "source": "vLLM Blog · recipes.vllm-sr.ai"
+    },
+    {
+      "id": "ai-2026-12-21-shopify-shell",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-21",
+      "title": "Shopify Shell (AI 에이전트 팀이 가맹점 맞춤 앱·페이지·자동화를 만들어 주는 실험 앱 — 전 플랜 포함, Mac·웹)",
+      "title_en": "Shopify Shell (experimental app where a team of AI agents builds custom software for merchants — included on every plan, Mac and web)",
+      "summary": "쇼피파이가 실험 조직 Shopify Labs의 첫 제품으로 AI 에이전트 팀이 가맹점용 맞춤 소프트웨어를 만들어 주는 Shell을 공개했습니다. 상품·주문·고객 같은 핵심 페이지를 살아 있는 스토어 데이터 위에서 다시 만들고 업무를 일정대로 자동화하며, 변경은 기본적으로 초안에 올려 검토한 뒤 배포합니다. 모든 Shopify 플랜에 포함되고 Mac 앱과 shell.app 웹에서 쓸 수 있으며 체크아웃·결제·호스팅은 기존 Shopify 인프라를 그대로 쓰고 Sidekick 등 다른 에이전트와 함께 동작합니다.",
+      "summary_en": "Shopify launched Shell, the first product from its experimental Shopify Labs unit: a team of AI agents builds custom apps, pages and automations for merchants. Agents build on live store data, reshape the Products, Orders and Customers pages and take on scheduled work; changes are staged as drafts for review by default. It is included with every Shopify plan on Mac and at shell.app, and every business remains a Shopify store using the same checkout, payments and hosting, working alongside Sidekick and other agents.",
+      "meta": "Shopify Labs 실험 앱 · AI 에이전트가 맞춤 앱·페이지·자동화 작성 · 초안 검토 후 배포 · 전 Shopify 플랜 포함 · Mac·웹(shell.app) · 실결제·호스팅은 Shopify 인프라",
+      "stars": null,
+      "url": "https://www.shopify.com/news/introducing-shell",
+      "urlLabel": "Shopify News",
+      "source": "Shopify"
+    },
+    {
+      "id": "ai-2026-12-21-google-antigravity-mobile",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-21",
+      "title": "Google Antigravity Android·iOS 앱 (코딩 에이전트를 폰에서 시작·감시·승인 — 원격 에이전트·원격 제어 · 무료 포함)",
+      "title_en": "Google Antigravity for Android & iOS (start, monitor and approve coding agents from your phone — Remote Agents and Remote Control, free tier included)",
+      "summary": "구글이 코딩 에이전트 관리 도구 Antigravity의 네이티브 Android·iOS 앱을 냈습니다. Google이 관리하는 클라우드 샌드박스에서 GitHub 저장소를 골라 에이전트를 돌리는 '원격 에이전트'(무료 플랜 포함 모든 개인 플랜에서 사용량 제한 내 가능)와 데스크톱/CLI와 암호화 WebRTC로 연결해 폰에서 조종하는 '원격 제어'가 있고, 실행 상태 대시보드·코드 diff 검토·터미널 명령 승인·잠금 화면 푸시 알림을 지원합니다. EEA·영국·스위스에서는 제공되지 않고 Gemini Enterprise 계정은 모바일에서 쓸 수 없습니다.",
+      "summary_en": "Google released native Android and iOS (and iPadOS) apps for Antigravity, its agent mission-control tool. Users can kick off tasks from connected GitHub repos in Google-managed cloud sandboxes (Remote Agents, available on all personal plans including Free within limits) or steer a paired desktop/CLI host over encrypted WebRTC (Remote Control), with a status dashboard, syntax-highlighted diffs, one-handed approvals and lock-screen push alerts. The app is available wherever Antigravity is supported except the EEA, UK and Switzerland, and Gemini Enterprise accounts are not eligible on mobile.",
+      "meta": "Google Antigravity 모바일(Android·iOS/iPadOS) · 원격 에이전트(클라우드 샌드박스) · 원격 제어(WebRTC, 데스크톱/CLI 페어링) · 무료 플랜 포함 · EEA·영국·스위스 제외",
+      "stars": null,
+      "url": "https://antigravity.google/blog/antigravity-mobile/",
+      "urlLabel": "Google Antigravity Blog",
+      "source": "Google Antigravity"
+    },
+    {
+      "id": "ai-2026-12-21-meta-muse-network",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-21",
+      "title": "Meta Muse Network (믿는 사람의 Muse끼리 직접 일정·약속을 조율하는 에이전트 간 네트워크 — VM 간 E2E 암호화·심사 에이전트)",
+      "title_en": "Meta Muse Network (agent-to-agent network where trusted people's Muses coordinate plans directly — VM-to-VM E2E encryption and a reviewer agent)",
+      "summary": "Meta가 서로 믿는 사람의 개인 에이전트 Muse끼리 연결돼 약속·일정 같은 잔무를 대신 조율하는 Muse Network를 출시했습니다. 각 Muse는 자기 VM에 머물고 상대 Muse와 서버 중계 없이 종단간 암호화 채널로 직접 대화하며, 연결마다 공유 규칙을 둬 상대에게는 가능한 시간(무료/바쁨)만 알리고 내 캘린더는 보여주지 않는 식으로 동작합니다. 메시지를 읽는 에이전트는 보낼 수 없고 별도 심사 모델이 규칙과 요청을 대조해 승인한 초안만 나가며, Muse 앱 Network 탭에서 시작해 Facebook 친구·Instagram 맞팔 관계가 있어야 연결되고 WhatsApp에도 들어올 예정입니다.",
+      "summary_en": "Meta launched Muse Network, which connects your Muse to the Muses of people you trust so the agents can coordinate plans, schedules and follow-ups directly. Each Muse stays in its own VM and talks to the other over an end-to-end encrypted channel with no server in the middle, under per-connection sharing rules — for example exposing only free/busy rather than a full calendar. The agent that reads an incoming message cannot send: a separate reviewer model checks every proposed reply against your rules and request, and connections require a Facebook friendship or Instagram mutual follow, starting from the Muse app's Network tab (coming to WhatsApp).",
+      "meta": "Meta Muse · 에이전트 간 네트워크 · VM 간 E2E 암호화(서버 중계 없음) · 연결별 공유 규칙 · 심사 모델이 발신 검사 · Facebook/Instagram 인증 · WhatsApp 예정",
+      "stars": null,
+      "url": "https://muse.ai/blog/how-we-built-muse-network",
+      "urlLabel": "Muse Blog",
+      "source": "Meta · Muse Blog"
+    },
     {
       "id": "ai-2026-12-19-prime-intellect-intellect-4",
       "cat": "open-weight",
