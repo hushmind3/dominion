@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-22T21:35:00+09:00",
-  "checkedWindow": "2026-12-02 ~ 12-22 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 마지막을 2026-12-22 21:20 KST에 조회했습니다(이번 갱신은 2026-12-22 21:35 KST 기준, 신규 10건 — Moonshot Kimi K3.2 Flash, Tencent Hy World 3, Grok Build CLI 클라우드 에이전트, Amazon×Instinct Alexa for Shopping MCP, OpenRouter :tee 암호화 추론·Verified ZDR, NVIDIA/NOCA, kalil0321/reverse-api-engineer, sickn33/agentic-awesome-skills, google-research/harness2, HKUDS/Vibe-Trading 추가). 직전 12-22 09:35 KST 회차 이후 12-22 11시 Kimi K3.2 Flash(문샷)와 오후 6시 Hy World 3(텐센트 혼원), 12-22 오전 Grok Build CLI 클라우드 에이전트(xAI, 12-21 22:36 UTC)가 나왔고, 12-21 밤(한국 시간) Amazon·Instinct 쇼핑 제휴와 OpenRouter :tee 암호화 추론·Verified ZDR을 더했습니다. GitHub 급상승 5건은 12-22 21시 GitHub 일간 트렌딩(1·4·6·7·9위)과 GitHub API에서 확인했습니다. 12-22에 다시 도는 YandexGPT 4(2024-10 공개)·LongCat-2.0(6-30 공개)·Qwen3.5(2월 공개)·DeepSeek 3FS 논문(12-18)은 새 소식이 아니어서 제외했고, LLM-jp-Moshi-v1.1(프로토타입)·NVIDIA garak(기존 도구)·google/GNM(3D 인체 형상 모델)도 제외했습니다. 모델 성능 수치는 각 발표자 또는 Artificial Analysis가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "generatedAt": "2026-12-23T09:20:00+09:00",
+  "checkedWindow": "2026-12-02 ~ 12-23 KST",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 마지막을 2026-12-23 09:15 KST에 조회했습니다(이번 갱신은 2026-12-23 09:20 KST 기준, 신규 15건 — Zyphra ZONOS3-Small, APUS Reflex 4, Ant Group Ichnia-base, Google DeepMind 실시간 보안 감독 에이전트, Claude Resumable Messages, Ideogram 4.6 Layerize, Perplexity Computer 온디맨드 GPU, Grok Bot iMessage, Cognition Devin iOS, ChatGPT for Financial Services 업데이트, google/skills, alibaba/open-code-review, MengTo/Skills, UI UX Pro Max, transitions.dev 추가). 직전 12-22 21:35 KST 회차 이후(12-22 21:35~12-23 09:10 KST) 새 소식 중 오픈웨이트 모델 3건(Zyphra ZONOS3-Small, APUS Reflex 4, Ant Group Ichnia-base)과 툴 7건(DeepMind 보안 감독 에이전트는 12-21 공개·12-22 확산, Claude Resumable Messages, Ideogram 4.6 Layerize, Perplexity Computer 온디맨드 GPU, Grok Bot iMessage, Cognition Devin iOS, ChatGPT for Financial Services 업데이트)을 더했습니다. GitHub 급상승 5건은 12-23 09시 GitHub 일간 트렌딩(5·9·11·14·17위)과 GitHub API에서 확인했습니다. 새 소식이 아니거나 범위 밖인 항목은 제외했습니다: DeepSeek V4.1 Flash 1214(12-14 공개), LongCat-2.5(11-10 공개), Qwen3.5(2월 공개), Flint 1.1(12-02), Mistral Voxtral 3.1(12-21), apple/FLiTo·Meta DeFormer(12-15), Mistral Discovery·OpenAI safety case·Anthropic 자율개선 파일럿·미 의회 수출통제법(정책·안전·조직 글), GNM(3D 인체 모델)·NVIDIA garak(기존 도구)·deepseek-ai/3FS·Deep-Live-Cam(기존 도구)은 지난 회차 제외를 유지했습니다. 모델 성능 수치는 각 발표자 자체 측정이 많아 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -574,9 +574,389 @@
       "name": "OpenRouter Blog",
       "url": "https://openrouter.ai/blog/announcements/verified-zdr/",
       "note": "Verified ZDR 출시 공지 — 분기 독립 감사·127개 모델(12-21)"
+    },
+    {
+      "name": "Zyphra",
+      "url": "https://www.zyphra.com/our-work/zonos3-small",
+      "note": "ZONOS3-Small 공개 — 61B/3.9B 활성 Apache 2.0 오디오-언어 MoE(12-22)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/Zyphra/ZONOS3-Small",
+      "note": "ZONOS3-Small 모델 카드·가중치 — Apache 2.0·베이스 체크포인트(12-22)"
+    },
+    {
+      "name": "GitHub",
+      "url": "https://github.com/Zyphra/ZONOS3-Small",
+      "note": "ZONOS3-Small 추론 엔진·OpenAI 호환 서버·학습 데이터 인덱스(12-22)"
+    },
+    {
+      "name": "Alteroid",
+      "url": "https://alteroid.com/zonos3-small-zyphra-audio-model/",
+      "note": "ZONOS3-Small 보도 — TTS WER·ASR·MMAU 수치(12-23)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/apus-ailab/APUS-Reflex4-10M",
+      "note": "APUS Reflex 4 가중치 — Qwen4-35B-A3B 기반·1,000만 문맥·Apache 2.0(12-22)"
+    },
+    {
+      "name": "智东西",
+      "url": "https://www.zhidx.com/p/622896.html",
+      "note": "Reflex 4 상세 — 결정 헤드·루프 트랜스포머·FlashKV·벤치마크(12-22)"
+    },
+    {
+      "name": "中国经济网",
+      "url": "http://www.ce.cn/cysc/newmain/yc/jsxw/202612/t20261222_3338645.shtml",
+      "note": "Reflex 4 보도 — 16GB Mac·1,000만 문맥 언급(12-22 19:33 CST)"
+    },
+    {
+      "name": "AskWhys",
+      "url": "https://www.askwhys.com/apus-reflex-4-specs-10m-context-vram-access-guide/",
+      "note": "Reflex 4 스펙·VRAM 가이드(12-22)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/AQ-MedAI/Ichnia",
+      "note": "Ichnia-base 모델 카드 — Qwen3.6-35B-A3B 기반·Apache 2.0·벤치마크(12-22)"
+    },
+    {
+      "name": "GitHub",
+      "url": "https://github.com/AQ-MedAI/Ichnia",
+      "note": "Ichnia 에이전트 런타임·궤적 데이터셋·arXiv 2612.34550(12-22)"
+    },
+    {
+      "name": "Bitwidth",
+      "url": "https://bitwidth.ai/articles/hugging-face-daily-digest-dec-22-2026",
+      "note": "Ichnia-base HF 공개 시각 12-21 19:18 UTC·BF16 72GB(12-22)"
+    },
+    {
+      "name": "Google DeepMind",
+      "url": "https://deepmind.google/blog/bringing-real-time-security-oversight-to-ai-agents/",
+      "note": "보안 감독 에이전트 초기 평가·Gray Swan 테스트(12-21)"
+    },
+    {
+      "name": "Google DeepMind",
+      "url": "https://deepmind.google/documents/63/SecurityOversightAgent.pdf",
+      "note": "Security Oversight Agent 기술 백서(12-21)"
+    },
+    {
+      "name": "dev.to (HIROKI II)",
+      "url": "https://dev.to/hiroki-ii-ai/ai-daily-digest-december-23-2026-deepmind-guards-agents-in-real-time-openai-publishes-a-safety-2ini",
+      "note": "12-23 다이제스트 — DeepMind·OpenAI safety case·Mistral Discovery·ChatGPT 금융(12-22/23)"
+    },
+    {
+      "name": "Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/resumption",
+      "note": "Resumable Messages 베타 문서 — resumption-2026-10-08·토큰·과금(12-22)"
+    },
+    {
+      "name": "Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/release-notes/overview",
+      "note": "2026-12-22 Resumable Messages 베타 릴리스 노트"
+    },
+    {
+      "name": "Unite.AI",
+      "url": "https://www.unite.ai/anthropic-launches-resumable-messages-beta-for-long-api-responses/",
+      "note": "Resumable Messages 상세 보도(12-22)"
+    },
+    {
+      "name": "Ideogram API Docs",
+      "url": "https://developer.ideogram.ai/api-reference/images/layerize/ideogram-4-6",
+      "note": "Ideogram 4.6 Layerize API 레퍼런스(12-22)"
+    },
+    {
+      "name": "Digg",
+      "url": "https://digg.com/ai/wwz2hl91",
+      "note": "Layerize 출시 — 최대 130레이어·$0.04+$0.03(12-22)"
+    },
+    {
+      "name": "Runware",
+      "url": "https://runware.ai/docs/models/ideogram-4-6-layerize",
+      "note": "Layerize 가격·출력 스펙(12-22)"
+    },
+    {
+      "name": "Perplexity (X)",
+      "url": "https://x.com/perplexity_ai/status/2135463296618938651",
+      "note": "Perplexity Computer 온디맨드 GPU 공지(12-22)"
+    },
+    {
+      "name": "Crypto Briefing",
+      "url": "https://cryptobriefing.com/perplexity-computer-on-demand-gpus/",
+      "note": "온디맨드 GPU 보도 — Modal·Max·지출 상한(12-22)"
+    },
+    {
+      "name": "AlphaSignal",
+      "url": "https://alphasignal.ai/news/perplexity-computer-now-lets-you-rent-gpus-to-fine-tune-ai-models",
+      "note": "GPU 상세 — Modal·체크포인트·크레딧(12-22)"
+    },
+    {
+      "name": "9to5Mac",
+      "url": "https://9to5mac.com/2026/12/22/grok-bot-imessage-group-chats/",
+      "note": "Grok Bot iMessage·그룹 채팅 보도(12-22)"
+    },
+    {
+      "name": "tao.media",
+      "url": "https://www.tao.media/grok-bot-adds-imessage-group-planning-polls-and-direct-texting/",
+      "note": "Grok Bot iMessage 폴·예약 데모(12-22)"
+    },
+    {
+      "name": "Grok Bot (X)",
+      "url": "https://x.com/bot/status/2135437161763844393",
+      "note": "Grok Bot iMessage 발표(12-22)"
+    },
+    {
+      "name": "TechCrunch",
+      "url": "https://techcrunch.com/2026/12/22/cognition-brings-its-ai-coding-agent-devin-to-iphone-and-ipad/",
+      "note": "Cognition Devin iOS·Android 오픈 테스트·가격(12-22)"
+    },
+    {
+      "name": "OpenAI",
+      "url": "https://openai.com/index/chatgpt-financial-services-updates/",
+      "note": "ChatGPT for Financial Services 업데이트 — GPT-6.3 Astra·검색 인덱스·LSEG·Grata(12-22)"
+    },
+    {
+      "name": "Communeify",
+      "url": "https://www.communeify.com/en/blog/ai-daily-2026-12-23/",
+      "note": "12-23 다이제스트 — Ideogram Layerize·ChatGPT 금융·Claude API·Devin iOS·Perplexity GPU(12-23)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/google/skills",
+      "note": "google/skills 26,713★·2,231 포크·Apache-2.0(2026-12-23 09:15 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/alibaba/open-code-review",
+      "note": "alibaba/open-code-review 59,977★·4,652 포크·Apache-2.0·v1.15.0(2026-12-23 09:15 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/MengTo/Skills",
+      "note": "MengTo/Skills 13,143★·1,398 포크·MIT(2026-12-23 09:15 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/nextlevelbuilder/ui-ux-pro-max-skill",
+      "note": "ui-ux-pro-max-skill 167,301★·17,500 포크·MIT(2026-12-23 09:15 KST 조회)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/Jakubantalik/transitions.dev",
+      "note": "transitions.dev 7,445★·355 포크(2026-12-23 09:15 KST 조회)"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-23-github-google-skills",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-23",
+      "title": "google/skills (구글 제품·Google Cloud 공식 에이전트 스킬 251개 — `npx skills add google/skills` · 26,713★ · 오늘 +117★)",
+      "title_en": "google/skills (Google's official Agent Skills for Google products and Google Cloud — 251 SKILL.md files, `npx skills add google/skills` · 26,713 stars, +117 today)",
+      "summary": "구글이 자사 제품·Google Cloud용 에이전트 스킬(SKILL.md)을 한데 모은 google/skills 저장소를 운영 중입니다. IAM 인증·Cloud 온보딩·솔루션 아키텍처, 에이전트 플랫폼·GKE 추론·AlloyDB RAG·멀티에이전트 보안 같은 스킬 251개가 SKILL.md로 들어 있고, `npx skills add google/skills`로 원하는 스킬과 대상 에이전트(Claude Code·Codex·Cursor 등)를 골라 설치하며 `npx skills update`로 갱신합니다. Apache-2.0이고 12-22 갱신 후 12-23 GitHub 일간 트렌딩 5위(오늘 +117★), 누적 26,713★·포크 2,231입니다.",
+      "summary_en": "google/skills collects Google's Agent Skills — SKILL.md files for Google products and Google Cloud — in one Apache-2.0 repository. Its 251 skills cover IAM auth, Cloud onboarding, solution architecture, agent-platform tooling, GKE inference, AlloyDB RAG, multi-agent security and more; `npx skills add google/skills` lets you pick skills and target agents (Claude Code, Codex, Cursor and others), and `npx skills update` refreshes them. Updated on 12-22, it was #5 on GitHub daily trending on 12-23 with +117 stars today, 26,713 stars and 2,231 forks.",
+      "meta": "Apache-2.0 · 구글 공식 Agent Skills 저장소 · SKILL.md 251개 · Google Cloud·AI/ML·개발자 스킬 · npx skills add google/skills · 12-23 트렌딩 5위 · 26,713★ · 오늘 +117★",
+      "stars": 26713,
+      "url": "https://github.com/google/skills",
+      "urlLabel": "GitHub",
+      "source": "GitHub API · GitHub Trending"
+    },
+    {
+      "id": "ai-2026-12-23-github-alibaba-open-code-review",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-23",
+      "title": "alibaba/open-code-review (알리바바 Open Code Review — 결정적 파이프라인+LLM 에이전트 하이브리드 코드리뷰 · Go · 59,977★)",
+      "title_en": "alibaba/open-code-review (Alibaba's Open Code Review — a hybrid of deterministic pipelines and an LLM agent for line-level code review, Go · 59,977 stars)",
+      "summary": "알리바바가 사내 규모에서 검증한 코드리뷰 도구 Open Code Review를 Apache-2.0으로 공개했습니다. 리뷰할 파일 선별·연관 파일 묶음·규칙 매칭·코멘트 위치 보정을 결정적 엔진이 맡고 LLM 에이전트는 동적 판단과 문맥 검색만 하는 하이브리드라, 큰 변경분에서 파일을 건너뛰거나 줄 번호가 어긋나는 문제를 줄였습니다. NPE·스레드 안전성·XSS·SQL 인젝션 등 다국어 룰셋과 라인 단위 코멘트를 내장하고 OpenAI·Anthropic 호환 모델을 쓰며, Claude Code·Codex·Cursor·Antigravity·Kimi Code용 스킬(`npx skills add alibaba/open-code-review`)과 `ocr` CLI를 제공합니다. 12-22 v1.15.0 릴리스 후 12-23 일간 트렌딩 9위(오늘 +63★), 누적 59,977★·포크 4,652입니다.",
+      "summary_en": "Alibaba open-sourced Open Code Review (Apache-2.0), a code-review tool battle-tested at its own scale. A hybrid design keeps hard constraints deterministic — which files to review, how to bundle related files, rule matching and comment-position correction — while an LLM agent handles dynamic judgment and context retrieval, cutting missed files and drifting line numbers on large changesets. It ships multi-language rules (NPE, thread safety, XSS, SQL injection) with line-level comments, works with OpenAI- and Anthropic-compatible models, and offers skills for Claude Code, Codex, Cursor, Antigravity and Kimi Code (`npx skills add alibaba/open-code-review`) plus an `ocr` CLI. After v1.15.0 shipped on 12-22 it was #9 on GitHub daily trending on 12-23 with +63 stars today, 59,977 stars and 4,652 forks.",
+      "meta": "Apache-2.0 · Go · 알리바바 코드리뷰 도구 · 결정적 파이프라인+LLM 에이전트 하이브리드 · 라인 단위 코멘트 · NPE·스레드안전·XSS·SQLi 룰셋 · Claude Code/Codex/Cursor/Antigravity/Kimi Code · v1.15.0(12-22) · 59,977★ · 오늘 +63★",
+      "stars": 59977,
+      "url": "https://github.com/alibaba/open-code-review",
+      "urlLabel": "GitHub",
+      "source": "GitHub API · GitHub Trending"
+    },
+    {
+      "id": "ai-2026-12-23-github-mengto-skills",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-23",
+      "title": "MengTo/Skills (DesignCode의 디자이너·빌더용 에이전트 스킬 — 랜딩페이지·3D·게임 제작 · 13,143★ · 오늘 +920★)",
+      "title_en": "MengTo/Skills (DesignCode's agent skills for designers and builders — landing pages, 3D scenes and games · 13,143 stars, +920 today)",
+      "summary": "DesignCode의 Meng To가 자신의 랜딩페이지·게임·필름을 만들며 뽑은 SKILL.md 스킬을 MIT로 공개했습니다. 커서를 따라오는 3D 로봇과 유리버튼 빗방울, 잉크 드로잉 호버 애니메이션, 인터랙티브 지형 지도, 스크롤 피시아이 돌리줌, 보스전 패턴·절차적 던전 같은 웹디자인·3D·게임 스킬을 Codex·Claude Code·Cursor에 붙여 씁니다. 12-23 GitHub 일간 트렌딩 11위로 오늘 +920★, 누적 13,143★·포크 1,398입니다.",
+      "summary_en": "DesignCode's Meng To open-sourced (MIT) the SKILL.md skills he used to build his landing pages, games and films. They cover web design, 3D and game development — a 3D robot that follows the cursor with rain on glass buttons, hover ink animations, interactive topography maps, scroll fisheye dolly zooms, boss-fight patterns and procedural dungeons — and drop into Codex, Claude Code or Cursor. It was #11 on GitHub daily trending on 12-23 with +920 stars today, 13,143 stars and 1,398 forks.",
+      "meta": "MIT · DesignCode Meng To의 디자이너·빌더용 에이전트 스킬 모음 · 랜딩페이지·3D·게임(SKILL.md) · Codex·Claude Code·Cursor · 12-23 트렌딩 11위 · 13,143★ · 오늘 +920★",
+      "stars": 13143,
+      "url": "https://github.com/MengTo/Skills",
+      "urlLabel": "GitHub",
+      "source": "GitHub API · GitHub Trending"
+    },
+    {
+      "id": "ai-2026-12-23-github-ui-ux-pro-max-skill",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-23",
+      "title": "nextlevelbuilder/ui-ux-pro-max-skill (UI UX Pro Max — UI 스타일 80+·팔레트 194·폰트 74쌍·추론 규칙 194개 디자인 인텔리전스 스킬 · 167,301★)",
+      "title_en": "nextlevelbuilder/ui-ux-pro-max-skill (UI UX Pro Max — a design-intelligence skill with 80+ UI styles, 194 palettes, 74 font pairings and 194 reasoning rules · 167,301 stars)",
+      "summary": "AI 코딩 에이전트에 UI/UX 설계 지식을 넣어 주는 스킬 UI UX Pro Max입니다. 검색 가능한 UI 스타일 80여 개, 컬러 팔레트 194개, 폰트 조합 74쌍, 추론 규칙 194개를 갖고 있고 v2.0의 Design System Generator는 프로젝트 요구를 분석해 패턴·스타일·색·타이포·안티패턴·배포 전 체크리스트까지 설계안을 즉석에서 뽑아 줍니다. Python/NPM CLI(`ui-ux-pro-max-cli`)로 쓰며 Claude Code·Codex·Cursor·Copilot·Antigravity·Kiro·Qoder·Trae·Windsurf를 지원하고 MIT입니다. 12-22 갱신 후 12-23 GitHub 일간 트렌딩 14위(오늘 +432★), 누적 167,301★·포크 17,500입니다.",
+      "summary_en": "UI UX Pro Max is a skill that gives AI coding agents design intelligence for professional UI/UX. It bundles 80+ searchable UI styles, 194 color palettes, 74 font pairings and 194 reasoning rules, and its v2.0 Design System Generator analyses a project brief to propose a pattern, style, colors, typography, anti-patterns and a pre-delivery checklist in seconds. It ships as a Python tool and npm CLI (`ui-ux-pro-max-cli`), supports Claude Code, Codex, Cursor, Copilot, Antigravity, Kiro, Qoder, Trae and Windsurf, and is MIT-licensed. Updated on 12-22, it was #14 on GitHub daily trending on 12-23 with +432 stars today, 167,301 stars and 17,500 forks.",
+      "meta": "MIT · UI/UX 디자인 인텔리전스 에이전트 스킬 · UI 스타일 80+ · 팔레트 194 · 폰트 74쌍 · 추론 규칙 194 · v2.0 Design System Generator · ui-ux-pro-max-cli · Claude Code/Codex/Cursor/Antigravity · 167,301★ · 오늘 +432★",
+      "stars": 167301,
+      "url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+      "urlLabel": "GitHub",
+      "source": "GitHub API · GitHub Trending"
+    },
+    {
+      "id": "ai-2026-12-23-github-jakubantalik-transitions-dev",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-23",
+      "title": "Jakubantalik/transitions.dev (CSS 트랜지션 43종 모음 + UI 모션 에이전트 스킬 — `npx transitions-dev add` · 7,445★)",
+      "title_en": "Jakubantalik/transitions.dev (43+ copy-ready CSS transitions plus a UI-motion agent skill — `npx transitions-dev add` · 7,445 stars)",
+      "summary": "재사용 가능한 CSS 트랜지션을 카드별로 보여 주고 복사해 붙일 수 있는 스니펫을 내주는 모음집입니다. 카드 리사이즈·숫자 팝인·모달·아이콘 스왑·아바타 그룹 호버 등 43종이 `:root` 커스텀 프로퍼티와 `t-*` 클래스, `prefers-reduced-motion` 가드를 포함한 자기완결 CSS로 제공되고, `npx transitions-dev add <이름>`이나 에이전트 스킬(`npx skills add Jakubantalik/transitions.dev`)로 프로젝트에 바로 넣습니다. 같은 스킬에 'UI가 에이전트에 의해 생성되는 듯한' 점선 와이어프레임 리빌 스킬도 들어 있으며, 12-23 GitHub 일간 트렌딩 17위·오늘 +127★, 누적 7,445★·포크 355입니다.",
+      "summary_en": "transitions.dev is an interactive gallery of reusable CSS transitions, each with a copy-ready, self-contained snippet (semantic custom properties, `t-*` classes and a `prefers-reduced-motion` guard). The 43+ patterns include card resize, number pop-in, modals, icon swaps and avatar-group hover; pull one with `npx transitions-dev add <name>` or install the agent skill (`npx skills add Jakubantalik/transitions.dev`) so Cursor, Claude Code or Codex can apply them. The same skill also ships a 'UI looks like an agent is generating it' dotted-wireframe reveal. #17 on GitHub daily trending on 12-23 with +127 stars today, 7,445 stars and 355 forks.",
+      "meta": "CSS 트랜지션 43종 라이브러리+UI 모션 에이전트 스킬 · npx transitions-dev add · prefers-reduced-motion 가드 · transitions-ui-generation 스킬 · Codex/Claude Code/Cursor · 12-23 트렌딩 17위 · 7,445★ · 오늘 +127★",
+      "stars": 7445,
+      "url": "https://github.com/Jakubantalik/transitions.dev",
+      "urlLabel": "GitHub",
+      "source": "GitHub API · GitHub Trending"
+    },
+    {
+      "id": "ai-2026-12-22-zyphra-zonos3-small",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-22",
+      "title": "Zyphra ZONOS3-Small (61B·3.9B 활성 Apache 2.0 오디오-언어 MoE — TTS·ASR·오디오 이해 한 모델, 100+ 언어)",
+      "title_en": "Zyphra ZONOS3-Small (Apache-2.0 61B/3.9B-active audio-language MoE — TTS, ASR and audio understanding in one model across 100+ languages)",
+      "summary": "지프라가 ZONOS3-Mini를 활성 파라미터 기준 약 40배로 키운 오픈웨이트 오디오-언어 MoE ZONOS3-Small을 Apache 2.0으로 공개했습니다. 61B 총량·3.9B 활성(48층, Gated DeltaNet 36층+전역 어텐션 12층, 256개 전문가 중 8개 활성)에 ZAC 1 코덱(15fps·10코드북·44.1kHz)을 붙여 TTS·ASR·일반 오디오 이해를 한 모델로 처리하고, 100개 이상 음성 언어와 195개 번역 언어, 최대 240초 참조 오디오 기반 보이스 클로닝·[laughs] 같은 전달 지시를 지원합니다. 지프라 자체 측정(중간 체크포인트 기준)으로 TTS WER 4.84%(35개 언어)·영·중 2.52%로 ZTTS2-Eval 1위, 다국어 Open ASR 리더보드 3위(오픈웨이트 1위), MMAU 74.9·MMSU 63.9·Big Bench Audio 79.4입니다. 서버급 모델이라 휴대폰·브라우저에는 Mini를 권장하며 포스트트레이닝 버전은 곧 공개 예정이고, 베이스 체크포인트와 추론 엔진은 Hugging Face·GitHub에 있습니다.",
+      "summary_en": "Zyphra released ZONOS3-Small, an Apache-2.0 open-weight audio-language MoE that scales the ZONOS3-Mini recipe to about 40x the active parameters — 61B total and 3.9B active (48 layers: 36 Gated DeltaNet + 12 global attention, 8 of 256 experts active) with the ZAC 1 codec (15 fps, 10 codebooks, 44.1 kHz). One model handles TTS, ASR and general audio understanding across 100+ speech languages and 195 translation languages, with voice cloning from up to 240 seconds of reference audio and delivery cues like [laughs]. Zyphra's own numbers (from intermediate checkpoints) put TTS at 4.84% WER over 35 languages and 2.52% for English and Chinese on ZTTS2-Eval (best in both), ASR third on the multilingual Open ASR Leaderboard (top open-weight), and audio understanding at MMAU 74.9, MMSU 63.9 and Big Bench Audio 79.4. It is a server-class model (Mini is recommended for phones and browsers); the post-trained version is coming, and the base checkpoint and inference engine are on Hugging Face and GitHub.",
+      "meta": "Apache 2.0 · Zyphra · 61B/3.9B 활성 MoE 오디오-언어 · TTS+ASR+오디오 이해 통합 · ZAC 1 코덱(15fps·44.1kHz) · 100+ 음성 언어·195 번역 언어 · 보이스 클로닝 240초 참조 · TTS WER 4.84%(35개 언어, 자체 중간 체크포인트) · 서버급·베이스 체크포인트",
+      "stars": null,
+      "url": "https://www.zyphra.com/our-work/zonos3-small",
+      "urlLabel": "Zyphra",
+      "source": "Zyphra · Hugging Face · Alteroid"
+    },
+    {
+      "id": "ai-2026-12-22-apus-reflex-4",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-22",
+      "title": "APUS Reflex 4 (Qwen4-35B-A3B 기반 35B·3B 활성 결정 모델 — 1,000만 토큰 문맥·6,400만 결정 헤드·Apache 2.0)",
+      "title_en": "APUS Reflex 4 (a Qwen4-35B-A3B-based 35B/3B-active decision model — 10M-token context, 64M-parameter decision head, Apache 2.0)",
+      "summary": "중국 APUS AI가 Qwen4-35B-A3B를 개조한 오픈웨이트 결정 모델 Reflex 4를 Apache 2.0으로 공개했습니다. 28~39층에 6,400만 파라미터 Transformer 결정 헤드를 붙여 후보 행동(버튼 클릭·스크롤 등)을 확률로 바로 채점하고, 6개 기억 슬롯의 루프 트랜스포머로 추론 토큰 없이 내부 재검토를 합니다(깊이 1~3, 텍스트+스크린샷 1장 또는 연속 6프레임 입력). 희소 어텐션과 APUS-FlashKV로 KV 캐시를 호스트 메모리·NVMe로 내려 문맥을 1,000만 토큰까지 늘렸고, 자체 보고로 6개 장문맥 벤치 평균 69.9%(베이스 69.5%), AutomationBench 1.5 80→90%, AA-LCR 81%였으나 일부 기억·멀티모달·SWE 점수는 베이스보다 낮습니다. 풀 모델은 약 115GB로 96GB 이상 GPU 권장(MLX/GGUF 4비트 33~37GB), 실시간 탱크 대전에서 OpenAI Decision·Gemini Decision 2를 이겼다고 주장합니다.",
+      "summary_en": "APUS AI open-sourced Reflex 4 (Apache 2.0), a decision model adapted from Qwen4-35B-A3B with 35B total and 3B active parameters. A new 64M-parameter transformer decision head on layers 28–39 scores candidate actions (a button click, a scroll) directly as probabilities, and a Loop Transformer with six memory slots re-checks them internally without emitting chain-of-thought tokens (three depths; text plus one screenshot or six consecutive frames). Sparse attention plus APUS-FlashKV, which offloads KV cache to host memory and NVMe, stretch context to 10M tokens. Vendor numbers: 69.9% average over six long-context benchmarks (base 69.5%), AutomationBench 1.5 from 80% to 90%, AA-LCR 81%, with some memory, multimodal and SWE scores below the base. The full weights are about 115GB with a 96GB+ GPU recommended (4-bit MLX/GGUF builds 33–37GB), and APUS claims it beat OpenAI Decision and Gemini Decision 2 in a real-time tank battle.",
+      "meta": "Apache 2.0 · APUS AI(중국) · Qwen4-35B-A3B 기반 35B/3B 활성 MoE · 1,000만 토큰 문맥(APUS-FlashKV SSD KV) · 6,400만 결정 헤드·루프 트랜스포머(무 CoT) · AutomationBench 1.5 90%(자체 보고) · 96GB+ GPU 권장 · MLX/GGUF 4비트",
+      "stars": null,
+      "url": "https://huggingface.co/apus-ailab/APUS-Reflex4-10M",
+      "urlLabel": "Hugging Face",
+      "source": "APUS AI · 智东西 · Hugging Face"
+    },
+    {
+      "id": "ai-2026-12-22-ant-group-ichnia-base",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-22",
+      "title": "Ant Group Ichnia-base (Qwen3.6-35B-A3B 기반 35B·3B 활성 딥리서치 에이전트 — BrowseComp 88.1 · Apache 2.0)",
+      "title_en": "Ant Group Ichnia-base (a Qwen3.6-35B-A3B-based 35B/3B-active deep-research agent — BrowseComp 88.1, Apache 2.0)",
+      "summary": "앤트 그룹 AQ-MedAI가 딥리서치 에이전트 모델 Ichnia-base를 Apache 2.0으로 공개했습니다. Qwen3.6-35B-A3B 백본(256개 전문가 중 8개 활성, 262,144 문맥, BF16 44샤드 약 72GB)에 search·visit·find·read 도구 루프와, 후보 답·찬반 증거·미해결 질문을 구조화 상태로 기록하는 commit_research_state를 붙였고, 상태를 반영하기 전에 인용문과 URL이 실제 도구 출력에 있는지 런타임이 결정적으로 검증합니다. 최대 300턴 예산 자체 평가로 BrowseComp 88.1%, BrowseComp-ZH 84.8%, HLE(텍스트·도구) 63.5%, DeepSearchQA 94.3(F1), LiveBrowseComp 57.6%, WideSearch 84.0%로 40B 미만 에이전트 중 6개 벤치 모두 1위(독립 검증 없음)이며, 6,309개 연구 궤적·9,572개 문맥 구간 데이터셋과 arXiv 2612.34550을 함께 냈습니다. 의료용 Ichnia-med 가중치는 이번 공개에 없습니다.",
+      "summary_en": "Ant Group's AQ-MedAI released Ichnia-base (Apache 2.0), a deep-research agent model built on Qwen3.6-35B-A3B (8 of 256 experts active, 262,144-token context, BF16 in 44 shards, ~72GB). It runs a search/visit/find/read tool loop and commits candidate answers, supporting and conflicting evidence and open questions to a structured research state via commit_research_state; before folding earlier turns, the runtime deterministically checks that every quotation and URL appears in recorded tool outputs. Under a 300-turn budget its reported scores are BrowseComp 88.1%, BrowseComp-ZH 84.8%, HLE text-only with tools 63.5%, DeepSearchQA 94.3 macro F1, LiveBrowseComp 57.6% and WideSearch 84.0% — first among sub-40B agents on all six (no independent replication yet). It ships with 6,309 research trajectories / 9,572 context segments and arXiv 2612.34550; the medical Ichnia-med weights are not included.",
+      "meta": "Apache 2.0 · 앤트 그룹 AQ-MedAI · Qwen3.6-35B-A3B 기반 35B/3B 활성 · 262K 문맥 · 구조화 리서치 상태+런타임 인용 검증 · BrowseComp 88.1%·HLE 63.5%·DeepSearchQA 94.3(자체 보고) · 궤적 6,309개 공개 · arXiv 2612.34550 · Ichnia-med 미공개",
+      "stars": null,
+      "url": "https://huggingface.co/AQ-MedAI/Ichnia",
+      "urlLabel": "Hugging Face",
+      "source": "Ant Group (AQ-MedAI) · Hugging Face · GitHub"
+    },
+    {
+      "id": "ai-2026-12-22-anthropic-claude-resumable-messages",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-22",
+      "title": "Anthropic Claude Resumable Messages (Messages API 베타 — max_tokens·서버 타임아웃·pause_turn으로 끊긴 긴 응답을 토큰으로 이어서 완성)",
+      "title_en": "Anthropic Claude Resumable Messages (Messages API beta — resume a long response cut off by max_tokens, server timeout or pause_turn with a resumption token)",
+      "summary": "앤트로픽이 Claude Messages API에 Resumable Messages 베타를 열었습니다. 응답이 max_tokens·서버 타임아웃(기본 60분, 15~60분 설정)·pause_turn에서 멈추면 resumption 토큰을 돌려주고, 클라이언트가 완료된 블록과 토큰을 다시 보내면 새 응답을 만들지 않고 같은 턴을 이어서 씁니다. 베타 헤더 resumption-2026-10-08과 resumption: enabled를 쓰며 토큰 수명은 24시간, 조직·워크스페이스에 귀속되고, SDK는 상한을 둔 자동 재개 미들웨어를 제공합니다. Opus 4.8·Claude 5 이후 모델(Opus 5.6·Sonnet 5.6·Haiku 5.5 등)이 지원하고 이전 모델은 서버 도구 호출 직후만 일시정지됩니다. 요청마다 과금되고 이전 출력은 입력으로 계산되며 ZDR 대상이고 Message Batches에서는 쓸 수 없습니다.",
+      "summary_en": "Anthropic launched Resumable Messages in beta on the Claude Messages API. When a response stops at max_tokens, at the 60-minute server timeout (settable from 15 to 60 minutes via server_timeout_minutes) or with pause_turn, the API can return a resumption token; the client sends the completed blocks back with it and Claude continues the same turn instead of starting over. Enable it with the resumption-2026-10-08 beta header and resumption: enabled; tokens expire after 24 hours, are scoped to the organization and workspace, and SDKs offer auto-resume middleware with a resume cap. Claude Opus 4.8 and Claude 5 and later support it (Opus 5.6, Sonnet 5.6, Haiku 5.5 and others), while earlier models can only pause right after a server tool call or result. Every resuming request is billed, earlier output counts as input, the feature is ZDR-eligible and it is unavailable in Message Batches.",
+      "meta": "Anthropic · Claude Messages API 베타 · resumption-2026-10-08 · max_tokens·서버 타임아웃(60분)·pause_turn 재개 토큰 · 토큰 24시간 만료 · SDK 자동 재개 · Opus 4.8·Claude 5+ 지원 · 요청마다 과금 · ZDR · Batches 제외",
+      "stars": null,
+      "url": "https://platform.claude.com/docs/en/build-with-claude/resumption",
+      "urlLabel": "Claude Platform Docs",
+      "source": "Anthropic · Unite.AI"
+    },
+    {
+      "id": "ai-2026-12-22-ideogram-4-6-layerize",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-22",
+      "title": "Ideogram 4.6 Layerize (평면 이미지를 최대 130개 투명 레이어로 분해·배경 복원 — 편집 가능한 텍스트 SVG, $0.04부터)",
+      "title_en": "Ideogram 4.6 Layerize (decomposes a flat image into up to 130 transparent layers and rebuilds the background — editable text as SVG, from $0.04)",
+      "summary": "아이디오그램이 이미지 분해 모델 Ideogram 4.6 Layerize를 앱·API·제휴 플랫폼(InVideo·fal·Runware)에 출시했습니다. 평면 이미지에서 물체를 스스로 찾거나 프롬프트로 지정한 대상만 분리해 각각 투명 PNG 레이어로 내고, 물체 뒤 배경을 다시 채워 포스터·전단·제품 광고를 레이어 상태로 되돌립니다. 레이어는 최대 130개(요청당 최대 30개 과금), 각각 바운딩박스·z순서를 주며 editable_text를 켜면 글자 줄마다 폰트·크기·색·회전이 담긴 편집 가능한 SVG로 돌려줍니다. 최대 2K 출력에 기본 $0.04/이미지+전경 레이어당 $0.03이며 12-22 API에 올랐습니다.",
+      "summary_en": "Ideogram launched Ideogram 4.6 Layerize in its app, API and partner platforms (InVideo, fal, Runware). Given a flat poster, flyer or product ad, it finds objects on its own or follows a prompt, puts each on its own transparent PNG layer with a bounding box and z-order, and rebuilds the background behind them. It returns up to 130 layers (up to 30 billed per request); with editable_text enabled, each line of text comes back as an editable SVG with font, size, color and rotation. Output goes up to 2K, priced from $0.04 per image plus $0.03 per foreground layer, and it went live on 12-22.",
+      "meta": "Ideogram · 이미지 레이어 분해 · 최대 130레이어·배경 복원 · 편집 가능 텍스트 SVG · 2K · $0.04/이미지+전경 레이어 $0.03 · 앱·API·InVideo·fal·Runware",
+      "stars": null,
+      "url": "https://developer.ideogram.ai/api-reference/images/layerize/ideogram-4-6",
+      "urlLabel": "Ideogram API Docs",
+      "source": "Ideogram · Digg · Runware"
+    },
+    {
+      "id": "ai-2026-12-22-perplexity-computer-cloud-gpus",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-22",
+      "title": "Perplexity Computer 온디맨드 GPU (스레드에서 + 메뉴로 GPU 추가·지출 상한 — Max 구독 리서치 프리뷰, Modal 기반)",
+      "title_en": "Perplexity Computer on-demand GPUs (add a GPU from the + menu in a thread with a spend cap — research preview for Max subscribers, powered by Modal)",
+      "summary": "퍼플렉시티 Computer가 클라우드 스레드 안에서 바로 GPU를 붙여 모델 파인튜닝·3D 렌더링·게임 프로토타입·시뮬레이션을 돌릴 수 있게 했습니다. 스레드의 + 메뉴에서 Add a GPU를 고르고 지출 상한을 정하거나 프롬프트로 요청하면 Modal 기반 사설 GPU 환경이 몇 분 안에 떠서 스레드를 넘나들며 체크포인트를 유지합니다. 별도 Modal 계정·SSH·Dockerfile 없이 퍼플렉시티 크레딧으로 과금되고 웹·Mac·Windows·모바일에서 쓰며, 현재 Perplexity Max 구독자 리서치 프리뷰입니다. 오픈 모델 파인튜닝, 예측 모델(수요·사기·이탈·랭킹) 학습, WebGL·3D 자산 생성에 씁니다.",
+      "summary_en": "Perplexity Computer now lets users attach on-demand GPUs inside a cloud thread to fine-tune models, render 3D scenes, build game prototypes and run simulations. From the + menu pick Add a GPU and set a spend cap (or just prompt Computer); a private GPU environment on Modal starts in minutes, persists across threads with saved checkpoints and is billed to Perplexity credits with no separate Modal account, SSH or Dockerfile. It works on web, Mac, Windows and mobile, is a research preview for Perplexity Max subscribers only, and is pitched at fine-tuning open models, training predictive models (forecasting, fraud, churn, ranking) and WebGL/3D asset generation.",
+      "meta": "Perplexity Computer · 온디맨드 GPU · + 메뉴 Add a GPU·지출 상한 · Modal 기반 사설 GPU 환경 · 스레드 간 체크포인트 유지 · 크레딧 과금 · 웹·Mac·Windows·모바일 · Max 리서치 프리뷰",
+      "stars": null,
+      "url": "https://x.com/perplexity_ai/status/2135463296618938651",
+      "urlLabel": "Perplexity (X)",
+      "source": "Perplexity · AlphaSignal · Crypto Briefing"
+    },
+    {
+      "id": "ai-2026-12-22-grok-bot-imessage",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-22",
+      "title": "Grok Bot iMessage (애플 메시지에서 봇과 1:1 대화·친구 그룹 채팅에 초대 — iMessage 투표로 약속 장소 결정)",
+      "title_en": "Grok Bot in iMessage (text the bot directly or add it to friend group chats — polls pick a venue inside the thread)",
+      "summary": "xAI의 Grok Bot이 애플 메시지(iMessage)에도 들어왔습니다. 별도 iPhone 앱을 최신 버전으로 올리면 메시지 앱에서 봇에게 바로 문자를 보내거나 친구 그룹 채팅에 초대할 수 있고, 데모에서는 8명이 앉을 생일 장소를 물으면 iMessage 투표로 세 곳을 올려 3:1 결과와 함께 토요일 저녁 계획 링크를 보냈습니다. 1:1 대화에서는 여행 일정·숙소 예약·알림을 같은 스레드에서 처리합니다. X 구독의 Premium($30/월)·Super·Ultra 등급이 필요하고 iOS 18 이상이며, 그룹 채팅에서는 캘린더·연락처·위치 같은 휴대폰 앱 접근이 제한됩니다.",
+      "summary_en": "xAI's Grok Bot is now in Apple's Messages app. With the latest Grok Bot for iPhone build, you can text the bot directly or add it to group chats: in the demo, asking for a birthday venue for eight returns three options through an iMessage poll, then the winning Saturday-night plan. One-to-one it plans a trip, books a cabin and sets a reminder in the same thread. Access needs a paid X subscription tier (Premium at $30/month, Super or Ultra; not Plus) and iOS 18 or later, and in group chats the bot cannot use on-phone apps such as calendar, contacts and location.",
+      "meta": "xAI · Grok Bot · iMessage 1:1·그룹 채팅 · iMessage 투표 · 예약·알림 데모 · X 구독 Premium($30/월)~Ultra 필요 · iOS 18+ · 그룹 채팅에선 휴대폰 앱 접근 제한",
+      "stars": null,
+      "url": "https://9to5mac.com/2026/12/22/grok-bot-imessage-group-chats/",
+      "urlLabel": "9to5Mac",
+      "source": "Grok Bot (X) · 9to5Mac · tao.media"
+    },
+    {
+      "id": "ai-2026-12-22-cognition-devin-ios",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-22",
+      "title": "Cognition Devin iOS 앱 (iPhone·iPad에서 세션 시작·승인 알림·PR 리뷰·머지·음성 대화 — Devin Pro $25.99/월)",
+      "title_en": "Cognition Devin for iOS (start sessions, get approval pings, review and merge PRs and talk by voice from iPhone/iPad — Devin Pro $25.99/month)",
+      "summary": "코그니션이 AI 코딩 에이전트 Devin의 iPhone·iPad 앱을 앱스토어에 출시했고 Android 앱도 구글 플레이 오픈 테스트에 올랐습니다(Android 앱은 Devin 봇 하나가 만들었다고 합니다). 휴대폰에서 세션을 띄우고, 봇이 사람의 답이 필요할 때 푸시 알림을 받아 'Needs' 목록에서 PR을 검토·머지하며, 이동 중 음성으로 대화할 수 있습니다. 앱은 무료이고 Devin Pro $25.99/월·Max $259.99/월 인앱 결제입니다(웹 결제보다 조금 비쌈). Cognition은 이번 달 Devin 봇에 목표와 예산을 주는 Outcomes(12-14)를 내놨고 기업가치는 780억 달러로 알려져 있습니다.",
+      "summary_en": "Cognition brought its AI coding agent Devin to iPhone and iPad, with an Android app in open testing on Google Play (built, it says, by one of Devin's own bots). From the phone you can start a session, get push notifications when a bot needs input, review and merge PRs from the 'Needs' list, and hold live voice sessions while away from the computer. The app is free with in-app Devin Pro at $25.99/month and Max at $259.99/month, slightly above web pricing. It follows this month's Outcomes and budgets feature (12-14) that gives Devin Bots a goal and a spend cap; Cognition is now valued at $78 billion.",
+      "meta": "Cognition · Devin iOS(iPhone·iPad) 출시·Android 오픈 테스트 · 세션 시작·승인 푸시·PR 리뷰·머지·음성 세션 · 무료 앱+Pro $25.99/월·Max $259.99/월 IAP · 기업가치 $78B",
+      "stars": null,
+      "url": "https://techcrunch.com/2026/12/22/cognition-brings-its-ai-coding-agent-devin-to-iphone-and-ipad/",
+      "urlLabel": "TechCrunch",
+      "source": "Cognition · TechCrunch"
+    },
+    {
+      "id": "ai-2026-12-22-openai-chatgpt-financial-services",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-22",
+      "title": "OpenAI ChatGPT for Financial Services 업데이트 (GPT-6.3 Astra+금융 전용 검색 인덱스·Company Screeners·LSEG·Grata 데이터)",
+      "title_en": "OpenAI updates ChatGPT for Financial Services (GPT-6.3 Astra plus a dedicated financial search index, Company Screeners, LSEG and Grata data)",
+      "summary": "오픈AI가 ChatGPT for Financial Services를 GPT-6.3 Astra와 금융 전용 검색 인덱스로 업그레이드했습니다. 서류를 미리 처리·요약하는 파이프라인과 검색 인덱스로 수백 페이지 공시·어닝콜·발표자료의 각주까지 찾아 연결하고, 투자 기준에 맞는 회사를 걸러 그 실적 동인을 보여 주는 Company Screeners, LSEG 컨센서스 추정치, Grata Intelligence 사기업 데이터를 붙였으며 Excel·Word·PowerPoint 애드인 간 문맥 동기화도 지원합니다. 자체 평가로 투자은행 업무 56개 과제에서 GPT-6.3 Astra가 평균 50.9%(Claude Fable 5.2 46.8%, 과제당 비용 약 70% 절감)를 기록했고, BBVA·Evercore·Millennium·Cantor Fitzgerald·a16z와 함께 도입했습니다. 금융기관용 엔터프라이즈 액세스로 제공됩니다.",
+      "summary_en": "OpenAI upgraded ChatGPT for Financial Services with GPT-6.3 Astra and a dedicated financial search index built on ChatGPT web-search infrastructure, processing and summarizing filings before a query so footnotes buried in long documents are easier to retrieve. It adds Company Screeners that filter companies by investment criteria and show what drives performance, LSEG consensus estimates, Grata Intelligence private-company data, and context sync across the Excel, Word and PowerPoint add-ins. On 56 internal investment-banking tasks OpenAI reports GPT-6.3 Astra averaging 50.9% versus 46.8% for Claude Fable 5.2 at roughly 70% lower cost per task, with BBVA, Evercore, Millennium, Cantor Fitzgerald and a16z as partners. It is available today through enterprise access for financial institutions.",
+      "meta": "OpenAI · ChatGPT for Financial Services 업데이트 · GPT-6.3 Astra · 금융 전용 검색 인덱스 · Company Screeners · LSEG 컨센서스·Grata 사기업 데이터 · Excel/Word/PowerPoint 문맥 동기화 · 투자은행 56과제 50.9%(자체 평가) · 엔터프라이즈",
+      "stars": null,
+      "url": "https://openai.com/index/chatgpt-financial-services-updates/",
+      "urlLabel": "OpenAI",
+      "source": "OpenAI · Communeify · AI Model DB"
+    },
     {
       "id": "ai-2026-12-22-moonshot-kimi-k3-2-flash",
       "cat": "frontier",
@@ -771,6 +1151,21 @@
       "url": "https://github.com/qybaihe/skyphone",
       "urlLabel": "GitHub",
       "source": "GitHub API"
+    },
+    {
+      "id": "ai-2026-12-21-deepmind-security-oversight-agent",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-21",
+      "title": "Google DeepMind 실시간 보안 감독 에이전트 (에이전트 행동 실행 전 Allow/Ask/Deny 심사 — 프롬프트 인젝션 약 3배 감소, Antigravity·Gemini 앱 배포)",
+      "title_en": "Google DeepMind real-time security oversight agent (screens agent actions with Allow/Ask/Deny before they run — ~3x fewer prompt injections, rolling out in Antigravity and the Gemini app)",
+      "summary": "구글 딥마인드가 자율 에이전트가 명령을 실행하거나 파일·웹에 접근하기 전에 행동을 가로채 심사하는 내장 '보안 감독 에이전트'의 초기 평가와 백서를 공개했습니다. 밀리초 미만의 결정적 규칙(메모리 내), Safe Browsing·Open Source Insights(deps.dev) 실시간 환경 검사, 판단이 필요한 경우만 쓰는 언어 모델을 섞은 하이브리드이고, 대화 턴을 넘어 데이터 계보를 모델 문맥 밖에서 추적해 여러 단계로 나눈 위험 행동을 걸러 냅니다. Gray Swan 평가에서 Gemini 3.8 Flash 에이전트의 간접 프롬프트 인젝션 성공률이 기존 안전장치만 있을 때 0.999%에서 0.445%로 약 3배 줄었고, 순수 AI 모니터보다 직접 공격 성공이 4배 적었으며, 구글 내부 개발자 행동 수천만 건 중 약 99%는 중단 없이 통과합니다. 개인용으로는 Google Antigravity Auto 모드와 Gemini 앱 코드 실행부터 순차 배포됩니다.",
+      "summary_en": "Google DeepMind shared an early assessment and white paper for its built-in security oversight agent, which inspects what an autonomous agent is about to do — running commands, opening links, touching files — before it acts. It is hybrid: sub-millisecond deterministic rules in memory, live environment checks through Safe Browsing and the Open Source Insights (deps.dev) dependency database, and a language model consulted only for judgment calls; it tracks data lineage across turns outside the model context and gives every tool call an Allow, Ask or Deny verdict. In Gray Swan evaluations on a Gemini 3.8 Flash agent, successful indirect prompt injections fell from 0.999% with existing safeguards to 0.445% (~3x fewer), adversarial agents targeting the monitor succeeded 4x less often than against a pure AI monitor, and nearly 99% of tens of millions of live internal developer actions pass uninterrupted. Individual users get it first in Google Antigravity's Auto mode and code execution in the Gemini app.",
+      "meta": "Google DeepMind · 실행 전 Allow/Ask/Deny 심사 · 규칙+Safe Browsing·deps.dev+선택적 LLM 하이브리드 · 문맥 밖 데이터 계보 추적 · Gray Swan 인젝션 성공률 0.999%→0.445%(~3x 감소) · 내부 행동 99% 무중단 통과 · Antigravity Auto·Gemini 앱 코드 실행 배포",
+      "stars": null,
+      "url": "https://deepmind.google/blog/bringing-real-time-security-oversight-to-ai-agents/",
+      "urlLabel": "Google DeepMind",
+      "source": "Google DeepMind · dev.to Digest"
     },
     {
       "id": "ai-2026-12-21-amazon-instinct-shopping-mcp",
