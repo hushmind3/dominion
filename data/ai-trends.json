@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-23T09:20:00+09:00",
-  "checkedWindow": "2026-12-02 ~ 12-23 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 마지막을 2026-12-23 09:15 KST에 조회했습니다(이번 갱신은 2026-12-23 09:20 KST 기준, 신규 15건 — Zyphra ZONOS3-Small, APUS Reflex 4, Ant Group Ichnia-base, Google DeepMind 실시간 보안 감독 에이전트, Claude Resumable Messages, Ideogram 4.6 Layerize, Perplexity Computer 온디맨드 GPU, Grok Bot iMessage, Cognition Devin iOS, ChatGPT for Financial Services 업데이트, google/skills, alibaba/open-code-review, MengTo/Skills, UI UX Pro Max, transitions.dev 추가). 직전 12-22 21:35 KST 회차 이후(12-22 21:35~12-23 09:10 KST) 새 소식 중 오픈웨이트 모델 3건(Zyphra ZONOS3-Small, APUS Reflex 4, Ant Group Ichnia-base)과 툴 7건(DeepMind 보안 감독 에이전트는 12-21 공개·12-22 확산, Claude Resumable Messages, Ideogram 4.6 Layerize, Perplexity Computer 온디맨드 GPU, Grok Bot iMessage, Cognition Devin iOS, ChatGPT for Financial Services 업데이트)을 더했습니다. GitHub 급상승 5건은 12-23 09시 GitHub 일간 트렌딩(5·9·11·14·17위)과 GitHub API에서 확인했습니다. 새 소식이 아니거나 범위 밖인 항목은 제외했습니다: DeepSeek V4.1 Flash 1214(12-14 공개), LongCat-2.5(11-10 공개), Qwen3.5(2월 공개), Flint 1.1(12-02), Mistral Voxtral 3.1(12-21), apple/FLiTo·Meta DeFormer(12-15), Mistral Discovery·OpenAI safety case·Anthropic 자율개선 파일럿·미 의회 수출통제법(정책·안전·조직 글), GNM(3D 인체 모델)·NVIDIA garak(기존 도구)·deepseek-ai/3FS·Deep-Live-Cam(기존 도구)은 지난 회차 제외를 유지했습니다. 모델 성능 수치는 각 발표자 자체 측정이 많아 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "generatedAt": "2026-12-24T05:53:00+09:00",
+  "checkedWindow": "2026-12-02 ~ 12-24 KST",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 마지막을 2026-12-24 05:50 KST에 조회했습니다(이번 갱신은 2026-12-24 05:53 KST 기준, 신규 2건 — Z.ai GLM-5.4 오픈웨이트, erfanzar/inferrax 추가). 직전 12-23 09:20 KST 회차 이후(12-23 09:20~12-24 05:50 KST) 새 소식 중 굵직한 2건만 더했습니다: Z.ai가 754B 루프 트랜스포머 GLM-5.4 가중치를 12-24 00:49 KST에 Hugging Face에 공개(754B/≈32B 활성, 28층 2회 루프=106층 연산, 1M 문맥, MXFP8 780GB·BF16 1.5TB, vLLM·SGLang·TokenSpeed·Transformers 데이0, 커스텀 GLM-5.4 License는 MaaS 연매출 10억 달러 초과 시 Z.AI 보안심사 조건)했고, erfanzar/inferrax가 12-24 00:04 KST v0.1.0(MIT)으로 공개돼 12-23 Hacker News Show HN 271점을 받았습니다(Apple Silicon Rust+Metal 4.1 엔진, Mistral 5 95B-A7B를 23.19GiB·0 swap에서 91.1 tok/s, Qwen4-35B-A3B DFlash2 274.9 tok/s, OpenAI/Anthropic 호환 서버). 제외한 항목: OpenAI 'Animating worlds' GPT-Ada 애니메이션 프리뷰(12-21 추가한 GPT-Ada·Voyager 항목과 같은 모델의 후속 프리뷰), Microsoft Boxbox(연구 프로토타입), METR의 Anthropic 에이전트 통제 평가(안전·조직 기사), OpenAI EIM1 실험 중단 보도(12-21 사안), NVIDIA Dory2.0-4B(12-23 01:14 KST 공개·직전 회차 제외 유지), Loyal Puli 30B(12-23 08:40 KST 공개), SenseNova-Decision-4B·FX-Bio-1215(12-23 공개 소형·전문 모델), GNM(3D 인체 모델)·NVIDIA garak·deepseek-ai/3FS·Deep-Live-Cam(지난 회차 제외 유지)은 넣지 않았습니다. 모델 성능 수치는 각 발표자 자체 측정이 많아 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -744,9 +744,93 @@
       "name": "GitHub API",
       "url": "https://api.github.com/repos/Jakubantalik/transitions.dev",
       "note": "transitions.dev 7,445★·355 포크(2026-12-23 09:15 KST 조회)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/zai-org/GLM-5.4",
+      "note": "GLM-5.4 모델 카드·가중치 — 754B·MXFP8 780GB(282 샤드)·1M 문맥·GLM-5.4 License($1B MaaS 보안심사)·좋아요 466(2026-12-24 05:50 KST 조회)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/zai-org/GLM-5.4-BF16",
+      "note": "GLM-5.4 BF16 체크포인트 1.5TB — 754B 파라미터(12-24 00:32 KST 갱신)"
+    },
+    {
+      "name": "vLLM",
+      "url": "https://vllm.ai/blog/2026-12-23-glm54-day0",
+      "note": "GLM-5.4 vLLM 데이0 지원 — 754B/≈32B 활성·78층 중 28층 2회 루프=106층 연산·GB300 P90 465 tok/s(12-23)"
+    },
+    {
+      "name": "SGLang",
+      "url": "https://www.sglang.io/blog/glm-5.4-day0-support",
+      "note": "GLM-5.4 SGLang·Miles 데이0 지원·MXFP8/NVFP4 가중치(12-23)"
+    },
+    {
+      "name": "Z.ai (X)",
+      "url": "https://x.com/Zai_org/status/2135764857261838341",
+      "note": "GLM-5.4 오픈웨이트 공지 — 12-23 15:49 UTC(12-24 00:49 KST)"
+    },
+    {
+      "name": "OpenTools",
+      "url": "https://opentools.ai/news/zai-glm-5-4-open-weights-loop-transformer-license",
+      "note": "GLM-5.4 라이선스 MaaS 보안심사 기준 $10B→$1B 하향(12-23 10:32 ET)·780GB(12-23)"
+    },
+    {
+      "name": "GPTOnline",
+      "url": "https://gptonline.ai/glm-5-4-open-weights-hugging-face/",
+      "note": "GLM-5.4 오픈웨이트 보도 — 루프 구조·780GB MXFP8·라이선스(12-23)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/erfanzar/inferrax",
+      "note": "erfanzar/inferrax 281★·9 포크·MIT·Rust·2026-12-22 생성(2026-12-24 05:50 KST 조회)"
+    },
+    {
+      "name": "Hacker News",
+      "url": "https://news.ycombinator.com/item?id=51022963",
+      "note": "Show HN: Inferrax — Rust and Metal 4.1 LLM engine running 95B MoE in 23 GiB · 271점·75 댓글(12-23 13:43 UTC = 22:43 KST)"
+    },
+    {
+      "name": "GitHub",
+      "url": "https://github.com/erfanzar/inferrax",
+      "note": "Inferrax 저장소 — README·BENCHMARKS.md(M5 Max, Metal 4.1, Qwen4-35B-A3B 274.9 tok/s, Mistral 5 95B-A7B 91.1 tok/s)"
+    },
+    {
+      "name": "GitHub",
+      "url": "https://github.com/erfanzar/inferrax/releases/tag/v0.1.0",
+      "note": "Inferrax v0.1.0 릴리스 — MIT·95B-A7B 23.19GiB 0 swap·DFlash2 추측 디코딩(12-24 00:04 KST)"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-24-zai-glm-5-4",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-24",
+      "title": "Z.ai GLM-5.4 (754B 루프 트랜스포머 오픈웨이트 — 28층 루프 2회로 106층 연산·1M 문맥·비전, MXFP8 780GB)",
+      "title_en": "Z.ai GLM-5.4 (754B Loop Transformer open weights — 28 layers looped twice for 106-layer compute, 1M context, vision, 780GB MXFP8)",
+      "summary": "Z.ai, 754B 루프 트랜스포머 GLM-5.4 오픈웨이트 공개 — 1M 문맥·비전·780GB MXFP8",
+      "summary_en": "Z.ai open-weights GLM-5.4: 754B Loop Transformer, 1M context, vision, 780GB MXFP8",
+      "meta": "GLM-5.4 License(MaaS 연매출 $1B 초과 시 Z.AI 보안심사) · 754B/≈32B 활성 MoE · 78층 중 28층 2회 루프=106층 연산 · 1M 문맥 · 텍스트·이미지·영상 · MXFP8 780GB(282 샤드)·BF16 1.5TB · vLLM·SGLang·TokenSpeed·Transformers 데이0 · 12-24 00:49 KST",
+      "url": "https://huggingface.co/zai-org/GLM-5.4",
+      "urlLabel": "Hugging Face",
+      "source": "Hugging Face · Z.ai · vLLM"
+    },
+    {
+      "id": "ai-2026-12-24-github-erfanzar-inferrax",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-24",
+      "title": "erfanzar/inferrax (애플 실리콘 Rust+Metal 4.1 로컬 LLM 엔진 — 95B-A7B MoE를 23GiB에·Qwen4-35B-A3B 275 tok/s · MIT · 281★)",
+      "title_en": "erfanzar/inferrax (Rust + Metal 4.1 local LLM engine for Apple Silicon — 95B-A7B MoE in 23GiB, Qwen4-35B-A3B at 275 tok/s · MIT · 281 stars)",
+      "summary": "Rust+Metal 로컬 LLM 엔진 inferrax — 95B MoE를 23GiB에 91 tok/s",
+      "summary_en": "Inferrax: a Rust + Metal 4.1 LLM engine for Apple Silicon runs a 95B MoE in 23GiB",
+      "meta": "MIT · Rust+Metal 4.1 NAX · Apple Silicon 전용 · Mistral 5 95B-A7B 23.19GiB 91.1 tok/s(0 swap) · Qwen4-35B-A3B DFlash2 274.9 tok/s · OpenAI/Anthropic 호환 서버 · Show HN 271점 · v0.1.0(12-24 00:04 KST) · 281★",
+      "stars": 281,
+      "url": "https://github.com/erfanzar/inferrax",
+      "urlLabel": "GitHub",
+      "source": "GitHub API · Hacker News"
+    },
     {
       "id": "ai-2026-12-23-github-google-skills",
       "cat": "github",
