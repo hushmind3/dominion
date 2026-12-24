@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-24T17:53:00+09:00",
-  "checkedWindow": "2026-12-02 ~ 12-24 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타·좋아요 수는 GitHub API·Hugging Face API로 확인한 값으로 마지막을 2026-12-24 17:50 KST에 조회했습니다(이번 갱신은 2026-12-24 17:53 KST 기준, 신규 3건 — Tencent Hy4.1 flash 오픈웨이트, OpenAI ChatGPT·Codex 사운드 생성, Fermion Neutrino-2 추가). 직전 12-24 05:53 KST 회차 이후 새로 공개되거나 부상한 소식 중 굵직한 3건만 더했습니다: 텐센트가 12-24 13:58 KST Hy4.1 flash 가중치(BF16·INT4)를 Hugging Face·ModelScope·AtomGit·GitHub에 공개(220B·12B 활성 멀티모달 MoE, 1M 문맥, OSWorld 2.1 74.9% 자체 보고, Arena Agent Arena 1,106 7위 오픈, vLLM·SGLang 데이0, 커스텀 Tencent Hy License 1.0은 MaaS 연매출 5천만 달러·MAU 1억 초과 시 별도 계약)했고, 오픈AI가 12-24 09:21 KST ChatGPT·Codex에 텍스트→고음질 스테레오 사운드 생성(효과음·앰비언스·기악·대사, 유료 플랜 전역, API 미지원, 곡·보컬·보이스 클로닝 불가)을 출시했으며, Fermion Research가 12-23 22:48 KST Inkling-2-Mini 기반 26.4B 추론 모델을 4.80GB로 10.87× 압축한 Neutrino-2(정확도 98.8% 유지, 16GB M5 맥북에어 102.1 tok/s, Fermion-KV로 131K 문맥 6.3GB RAM)를 내고 12-24 15:01 KST Hacker News 프론트 226점을 받았습니다. 제외한 항목: Ant Group Agent-Venus(12-22 가중치 공개·12-24 arXiv, 이번 회차 하루 5건 상한으로 다음 회차 후보), Gemini Helium·GPT-6.2 Cyber·Voyager/GPT-Ada·Kimi K3.2 Flash(기존 항목 중복·후속 보도), Claude 위젯 스타일 업데이트(12-15 위젯 항목 후속 소규모), Grok 4.8/4.9/3.6T 로드맵(모델카드·벤치 없는 로드맵), Tencent QClaw 종료(서비스 종료 소식), Fortytwo Laser Blue(자체 비교·소규모), MiniCPM-o 5.5(공개 예고만·미공개), ruview/RuView(GitHub 트렌딩 오늘 +649★이지만 WiFi 센싱 중심), BgGPT 4(지역 특화), Anthropic Quick Write(베타 받아쓰기), SenseNova-Decision-4B·Sage-NCP-Preview-9B-Agent(소형·전문 모델, 직전 회차 제외 유지)은 넣지 않았습니다. 모델 성능 수치는 각 발표자 자체 측정이 많아 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "generatedAt": "2026-12-25T06:05:00+09:00",
+  "checkedWindow": "2026-12-02 ~ 12-25 KST",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타·좋아요 수는 GitHub API·Hugging Face API로 확인한 값으로 마지막을 2026-12-25 06:05 KST에 조회했습니다(이번 갱신은 2026-12-25 06:05 KST 기준, 신규 3건 — Ant Group Agent-Venus 오픈웨이트, Loyal Puli 1.5 오픈웨이트, stablyai/orca GitHub 급상승 추가). 직전 12-24 17:53 KST 회차 이후 새로 공개되거나 부상한 소식 중 굵직한 3건만 더했습니다: 지난 회차 하루 5건 상한으로 미뤄 둔 Ant Group inclusionAI Agent-Venus를 이번에 넣었습니다 — Qwen3.8-Flash-Next 기반 125B·6B 활성(125BA6B, Qwen Community License 1.0)과 Qwen4-35B-A3B 기반 35B·3B 활성(35BA3B, Apache 2.0)의 256K 멀티모달 MoE 에이전트로, 20개 벤치 평균 125B 68.2(17개 1위)·35B 64.3, 행동 안전 10벤치 평균 85.6·81.6(기준선 최고 80.5), arXiv 2612.39625. Loyal AI가 12-24 21:33 KST Meta Muse Glimmer 1.5 30B를 삼진(-1/0/+1) 가중치로 6.9GB(16비트 55.71GB의 8.0×)에 담은 Loyal Puli 1.5를 공개했습니다 — 131K 문맥·툴 호출, Underdog Tool Bench 91.0(원본 92.0)·τ² 82.4, M5 Max 54 tok/s·피크 9.6GB, GGUF 7.6GB, No Anthropic License(Anthropic 및 Claude 자동 워크플로 사용 금지). GitHub에서는 stablyai/orca가 오늘 +3,015★(210,564★·MIT)로 급상승 — 내 Claude Code·Codex 구독으로 봇 무리를 돌려 Slack·Linear·GitHub에서 버그를 맡기면 테스트된 PR을 만들어 주는 데스크톱·모바일 에이전트 작업대입니다. 제외한 항목: Gemini Helium for cyber(12-24, 기존 Gemini Helium 항목 후속·Fairwind 승인 계정 한정), Microsoft Agensh 1.5 보도(12-15 공개 재보도), SenseTime SenseNova Decision 4B(소형·전문 모델, 직전 회차 제외 유지), inclusionAI Ling-Harness v1.0.0(5★ 소규모), pingdotgg/t3code(오늘 +1,050★·orca와 결이 겹치는 에이전트 원격 제어 앱), yetone/alma(신생 638★), Barrierpacut/vibe-audit(101★)·startvoyager/project-genesis(280★·라이선스 미표기), adaptyteam/paywall-expert(1,042★ 가격 전략 스킬), google-gemini/demolab(오늘 +550★·구글 스킬 모음, 기존 google/skills 항목과 결이 겹침), Xiaomi MiMo-V2.6·Baidu ERNIE 5.5 Flash Base·Meituan LongCat-2.5(9~11월 옛 소식 재유포), OpenAI EIM1 보고서(12-23 안전 사고 보고), Claude Code Projects 프로젝트 간 메시지(12-24 소규모 기능), OpenAI 모델 2종 퇴역 안내, Cohere·Aleph Alpha 합병(모델·툴 아님)은 넣지 않았습니다. 모델 성능 수치는 각 발표자 자체 측정이 많아 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -899,9 +899,112 @@
       "name": "Hugging Face",
       "url": "https://huggingface.co/FermionResearch/Neutrino-2-Draft",
       "note": "Neutrino-2 131MB 추측 디코딩 드래프트 헤드(애플 실리콘)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/inclusionAI/Agent-Venus-125BA6B",
+      "note": "Agent-Venus-125BA6B 모델 카드 — Qwen3.8-Flash-Next 기반 125B·6B 활성·256K 멀티모달·20벤치 17개 1위·평균 68.2·행동 안전 85.6·Qwen Community License 1.0·좋아요 32(2026-12-25 06:05 KST 조회)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/inclusionAI/Agent-Venus-35BA3B",
+      "note": "Agent-Venus-35BA3B 모델 카드 — Qwen4-35B-A3B 기반 35B·3B 활성·Apache 2.0·평균 64.3·행동 안전 81.6·좋아요 55(2026-12-25 06:05 KST 조회)"
+    },
+    {
+      "name": "arXiv",
+      "url": "https://arxiv.org/abs/2612.39625",
+      "note": "Agent-Venus: Advancing the Capability–Safety Frontier in Efficient Agentic Intelligence — Venus Team, Ant Group(2612.39625v1, 12-23)"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/inclusionAI/Agent-Venus",
+      "note": "inclusionAI/Agent-Venus 48★·3 포크·2026-12-22 생성(2026-12-25 06:05 KST 조회)"
+    },
+    {
+      "name": "Ant Group · inclusionAI",
+      "url": "https://www.inclusion-ai.org/Agent-Venus/",
+      "note": "Agent-Venus 프로젝트 페이지(벤치마크·안전·효율 표)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/LoyalAI/Loyal-Puli-1.5-30B",
+      "note": "Loyal Puli 1.5 모델 카드 — Muse Glimmer 1.5 30B 기반 27.85B 삼진·6.9GB·131K 문맥·좋아요 32(2026-12-25 06:05 KST 조회)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/LoyalAI/Loyal-Puli-1.5-30B-GGUF",
+      "note": "Loyal Puli 1.5 GGUF — TQ1_G 7.6GB(패치)·Q4_K_M 16.9GB·Q8_0 29.6GB·좋아요 7"
+    },
+    {
+      "name": "Loyal AI",
+      "url": "https://loyal.ai/puli1.5",
+      "note": "Loyal Puli 1.5 공식 페이지 — 24 December 2026·6.9GB(16비트 55.71GB 대비 8.0×)·벤치·No Anthropic License"
+    },
+    {
+      "name": "Sulat",
+      "url": "https://news.sulat.com/2026/12/25/loyal-puli-1-5/",
+      "note": "Loyal Puli 1.5 보도(12-25 KST) — 7GB·툴 호출 64→91·No Anthropic License 제한 정리"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/stablyai/orca",
+      "note": "stablyai/orca 210,564★·13,668 포크·MIT·2026-03-17 생성(2026-12-25 06:00 KST 조회)"
+    },
+    {
+      "name": "GitHub Trending",
+      "url": "https://github.com/trending?since=daily",
+      "note": "2026-12-25 06:00 KST 조회 — stablyai/orca 오늘 +3,015★"
+    },
+    {
+      "name": "Orca",
+      "url": "https://orca.dev",
+      "note": "Orca 공식 사이트 — 데스크톱(macOS·Windows·Linux)·모바일·Slack/Linear/GitHub 봇·본인 Claude Code/Codex 구독 사용"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-25-github-stablyai-orca",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-25",
+      "title": "stablyai/orca (내 Claude Code·Codex 구독으로 봇 무리 운영 — Slack·Linear·GitHub에서 버그 맡기면 테스트된 PR · MIT · 210,564★ · 오늘 +3,015★)",
+      "title_en": "stablyai/orca (run a fleet of bots on your own Claude Code or Codex subscription — mention a bot in Slack, Linear or GitHub and get a tested PR · MIT · 210,564 stars, +3,015 today)",
+      "summary": "orca — 내 Claude Code·Codex 구독으로 돌리는 에이전트 봇 무리 (MIT)",
+      "summary_en": "Orca: a fleet of coding-agent bots on your own Claude Code or Codex subscription",
+      "meta": "MIT · 데스크톱(macOS·Windows·Linux)+모바일 앱 · 한국어 README · Slack·Linear·GitHub에서 봇에게 버그 수정을 맡기면 테스트된 PR로 회수 · 본인 Claude Code·Codex·Grok·Agy 구독 사용(토큰 재판매 없음) · 채팅 UI↔터미널 전환 · 원격 런타임 · 210,564★·13,668포크·오늘 +3,015★(GitHub Trending 12-25 06:00 KST) · 2026-03-17 생성",
+      "stars": 210564,
+      "url": "https://github.com/stablyai/orca",
+      "urlLabel": "GitHub",
+      "source": "GitHub Trending · GitHub API · orca.dev"
+    },
+    {
+      "id": "ai-2026-12-24-loyal-puli-1-5",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-24",
+      "title": "Loyal Puli 1.5 (Muse Glimmer 1.5 30B를 6.9GB 삼진 양자화 — 131K 문맥·툴 호출 91/100·M5 Max 54 tok/s·No Anthropic License)",
+      "title_en": "Loyal Puli 1.5 (a 6.9GB ternary build of Meta Muse Glimmer 1.5 30B — 131K context, 91/100 multi-tool bench, 54 tok/s on M5 Max, No Anthropic License)",
+      "summary": "Puli 1.5 — Muse Glimmer 1.5 30B를 6.9GB로 압축, M5 Max 54 tok/s",
+      "summary_en": "Puli 1.5: 30B Muse Glimmer 1.5 compressed 8x to 6.9GB, 54 tok/s on M5 Max",
+      "meta": "No Anthropic License(Anthropic 사용 금지·Claude/Claude Code 자동 워크플로 연결 금지·출력으로 Claude 훈련/평가 금지·실행 시 'Powered by Loyal Puli 1.5 by Loyal' 표시) · Meta Muse Glimmer 1.5 30B(Apache 2.0) 기반 27.85B 삼진(-1/0/+1) · 6.9GB(16비트 55.71GB 대비 8.0×)·131K 문맥·텍스트 전용·툴 호출·추론 강도 low~xhigh · Underdog Tool Bench 91.0(원본 92.0·이전 Puli 64.0)·τ² 82.4(91.0)·τ³ 66.3(81.8)·IFEval 88.2·MuSR 65.5·HumanEval+ 82.9(7개 평균 원본의 90% 유지·자체 측정) · M5 Max 54 tok/s(첫 토큰 0.5초·피크 9.6GB)·H200 7.4GB · GGUF TQ1_G 7.6GB(패치)·Q4_K_M 16.9GB·Q8_0 29.6GB · 12-24 21:33 KST 공개 · HF 32좋아요(GGUF 7)",
+      "url": "https://huggingface.co/LoyalAI/Loyal-Puli-1.5-30B",
+      "urlLabel": "Hugging Face",
+      "source": "Loyal AI · Hugging Face · Sulat"
+    },
+    {
+      "id": "ai-2026-12-24-ant-group-agent-venus",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-24",
+      "title": "Ant Group Agent-Venus (Qwen3.8-Flash-Next·Qwen4-35B-A3B 기반 125B·6B / 35B·3B 활성 안전 에이전트 — 20벤치 평균 68.2·Apache 2.0)",
+      "title_en": "Ant Group Agent-Venus (125B/6B-active and 35B/3B-active intrinsically safe multimodal MoE agents on Qwen bases — 68.2 mean over 20 benchmarks, Apache 2.0)",
+      "summary": "앤트 Agent-Venus — 125B·6B 활성 안전 에이전트, 20벤치 평균 68.2",
+      "summary_en": "Ant Agent-Venus: 125B/6B-active safe agent, 68.2 mean on 20 benchmarks",
+      "meta": "35BA3B Apache 2.0 · 125BA6B Qwen Community License 1.0 · Qwen3.8-Flash-Next(125B·6B 활성)·Qwen4-35B-A3B(35B·3B 활성) 기반 · 256K 문맥 멀티모달 · 125B: MCP-Atlas 89.8·AutomationBench 63.7·SkillsBench 73.2·OSWorld-Verified 85.9·WeaveBench 83.6(20벤치 중 17개 1위, 평균 68.2 vs DeepSeek-V4.1-Flash-1017 64.7, 자체 보고) · 35B 평균 64.3(Qwen4 백본 대비 19/20 승) · 행동 안전 10벤치 평균 125B 85.6·35B 81.6(기준선 최고 80.5) · AA Safety Index v1 로컬 재현 오픈웨이트 1위 · 생성 토큰 16개 하네스 중 12개서 최대 61.7% 절감 · 12-22 17:24 KST HF 가중치 업로드·arXiv 2612.39625(12-23)·12-24 KST 보도 · HF 55/32좋아요·GitHub 48★(06:00 KST)",
+      "url": "https://huggingface.co/inclusionAI/Agent-Venus-125BA6B",
+      "urlLabel": "Hugging Face",
+      "source": "Ant Group · inclusionAI · Hugging Face · arXiv"
+    },
     {
       "id": "ai-2026-12-24-tencent-hy4-1-flash",
       "cat": "open-weight",
