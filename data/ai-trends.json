@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-24T05:53:00+09:00",
+  "generatedAt": "2026-12-24T17:53:00+09:00",
   "checkedWindow": "2026-12-02 ~ 12-24 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로 마지막을 2026-12-24 05:50 KST에 조회했습니다(이번 갱신은 2026-12-24 05:53 KST 기준, 신규 2건 — Z.ai GLM-5.4 오픈웨이트, erfanzar/inferrax 추가). 직전 12-23 09:20 KST 회차 이후(12-23 09:20~12-24 05:50 KST) 새 소식 중 굵직한 2건만 더했습니다: Z.ai가 754B 루프 트랜스포머 GLM-5.4 가중치를 12-24 00:49 KST에 Hugging Face에 공개(754B/≈32B 활성, 28층 2회 루프=106층 연산, 1M 문맥, MXFP8 780GB·BF16 1.5TB, vLLM·SGLang·TokenSpeed·Transformers 데이0, 커스텀 GLM-5.4 License는 MaaS 연매출 10억 달러 초과 시 Z.AI 보안심사 조건)했고, erfanzar/inferrax가 12-24 00:04 KST v0.1.0(MIT)으로 공개돼 12-23 Hacker News Show HN 271점을 받았습니다(Apple Silicon Rust+Metal 4.1 엔진, Mistral 5 95B-A7B를 23.19GiB·0 swap에서 91.1 tok/s, Qwen4-35B-A3B DFlash2 274.9 tok/s, OpenAI/Anthropic 호환 서버). 제외한 항목: OpenAI 'Animating worlds' GPT-Ada 애니메이션 프리뷰(12-21 추가한 GPT-Ada·Voyager 항목과 같은 모델의 후속 프리뷰), Microsoft Boxbox(연구 프로토타입), METR의 Anthropic 에이전트 통제 평가(안전·조직 기사), OpenAI EIM1 실험 중단 보도(12-21 사안), NVIDIA Dory2.0-4B(12-23 01:14 KST 공개·직전 회차 제외 유지), Loyal Puli 30B(12-23 08:40 KST 공개), SenseNova-Decision-4B·FX-Bio-1215(12-23 공개 소형·전문 모델), GNM(3D 인체 모델)·NVIDIA garak·deepseek-ai/3FS·Deep-Live-Cam(지난 회차 제외 유지)은 넣지 않았습니다. 모델 성능 수치는 각 발표자 자체 측정이 많아 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타·좋아요 수는 GitHub API·Hugging Face API로 확인한 값으로 마지막을 2026-12-24 17:50 KST에 조회했습니다(이번 갱신은 2026-12-24 17:53 KST 기준, 신규 3건 — Tencent Hy4.1 flash 오픈웨이트, OpenAI ChatGPT·Codex 사운드 생성, Fermion Neutrino-2 추가). 직전 12-24 05:53 KST 회차 이후 새로 공개되거나 부상한 소식 중 굵직한 3건만 더했습니다: 텐센트가 12-24 13:58 KST Hy4.1 flash 가중치(BF16·INT4)를 Hugging Face·ModelScope·AtomGit·GitHub에 공개(220B·12B 활성 멀티모달 MoE, 1M 문맥, OSWorld 2.1 74.9% 자체 보고, Arena Agent Arena 1,106 7위 오픈, vLLM·SGLang 데이0, 커스텀 Tencent Hy License 1.0은 MaaS 연매출 5천만 달러·MAU 1억 초과 시 별도 계약)했고, 오픈AI가 12-24 09:21 KST ChatGPT·Codex에 텍스트→고음질 스테레오 사운드 생성(효과음·앰비언스·기악·대사, 유료 플랜 전역, API 미지원, 곡·보컬·보이스 클로닝 불가)을 출시했으며, Fermion Research가 12-23 22:48 KST Inkling-2-Mini 기반 26.4B 추론 모델을 4.80GB로 10.87× 압축한 Neutrino-2(정확도 98.8% 유지, 16GB M5 맥북에어 102.1 tok/s, Fermion-KV로 131K 문맥 6.3GB RAM)를 내고 12-24 15:01 KST Hacker News 프론트 226점을 받았습니다. 제외한 항목: Ant Group Agent-Venus(12-22 가중치 공개·12-24 arXiv, 이번 회차 하루 5건 상한으로 다음 회차 후보), Gemini Helium·GPT-6.2 Cyber·Voyager/GPT-Ada·Kimi K3.2 Flash(기존 항목 중복·후속 보도), Claude 위젯 스타일 업데이트(12-15 위젯 항목 후속 소규모), Grok 4.8/4.9/3.6T 로드맵(모델카드·벤치 없는 로드맵), Tencent QClaw 종료(서비스 종료 소식), Fortytwo Laser Blue(자체 비교·소규모), MiniCPM-o 5.5(공개 예고만·미공개), ruview/RuView(GitHub 트렌딩 오늘 +649★이지만 WiFi 센싱 중심), BgGPT 4(지역 특화), Anthropic Quick Write(베타 받아쓰기), SenseNova-Decision-4B·Sage-NCP-Preview-9B-Agent(소형·전문 모델, 직전 회차 제외 유지)은 넣지 않았습니다. 모델 성능 수치는 각 발표자 자체 측정이 많아 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -799,9 +799,137 @@
       "name": "GitHub",
       "url": "https://github.com/erfanzar/inferrax/releases/tag/v0.1.0",
       "note": "Inferrax v0.1.0 릴리스 — MIT·95B-A7B 23.19GiB 0 swap·DFlash2 추측 디코딩(12-24 00:04 KST)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/tencent/Hy4.1-flash",
+      "note": "Hy4.1 flash 모델 카드·BF16 가중치 — 220B(155.5B+Engram 63.5B+ViT 0.43B+DFly2.1 0.85B)·12B 활성·1M 문맥·Tencent Hy License 1.0·좋아요 138(2026-12-24 17:50 KST 조회)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/tencent/Hy4.1-flash-INT4",
+      "note": "Hy4.1 flash INT4 양자화 체크포인트(12-24 17:06 KST 갱신)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/tencent/Hy4.1-flash/blob/main/LICENSE",
+      "note": "Tencent Hy License 1.0 원문 — Apache 2.0 파생 아님 명시·§10 MaaS 연매출 $50M/MAU 1억 초과 시 별도 서면 계약"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/Tencent-Hunyuan/Hy4.1-flash",
+      "note": "Tencent-Hunyuan/Hy4.1-flash 23★·1 포크·2026-12-22 생성(2026-12-24 17:50 KST 조회)"
+    },
+    {
+      "name": "vLLM",
+      "url": "https://recipes.vllm.ai/tencent/Hy4.1-flash",
+      "note": "Hy4.1 flash vLLM 데이0 레시피(공식 Docker 이미지)"
+    },
+    {
+      "name": "SGLang",
+      "url": "https://docs.sglang.io/cookbook/autoregressive/Tencent/Hy4.1-flash",
+      "note": "Hy4.1 flash SGLang 데이0 쿡북"
+    },
+    {
+      "name": "OpenRouter",
+      "url": "https://openrouter.ai/tencent/hy4.1-flash",
+      "note": "tencent/hy4.1-flash — 데이원 등록(12-24 04:01 UTC)·$0.07/$0.281"
+    },
+    {
+      "name": "Neural Brew",
+      "url": "https://neuralbrew.ai/en/articles/2026/12/tencent-hy4-1-flash-open-weights-pricing-task-cost-maas-license/",
+      "note": "Hy4.1 flash 오픈웨이트 보도 — 12-24 04:58 UTC 공개·Arena 1,106(#7 오픈·$0.06)·Code Arena WebDev 1,633·OSWorld 2.1 74.9%(자체 보고)·라이선스 분석"
+    },
+    {
+      "name": "New AI Models",
+      "url": "https://newaimodels.org/open-weight-ai-models",
+      "note": "Hy4.1 flash 공식 오픈웨이트 공개 시각 12-24 04:58 UTC(13:58 KST) 확인·BF16/INT4(12-24 검증)"
+    },
+    {
+      "name": "BlockBeats",
+      "url": "https://en.theblockbeats.news/flash/384548",
+      "note": "Hy4.1 flash — WorkBuddy 사내 평가 95.24% 통과·DeepSeek V4.1 Flash 1214 대비 작업 비용 약 83% 절감(자체)·OpenCode 30개 중 26개 완료·토큰 18% 절감(12-24 06:52 UTC)"
+    },
+    {
+      "name": "Pasquale Pillitteri",
+      "url": "https://pasqualepillitteri.it/en/news/45915/tencent-hy41-flash-open-weights",
+      "note": "Hy4.1 flash — 최소 압축본 약 59GB 메모리·WorkIndex 2.0 58점/$0.05(자체)(12-24 08:15 UTC)"
+    },
+    {
+      "name": "OpenAI Help Center",
+      "url": "https://help.openai.com/en/articles/20001764-generating-sound-in-chatgpt-and-codex",
+      "note": "Generating sound in ChatGPT and Codex — 유료 플랜 전역(Go 이상)·Work+높은 추론·API 미지원·곡/가사/보이스 클로닝/오디오 입력 불가(12-24 갱신)"
+    },
+    {
+      "name": "OpenAI Deployment Safety Hub",
+      "url": "https://deploymentsafety.openai.com/sound",
+      "note": "Sound System Card — 텍스트→오디오 사운드 전용 모델·입력/출력 분류기 2단 차단(최저 96.3%)·12-23 공개"
+    },
+    {
+      "name": "OpenAI Developer Community",
+      "url": "https://community.openai.com/t/sound-generation-in-chatgpt-and-codex/1447015",
+      "note": "Sound generation in ChatGPT and Codex 공지 — GPT-6.3 Astra와 연동·유료 플랜 전역(12-24 03:31 UTC)"
+    },
+    {
+      "name": "Neowin",
+      "url": "https://www.neowin.net/news/openai-brings-sound-generation-to-chatgpt-and-codex-for-all-paid-users/",
+      "note": "OpenAI 사운드 생성 보도 — 12-24 06:22 UTC·ChatGPT Go 포함 유료 플랜·API 미지원"
+    },
+    {
+      "name": "GPTOnline",
+      "url": "https://gptonline.ai/chatgpt-sound-generation-codex-stereo-audio/",
+      "note": "ChatGPT·Codex 사운드 생성 보도 — GPT-6.3 Astra가 장면 계획·사운드 모델이 렌더링(12-24 06:07 UTC)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/FermionResearch/Neutrino-2",
+      "note": "Neutrino-2 모델 카드 — 26.4B Inkling-2-Mini 기반·4.80GB·9벤치 86.97% vs 88.01%·M5 맥북에어 102.1 tok/s·131K 문맥 6.3GB·Fermion Community License 1.1·좋아요 98(2026-12-24 17:50 KST 조회)"
+    },
+    {
+      "name": "Fermion Research",
+      "url": "https://www.fermionresearch.com/research/neutrino-2/",
+      "note": "Neutrino-2 릴리스 포스트 — 26.4B 루프 추론 모델 10.87× 압축·Fermion Collider(Apache-2.0)"
+    },
+    {
+      "name": "Hacker News",
+      "url": "https://news.ycombinator.com/item?id=51033885",
+      "note": "Neutrino-2: Frontier 26B Reasoning in 4.8 GB — 226점·71댓글(12-24 06:01 UTC = 15:01 KST)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/FermionResearch/Neutrino-2-Draft",
+      "note": "Neutrino-2 131MB 추측 디코딩 드래프트 헤드(애플 실리콘)"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-24-tencent-hy4-1-flash",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-24",
+      "title": "Tencent Hy4.1 flash (220B·12B 활성 멀티모달 MoE 오픈웨이트 — 1M 문맥·OSWorld 2.1 74.9%·vLLM/SGLang 데이0)",
+      "title_en": "Tencent Hy4.1 flash (220B/12B-active multimodal MoE open weights — 1M context, OSWorld 2.1 74.9%, day-0 vLLM/SGLang)",
+      "summary": "텐센트 Hy4.1 flash 오픈웨이트 — 220B·12B 활성 MoE·1M 문맥·OSWorld 74.9%",
+      "summary_en": "Tencent open-weights Hy4.1 flash: 220B/12B-active multimodal MoE, 1M context",
+      "meta": "Tencent Hy License 1.0(Apache 2.0 파생 커스텀·MaaS 연매출 $5천만 또는 MAU 1억 초과 시 별도 계약, 내부 사용 예외) · 220B 총량(백본 155.5B+Engram 63.5B+ViT 0.43B+DFly2.1 0.85B)·11.3B 텍스트+0.43B 비전 활성 · 1M(1,048,576) 문맥 · 42층(1 dense+41 MoE)·IndexPool 희소+SWA 1:3 하이브리드 어텐션·LatentMoE(512 중 16)·Engram 빅램/트라이그램 · 5층 DFly2.1 추측 디코더(0.85B) · OSWorld 2.1 74.9%(자체 보고·Hy4 flash 대비 +6.8) · Arena Agent Arena 1,106(#7 오픈·중앙 $0.06)·Code Arena WebDev 1,633(#10 오픈) · WorkIndex 2.0 58점·$0.05(자체) · API $0.07/$0.281 · BF16+INT4·GGUF 예고 · vLLM·SGLang 데이0 · 12-24 13:58 KST 공개 · HF 138좋아요·GitHub 23★(17:50 KST)",
+      "url": "https://huggingface.co/tencent/Hy4.1-flash",
+      "urlLabel": "Hugging Face",
+      "source": "Hugging Face · Tencent Hunyuan · vLLM · SGLang"
+    },
+    {
+      "id": "ai-2026-12-24-openai-sound-chatgpt-codex",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-24",
+      "title": "OpenAI 사운드 생성 (ChatGPT·Codex에서 고음질 스테레오 효과음·앰비언스·기악·대사 생성 — 유료 플랜 전역·API 미지원)",
+      "title_en": "OpenAI sound generation in ChatGPT and Codex (high-fidelity stereo effects, ambience, instrumental music and speech — all paid plans, not in the API)",
+      "summary": "오픈AI, ChatGPT·Codex에 스테레오 사운드 생성 출시 — 유료 플랜 전역",
+      "summary_en": "OpenAI adds text-to-sound in ChatGPT and Codex: stereo FX, ambience, music, speech",
+      "meta": "OpenAI · 사운드 전용 모델(텍스트→오디오) · 고음질 스테레오 효과음·앰비언스·기악·대사 레이어링·타이밍 지정·대화형 수정 · 유료 플랜(Go 이상) 웹·데스크톱 전역 기본 켜짐 · ChatGPT는 Work+높은 추론(Instant 미지원) · GPT-6.3 Astra와 연동(장면 보고 소리 동기화) · 곡·가사·노래·아티스트 스타일·보이스 클로닝 불가·오디오 입력/편집 불가 · API 미지원 · 입력/출력 분류기 2단 차단(최저 96.3%) · Sound System Card 12-23 · 12-24 09:21 KST(12-23 ET) 발표",
+      "url": "https://help.openai.com/en/articles/20001764-generating-sound-in-chatgpt-and-codex",
+      "urlLabel": "OpenAI Help Center",
+      "source": "OpenAI · OpenAI Developers (X) · Neowin · GPTOnline"
+    },
     {
       "id": "ai-2026-12-24-zai-glm-5-4",
       "cat": "open-weight",
@@ -830,6 +958,20 @@
       "url": "https://github.com/erfanzar/inferrax",
       "urlLabel": "GitHub",
       "source": "GitHub API · Hacker News"
+    },
+    {
+      "id": "ai-2026-12-23-fermion-neutrino-2",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-23",
+      "title": "Fermion Neutrino-2 (26.4B 추론 모델을 4.8GB로 10.87× 압축 — 98.8% 정확도 유지·M5 맥북에어 102 tok/s·131K 문맥 6.3GB)",
+      "title_en": "Fermion Neutrino-2 (26.4B reasoning model compressed 10.87x to 4.8GB — 98.8% accuracy retained, 102 tok/s on a fanless M5 MacBook Air, 131K context in 6.3GB)",
+      "summary": "Fermion Neutrino-2 — 26.4B 추론 모델 4.8GB 압축, M5 맥북에어 102 tok/s",
+      "summary_en": "Fermion Neutrino-2: 26.4B reasoning model in 4.8GB at 98.8% accuracy, 102 tok/s",
+      "meta": "Fermion Community License 1.1(연구·교육·개인 무료, 매출·펀딩 $1M 미만 기관 1회 등록 무료, 그 이상 상용) · Thinking Machines Lab Inkling-2-Mini(공식 19.53GB·Apache-2.0) 기반 26.4B 루프 추론 모델 · 4.80GB(16비트 52.14GB 대비 10.87×·공식 대비 4.07×) · 9개 벤치 평균 86.97% vs 88.01%(98.8% 유지·4/9에서 동등 이상) · 16GB M5 맥북에어 102.1 tok/s(131MB 추측 헤드·버스트 150·CPU만 17.3) · H100 2,073 tok/s(batch 288) · Fermion-KV로 131K 문맥 6.3GB RAM · NVIDIA Turing+ 8GB·pip install fermion-research · Fermion Collider(Apache-2.0) 로컬 에이전트 · HN 226점·71댓글(12-24 15:01 KST) · 12-23 22:48 KST 공개 · HF 98좋아요",
+      "url": "https://huggingface.co/FermionResearch/Neutrino-2",
+      "urlLabel": "Hugging Face",
+      "source": "Fermion Research · Hugging Face · Hacker News"
     },
     {
       "id": "ai-2026-12-23-github-google-skills",
