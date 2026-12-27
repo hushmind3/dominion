@@ -9,7 +9,7 @@ DOMINION 토큰 문제 — 다음 세션 인계 (2026-11-08)
 - 검증 안 된 지속 연결 등 큰 변경을 무리하게 넣지 말 것.
 
 현재 상태
-- 저장소: /Users/gim-yeonsu/dominion
+- 저장소: ~/dominion
 - 브랜치: dominion-sub, origin과 동일. 엔진 커밋 39ddc332cde409e05c3b10053db7508390a6e331.
 - origin/main 로컬 참조: 2f64e7f. main에 병합하지 말 것. 새 브랜치 만들지 말 것.
 - 운영: http://127.0.0.1:4317, runtime/dominion.sqlite. 방 room:nazarick-circle.
@@ -46,7 +46,7 @@ DOMINION 토큰 문제 — 다음 세션 인계 (2026-11-08)
    기존 방식 캐시 0/1792/1792, 이동 방식도 0/1792/1792. 이동 방식은 입력이 9토큰 늘었다. 제품 미반영.
 
 헤르메스 조사
-- 소스: /Users/gim-yeonsu/.hermes/hermes-agent
+- 소스: ~/.hermes/hermes-agent
 - 현재 config.yaml에서 안전한 항목만 읽어 확인: provider=nous, model=reflection/beam-1.0-501b-a23b:free, api_mode=chat_completions.
 - 사용자가 본 절감을 Codex App Server의 효과라고 단정하면 안 됨. 현재 설정과 별개로 해당 실행 경로도 소스에는 존재함.
 - agent/prompt_cache_scope.py, agent/transports/chat_completions.py, agent/transports/codex.py: 안정적인 캐시 범위와 키 구성.

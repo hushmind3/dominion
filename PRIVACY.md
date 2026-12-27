@@ -139,7 +139,7 @@ You may ask us to:
 - correct anything inaccurate,
 - delete it, or stop processing it.
 
-Write to **hushmind@gmail.com**. We will respond within 10 days, to the extent
+Write to **support@dominionai.kr**. We will respond within 10 days, to the extent
 we can verify that the request is yours. Data the application stored on your own
 computer is yours to delete; because we hold no copy, we cannot delete it for
 you.
@@ -169,9 +169,8 @@ the website before it takes effect.
 ## 14. Contact
 
 Operator: Dominion (도미니온), Republic of Korea
-Privacy contact: **hushmind@gmail.com**
+Privacy contact: **support@dominionai.kr**
 
 The Korean version at
 [https://dominionai.kr/privacy.html](https://dominionai.kr/privacy.html) is the
-authoritative text and also carries the operator's business information for
-Korean law. This English version is provided for readers of the repository.
+authoritative text. This English version is provided for readers of the repository.
