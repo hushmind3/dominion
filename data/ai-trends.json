@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-26T09:15:00+09:00",
-  "checkedWindow": "2026-12-02 ~ 12-26 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타·좋아요 수는 GitHub API·Hugging Face API로 확인한 값으로 마지막을 2026-12-26 09:15 KST에 조회했습니다(이번 갱신은 2026-12-26 09:15 KST 기준, 신규 3건 — inclusionAI Ling-3.3-flash 오픈웨이트, 알리바바 HappyShrimp 2.0 툴·플러그인, ccch1mneyyy/dsh-Go GitHub 급상승 추가). 직전 12-25 06:05 KST 회차 이후 새로 공개되거나 부상한 소식 중 굵직한 3건만 더했습니다: Ant Group inclusionAI가 12-25 공개한 Ling-3.3-flash는 560B 총·25B 활성 네이티브 멀티모달 MoE(텍스트·이미지·영상, 1M 문맥)를 MIT로 풀었고, Artificial Analysis 지능지수 41로 150B 초과 오픈웨이트 19종 중 2위(중간값 30)에 올랐습니다. 가중치는 약 567GB FP8로 8×H200/B200(SGLang)급이 필요하고 공개 API는 아직 없습니다. 알리바바는 12-25 음악 생성 모델 HappyShrimp 2.0(快乐虾米)을 공개하고 알리바바 클라우드 바이렌 API를 열었습니다 — 10초~10분 곡, 참고 음원 최대 3개(멜로디·음색·곡풍 분리 지정), 초 단위 구간 편집, 곡당 0.2위안(참고 있으면 0.4위안), 중국 베이징 리전만 지원합니다. GitHub에서는 ccch1mneyyy/dsh-Go가 오늘 +2,375★(77,602★·AGPL-3.0)로 일간 트렌딩 1위 — DeepSeek Harness와 Claude Code·Codex·Antigravity 등을 Android·iOS·HarmonyOS·PC 한 앱에서 돌리고 SSH로 내 PC를 원격 제어하는 커뮤니티 클라이언트입니다. 제외한 항목: vLLM 0.36.0(12-25 안정판 — Qwen4 MoE 지원·Rust 프런트 Anthropic /v1/messages, 인프라 포인트 릴리스라 다음 회차 후보로 미룸), Thysrael/Horizon(12-26 +950★·AI 뉴스 레이더 — 소폭), pingdotgg/t3code(전일 제외 유지·orca와 겹침), yetone/alma(전일 제외 유지), 21ar/open-ui(UI 모음·신규 AI 모델 아님), google-gemini/demolab(기존 google/skills 항목과 겹침), nextlevelbuilder/ui-ux-pro-max-skill·kalil0321/reverse-api-engineer·alibaba/open-code-review(이미 수록), 0x0funky/agent-sprite-forge(게임 아트 스킬)·Gamer92000/echo-dot-assist(에코 로컬 음성)·pydantic/monty·thesysdev/openui(소규모 상승), Baidu ERNIE 5.5 Flash Base(11-05 공개분 재유포)·Meituan LongCat-2.5(옛 소식 재유포), Kimi K3.2 Flash(기존 12-22 항목), LLM-jp-4.2 8B Thinking(8B 소형), LAION Humaneness Voice 1.8(연구용 음성), One Nexus GLM-5.4 압축판(파생), Kling 4.5 preview(기존 Kling 4.5 항목·제3자 모델), Mistral Voxtral 3.1(12-21 구식)은 넣지 않았습니다. 모델 성능 수치는 각 발표자 자체 측정이 많아 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "generatedAt": "2026-12-27T09:05:00+09:00",
+  "checkedWindow": "2026-12-02 ~ 12-27 KST",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타·좋아요 수는 GitHub API·Hugging Face API로 확인한 값으로 마지막을 2026-12-27 09:05 KST에 조회했습니다(이번 갱신은 2026-12-27 09:05 KST 기준, 신규 3건 — alesha-pro/llm.asm GitHub 급상승, Project Cale 오픈웨이트, Anthropic Claude Dreams 툴·플러그인 추가). 직전 12-26 09:07 KST 회차 이후 새로 공개되거나 부상한 소식 중 굵직한 3건만 더했습니다: Anthropic은 12-26 06:00 KST Advent of Claude 2026 Day 25로 Claude Platform(Managed Agents) 'Dreams'를 리서치 프리뷰 공개했습니다 — 메모리 스토어 1개와 지난 세션 전사 1~100개를 받아 중복 병합·오래된 사실 교체·세션 간 패턴을 담은 새 메모리 스토어를 비동기로 만들고 원본은 건드리지 않습니다. 오픈소스 연구 프로젝트 Cale은 Qwen4-35B-A3B의 라우티드 MoE 뉴런 약 97%를 그래디언트 학습 없이 잘라 2.96B BF16(5.65GB) 추론 코어로 줄였습니다 — 사실 지식은 잃고 엄격 코딩 테스트는 0/69지만, M5에서 26.2 tok/s·6.04GB RAM으로 돌고 5.9B MLX 버전은 더 많은 과제를 해냅니다(The Decoder 12-26 보도). GitHub에서는 alesha-pro/llm.asm이 Linux·CUDA·OS 없이 UEFI 베어메탈 x86-64 어셈블리로 RTX 3090 한 장에서 Qwen4-35B-A3B를 300+ tok/s로 돌렸다는 주장(12-25 X 글, 저장소 검증표는 145~150 tok/s·피크 153.5, 독립 검증 없음)으로 12-27 보도가 쏟아지며 9,640★이 됐습니다. 제외한 항목: vLLM 0.36.0(12-25 19:21 KST — Qwen4 MoE·호퍼 FP8-KV·Rust 프런트 Anthropic /v1/messages, 12-25 공개분이라 다음 회차 후보로 미룸), Claude Code /verify·/run(Day 25)·/insights·ant sessions connect(Day 26)·월간 회고(소형 기능), Thysrael/Horizon(GitHub 일간 1위 +1,276★·AI 뉴스 레이더 — 전일 소폭 제외 유지), thesysdev/openui·future-agi/future-agi·google-gemini/demolab(상승폭 소폭·기존 항목 겹침), NII LLM-jp-4.2-8b-thinking(12-25·8B 소형), NVIDIA nano-code2video·CMU FlashCUA(12-22~25 보도), Mistral Vibe 하네스 업데이트(12-24 공개·12-26 보도), Grok 4.8 1.8T 루프·SpaceX 3.6T 루프 학습(Musk 발언·벤치 없음), Anthropic 내부 Model 7 / METR 평가·의료 조언 휴보 연구·네덜란드 Meta 스마트안경 판매금지(연구·정책), Baidu ERNIE 5.5 Flash Base·Meituan LongCat-2.5(11월 공개분 재유포), Tencent Hunyuan 3D 3.6·Tripo H3.5(3D 소형), DeepSeek Search API 이미지 검색·Google Antigravity Cloud 배포·CrewAI 1.15.55(소형·패치), Buncha.ai(Show HN·0★)는 넣지 않았습니다. 모델 성능 수치는 각 발표자 자체 측정이 많아 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -1034,9 +1034,119 @@
       "name": "GitNova",
       "url": "https://gitnova.dev/en/r/ccch1mneyyy/dsh-Go",
       "note": "dsh-Go 성장 기록 — 12-25 UTC +2,244★(75,311→77,555), GitHub Trending Global #1 Dec 25 2026"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/alesha-pro/llm.asm",
+      "note": "alesha-pro/llm.asm 9,640★·1,427 포크·Assembly·MITNC-1.0·2026-11-25 생성·최신 커밋 2026-12-27 06:41 KST(2026-12-27 09:05 KST 조회)"
+    },
+    {
+      "name": "GitHub README",
+      "url": "https://github.com/alesha-pro/llm.asm/blob/main/README.md",
+      "note": "llm.asm README — UEFI Ring-0 베어메탈, SM86 SASS 26,641 슬롯, Qwen4-35B-A3B 64K 문맥 22,398MiB, 검증표 145~150 tok/s(피크 153.5)·12.2K 문맥 134.8·prefill 3,093, 시스템 RAM 약 30.4GiB, MITNC-1.0"
+    },
+    {
+      "name": "Wccftech",
+      "url": "https://wccftech.com/nvidias-rtx-3090-runs-alibabas-qwen4-35b-ai-at-over-300-tokens-per-second-without-windows-linux-or-cuda-2-6x-faster-than-llama-cpp/",
+      "note": "llm.asm 보도(2026-12-26 16:45 EST = 12-27 06:45 KST) — Fateev 주장 300+ tok/s vs llama.cpp 115 tok/s(2.6×), 300+ 수치는 프로젝트 문서에 아직 미기재"
+    },
+    {
+      "name": "MLQ.ai",
+      "url": "https://mlq.ai/news/qwen4-35b-hits-300-tokens-a-second-on-one-rtx-3090-developer-says/",
+      "note": "llm.asm 보도(12-26) — 12-25 X 글, 145~150 tok/s(피크 153.5)·12,200 문맥 134.8·prefill 3,093, 12-19 MIT에서 'MIT + NO CLAUDE'로 라이선스 변경, 독립 검증 없음"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/ParkingSoman/Cale_Experimentation",
+      "note": "ParkingSoman/Cale_Experimentation 573★·74 포크·Python·MIT·2026-10-17 생성·12-26 08:28 KST 마지막 푸시(2026-12-27 09:05 KST 조회)"
+    },
+    {
+      "name": "GitHub README",
+      "url": "https://github.com/ParkingSoman/Cale_Experimentation/blob/main/README.md",
+      "note": "Cale Experimentation README — zero SGD, Qwen4-35B-A3B 2.96B BF16(5.65GB·M5 26.2 tok/s·6.04GB RAM·0/13 유출), 5.90B MLX(~9.6GiB), 카트리지·마이크로 프로토타입"
+    },
+    {
+      "name": "The Decoder",
+      "url": "https://the-decoder.com/researchers-strip-97-of-neurons-from-alibabas-qwen-model-and-find-its-reasoning-core-still-intact/",
+      "note": "Project Cale 보도(2026-12-26 17:00 KST) — 35B→약 2.99B, MoE 뉴런 97% 제거·가중치 수학적 조정, 사실 지식 상실·논리 퍼즐·표 결합·계산기 자기수정 유지, 초기 단계"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/parkingsoman/Qwen4-35B-A3B-3B-Reasoning-Core-BF16",
+      "note": "Cale 3B 추론 코어 BF16 가중치 — 2026-12-26 05:57 KST 업로드·좋아요 1(2026-12-27 09:05 KST 조회)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/parkingsoman/Qwen4-35B-A3B-5.9B-Reasoning-Core-MLX",
+      "note": "Cale 5.9B 추론 코어 MLX — 2026-12-25 11:44 KST 업로드·좋아요 1(2026-12-27 09:05 KST 조회)"
+    },
+    {
+      "name": "Crypto Briefing",
+      "url": "https://cryptobriefing.com/project-cale-qwen-reasoning-core-pruning/",
+      "note": "Project Cale 보도(12-26) — 활성 강도·가중치 크기로 점수, 최소제곱 재적합, 0/13 기억 사실 유출"
+    },
+    {
+      "name": "Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/managed-agents/dreams",
+      "note": "Claude Dreams 가이드 — 리서치 프리뷰, 메모리 스토어 1개+세션 1~100개, 입력 불변·output_behavior=update_existing, 베타 헤더 dreaming-2026-04-21, 지원 모델, 표준 토큰 과금, ZDR·HIPAA 불가"
+    },
+    {
+      "name": "Claude API Reference",
+      "url": "https://platform.claude.com/docs/en/api/beta/dreams",
+      "note": "Dreams API — POST/GET /v1/dreams, GET·cancel /v1/dreams/{id}"
+    },
+    {
+      "name": "@adocomplete (Advent of Claude Day 25)",
+      "url": "https://x.com/adocomplete/status/2136567662172090396",
+      "note": "Claude Platform Dreams 발표(2026-12-25 21:00 GMT = 12-26 06:00 KST) — 새 스토어: 중복 병합·오래된 사실 교체·세션 간 패턴 추가, 원본 불변, 수 분~수 시간"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-27-alesha-pro-llm-asm",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-27",
+      "title": "alesha-pro/llm.asm (RTX 3090 한 장에서 Qwen4-35B-A3B 300+ tok/s — Linux·CUDA·OS 없이 UEFI 베어메탈 어셈블리 엔진 · 64K 문맥 22GB · MITNC-1.0 · 9,640★)",
+      "title_en": "alesha-pro/llm.asm (Qwen4-35B-A3B at 300+ tok/s on one RTX 3090 — bare-metal UEFI x86-64 assembly engine with no Linux, CUDA or OS · 64K context in 22GB · 9,640 stars)",
+      "summary": "llm.asm — OS·CUDA 없이 RTX 3090서 Qwen4-35B 300+ tok/s",
+      "summary_en": "llm.asm: bare-metal assembly engine runs Qwen4-35B-A3B at 300+ tok/s on one RTX 3090",
+      "meta": "MITNC-1.0(MIT + NO CLAUDE — 12-19부터 Anthropic 계열 사용 제외) · Assembly(x86-64 NASM + SM86 SASS) · Alexey Fateev(@superalesha) · 9,640★·1,427포크·2026-11-25 생성·최신 커밋 12-27 06:41 KST(SM50 Maxwell 어셈블리 툴체인 추가) · UEFI Ring-0, Linux 커널·nvidia.ko·CUDA 런타임·libc 없이 부팅해 PCIe BAR0·VBIOS FWSEC-FRTS·SEC2·R610 GSP-RM 펌웨어·Ampere GMMU v2 초기화 · 손으로 조립한 128비트 Ampere SASS 26,641 슬롯(스케줄러 위반 0) — DP4A GEMV·HMMA/IMMA 텐서코어 prefill·Gated DeltaNet·split-K 어텐션·MoE 커널 · Qwen4-35B-A3B(UD-IQ4_XS + 11GiB PLE N-gram 샤드, MTP blk.40) 65,536 FP16 KV 문맥을 22,398/24,576MiB에 · 시스템 RAM 약 30.4GiB 필요(48GB 권장) · README 검증표: 단문맥 145~150 tok/s(피크 153.5)·12.2K 문맥 134.8 tok/s·prefill 3,093 tok/s · 12-25 X 글에서 '300+ tok/s, 같은 카드 llama.cpp 115 tok/s' 주장(2.6×) — 저장소 검증표엔 아직 미기재, 독립 검증 없음 · Tiny C 컴파일러(<1ms)·RAM-FS 16슬롯 핫리로드·분할 화면 UI(~22Hz)·/effort로 KV 유지한 채 추론 강도 전환·NASM TCP/IPv4로 :8080 OpenAI 호환 HTTP/SSE API·웹 UI · Qwen3.5-35B-A3B(Q4_K_M 20.5GiB)도 지원(32GB RAM), AMD RDNA4는 Linux KFD · Wccftech·MLQ·ixbt 12-27 보도",
+      "stars": 9640,
+      "url": "https://github.com/alesha-pro/llm.asm",
+      "urlLabel": "GitHub",
+      "source": "GitHub API · README · Wccftech · MLQ.ai · ixbt"
+    },
+    {
+      "id": "ai-2026-12-26-parking-soman-cale-reasoning-core",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-26",
+      "title": "Project Cale (Qwen4-35B-A3B의 MoE 뉴런 97%를 학습 없이 잘라 2.96B 추론 코어로 — BF16 5.65GB·M5 26 tok/s·MIT)",
+      "title_en": "Project Cale (pruning 97% of Qwen4-35B-A3B's MoE neurons without training leaves a 2.96B reasoning core — 5.65GB BF16, 26 tok/s on M5, MIT)",
+      "summary": "Cale — Qwen4-35B 뉴런 97% 잘라 2.96B 추론 코어, M5 26 tok/s",
+      "summary_en": "Cale: prunes 97% of Qwen4-35B-A3B MoE neurons with no training into a 2.96B core",
+      "meta": "MIT · ParkingSoman/Cale_Experimentation(573★·74포크·Python·2026-10-17 생성·12-26 08:28 KST 마지막 푸시) · Qwen4-35B-A3B에서 그래디언트 학습(zero SGD) 없이 라우티드 MoE 뉴런 약 97% 제거 — 활성 강도×가중치 크기로 점수 매겨 남기고 살아남은 가중치를 최소제곱으로 재적합 · 2.96B BF16 추론 코어(PLE=OFF·5.65GB): M5 Metal 콜드 26.2 tok/s(3-에이전트 배치 59.0)·피크 RAM 6.04GB·트리비아 유출 0/13(수도 이름 같은 사실 지식 상실, 모르는 건 인정) · 엄격 코딩·논리 배터리(trace_study) 0/69(2.96B 버전 한계) · 5.90B MLX 추론 코어(~9.6GiB RAM·SSD mmap PLE): V1~V12 8~9/12(B=12서 11/12)·미학습 X1~X6 3/6·유출 0/6 · 5.97B MLX 카트리지(전문가별 ~4.8GB+공유 백본)·0.5%/0.1% 라우티드 마이크로 카트리지(140~400MB, ShellGuard 93.3%·37ms) · HF 가중치 parkingsoman/Qwen4-35B-A3B-3B-Reasoning-Core-BF16(12-26 05:57 KST 업로드·좋아요 1), 5.9B-Reasoning-Core-MLX(좋아요 1) · The Decoder 12-26 보도(약 2.99B) · 웹 검색 테스트에서 계산기에 '127 Celsius' 입력 같은 실수 · 연구 초기 단계",
+      "stars": 573,
+      "url": "https://github.com/ParkingSoman/Cale_Experimentation",
+      "urlLabel": "GitHub",
+      "source": "The Decoder · GitHub API · Hugging Face · Crypto Briefing · i10x"
+    },
+    {
+      "id": "ai-2026-12-26-anthropic-claude-dreams",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-26",
+      "title": "Anthropic Claude Dreams (에이전트 메모리 정리 — 지난 세션 1~100개로 중복·모순을 합쳐 새 메모리 스토어 생성 · Managed Agents 리서치 프리뷰)",
+      "title_en": "Anthropic Claude Dreams (agent memory consolidation — merges duplicates and stale facts across 1–100 past sessions into a fresh memory store · Managed Agents research preview)",
+      "summary": "클로드 Dreams — 세션 1~100개로 에이전트 메모리 정리 (리서치 프리뷰)",
+      "summary_en": "Claude Dreams: consolidates agent memory from 1–100 past sessions (research preview)",
+      "meta": "Anthropic Claude Platform(Managed Agents) · Advent of Claude 2026 Day 25(12-26 06:00 KST 공개) · 리서치 프리뷰(요청·응답 스펙 변동 가능) · 비동기 잡: 기존 메모리 스토어 1개 + 지난 세션 전사 1~100개 → 중복 병합·오래되거나 모순된 항목을 최신값으로 교체·세션 간 패턴 추가해 새 메모리 스토어 생성 · 입력 스토어는 절대 수정하지 않음(결과 검토 후 연결하거나 버림) · output_behavior=update_existing이면 입력 스토어에 직접 씀 · 수 분~수 시간 소요 · instructions로 합성 방향 지정 · 지원 모델 Fable 5.2·Opus 5.6·Sonnet 5.6·Haiku 5.5(이전 모델도) · 베타 헤더 managed-agents-2026-04-01 + dreaming-2026-04-21 · POST/GET /v1/dreams, GET·cancel /v1/dreams/{id} · 표준 API 토큰 요율로 과금(세션 수·길이에 비례) · ZDR·HIPAA 불가(자체 호스팅 Managed Agents의 레거시 ZDR 예외) · Claude 앱·Pro/Max/Team 플랜에서는 사용 불가(Managed Agents API만) · 잘못 승격된 메모리는 이후 모든 세션에 남으니 검토 후 연결 권고",
+      "stars": null,
+      "url": "https://platform.claude.com/docs/en/managed-agents/dreams",
+      "urlLabel": "Claude Platform Docs",
+      "source": "Anthropic Claude Platform Docs · @adocomplete (Advent of Claude Day 25) · Fresh Weights · ZEITBLATT"
+    },
     {
       "id": "ai-2026-12-26-github-ccch1mneyyy-dsh-go",
       "cat": "github",
