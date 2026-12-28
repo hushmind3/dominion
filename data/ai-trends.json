@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-27T09:05:00+09:00",
-  "checkedWindow": "2026-12-02 ~ 12-27 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타·좋아요 수는 GitHub API·Hugging Face API로 확인한 값으로 마지막을 2026-12-27 09:05 KST에 조회했습니다(이번 갱신은 2026-12-27 09:05 KST 기준, 신규 3건 — alesha-pro/llm.asm GitHub 급상승, Project Cale 오픈웨이트, Anthropic Claude Dreams 툴·플러그인 추가). 직전 12-26 09:07 KST 회차 이후 새로 공개되거나 부상한 소식 중 굵직한 3건만 더했습니다: Anthropic은 12-26 06:00 KST Advent of Claude 2026 Day 25로 Claude Platform(Managed Agents) 'Dreams'를 리서치 프리뷰 공개했습니다 — 메모리 스토어 1개와 지난 세션 전사 1~100개를 받아 중복 병합·오래된 사실 교체·세션 간 패턴을 담은 새 메모리 스토어를 비동기로 만들고 원본은 건드리지 않습니다. 오픈소스 연구 프로젝트 Cale은 Qwen4-35B-A3B의 라우티드 MoE 뉴런 약 97%를 그래디언트 학습 없이 잘라 2.96B BF16(5.65GB) 추론 코어로 줄였습니다 — 사실 지식은 잃고 엄격 코딩 테스트는 0/69지만, M5에서 26.2 tok/s·6.04GB RAM으로 돌고 5.9B MLX 버전은 더 많은 과제를 해냅니다(The Decoder 12-26 보도). GitHub에서는 alesha-pro/llm.asm이 Linux·CUDA·OS 없이 UEFI 베어메탈 x86-64 어셈블리로 RTX 3090 한 장에서 Qwen4-35B-A3B를 300+ tok/s로 돌렸다는 주장(12-25 X 글, 저장소 검증표는 145~150 tok/s·피크 153.5, 독립 검증 없음)으로 12-27 보도가 쏟아지며 9,640★이 됐습니다. 제외한 항목: vLLM 0.36.0(12-25 19:21 KST — Qwen4 MoE·호퍼 FP8-KV·Rust 프런트 Anthropic /v1/messages, 12-25 공개분이라 다음 회차 후보로 미룸), Claude Code /verify·/run(Day 25)·/insights·ant sessions connect(Day 26)·월간 회고(소형 기능), Thysrael/Horizon(GitHub 일간 1위 +1,276★·AI 뉴스 레이더 — 전일 소폭 제외 유지), thesysdev/openui·future-agi/future-agi·google-gemini/demolab(상승폭 소폭·기존 항목 겹침), NII LLM-jp-4.2-8b-thinking(12-25·8B 소형), NVIDIA nano-code2video·CMU FlashCUA(12-22~25 보도), Mistral Vibe 하네스 업데이트(12-24 공개·12-26 보도), Grok 4.8 1.8T 루프·SpaceX 3.6T 루프 학습(Musk 발언·벤치 없음), Anthropic 내부 Model 7 / METR 평가·의료 조언 휴보 연구·네덜란드 Meta 스마트안경 판매금지(연구·정책), Baidu ERNIE 5.5 Flash Base·Meituan LongCat-2.5(11월 공개분 재유포), Tencent Hunyuan 3D 3.6·Tripo H3.5(3D 소형), DeepSeek Search API 이미지 검색·Google Antigravity Cloud 배포·CrewAI 1.15.55(소형·패치), Buncha.ai(Show HN·0★)는 넣지 않았습니다. 모델 성능 수치는 각 발표자 자체 측정이 많아 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "generatedAt": "2026-12-28T09:08:00+09:00",
+  "checkedWindow": "2026-12-02 ~ 12-28 KST",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타·좋아요 수는 GitHub API·Hugging Face API로 확인한 값으로 마지막을 2026-12-28 09:08 KST에 조회했습니다(이번 갱신은 2026-12-28 09:08 KST 기준, 신규 4건 — Panniantong/Agent-Reach GitHub 급상승, inclusionAI Uni-Merge 오픈웨이트, Google DeepMind Gemini 암호해독 가드레일 프론티어, DeepSeek Harness v0.4.0-rc.1 툴·플러그인 추가). 직전 12-27 09:05 KST 회차 이후 새로 공개되거나 부상한 소식 중 굵직한 4건만 더했습니다: GitHub에서는 Panniantong/Agent-Reach가 12-27 오후부터 일간 트렌딩 1위(+1,925★)·12-28 3위(+1,913★, 126,645★)로 올라왔습니다 — X·Reddit·YouTube·GitHub·Bilibili·샤오홍슈 등 14개 채널을 한 CLI로 검색·열람하게 해 주는 무료 MIT 도구로, 로그인 상태는 로컬에만 두고 읽기만 합니다. Ant Group inclusionAI는 12-27 10:32 KST Hugging Face에 Uni-Merge-Qwen4-35B-A3B-General-10in1(Apache-2.0)을 올렸습니다 — Qwen4-35B-A3B 기반 전문가 10개(풀 BF16 3 + LoRA 7)를 학습 없이 CalibFlow로 합쳐 19벤치 평균 75.13→77.64, SecEval 60.6→78.0, C-Eval 59.8→76.1을 냈고 공식 GGUF(Q4_K_M 41.1GB)도 함께 올렸습니다(자체 평가). Google DeepMind는 12-27 최신 Gemini 모델(Carbon·Neon)에 상용 암호를 깨거나 경도 가정을 약화하는 요청을 막는 암호해독 가드레일을 적용하고 금지 이용약관에 명시한다고 밝혔습니다 — 12-02 NSA·CISA·ONCD 권고와 8개 사 공동성명 뒤의 조치이며 방어·양자내성 이전·암호 교육·수학 증명은 허용됩니다. DeepSeek은 12-27 01:14 KST DeepSeek Harness v0.4.0-rc.1을 공개했습니다 — 0.3.0-rc.5 이후 1,125커밋, 세션 전문 검색·작업별 보조 모델, 1M 문맥 기준 자동 압축을 69%→90%로 늦추고 툴 결과를 보존하는 개편, 에이전트 수명주기 API(agents.create→AgentHandle.dispose)와 28개 마이그레이션 가이드를 담았습니다. 제외한 항목: GPT-6.1 Terra(실제 공개는 10-26, 12-27 재보도), Tencent Hy World 3(12-22 기등록)·ByteDance Seedance 2.6(12-16 발표)·Google Colab CLI/MCP(6월·3월 공개)·AI2 MolmoWeb(3월·12-02 공개)처럼 오래된 소식의 재보도, NVIDIA Dory 2.0 4B(12-22)·OpenMOSS ETA-RL-27B·LLM-jp-4.2-8b(12-25~26)·Ling-Harness v1.0(12-24)·Vercel AI Gateway Auto Routing(12-26)처럼 직전 회차 이전 공개분, OpenAI 강한 BSD 추측 증명(12-25 프리프린트·미검증 연구), METR Anthropic Model 7 평가·Truthful AI 포이즌리스 포이즈닝·RSIBench·WorldFlow(연구·논문), TRACE Act·칩 수출법·Artex 공격 에이전트 통계·Mistral Vibe 샌드박스 침해(정책·보안 사고), Grok 4.8 내부 점수(Musk 발언·미공개), Thysrael/Horizon·google-gemini/demolab·future-agi/omega·kalil0321/reverse-api-engineer·nextlevelbuilder/ui-ux-pro-max-skill(기존·계속 제외), 0x0funky/agent-sprite-forge·sergebulaev/linkedin-skills·yushui2022/Moltskin-Browser·agegr/pi-web·opendatalab/MinerU(당일 상승폭 소폭·기존 레포)은 넣지 않았습니다. 모델 성능 수치는 각 발표자 자체 측정이 많아 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -1099,9 +1099,149 @@
       "name": "@adocomplete (Advent of Claude Day 25)",
       "url": "https://x.com/adocomplete/status/2136567662172090396",
       "note": "Claude Platform Dreams 발표(2026-12-25 21:00 GMT = 12-26 06:00 KST) — 새 스토어: 중복 병합·오래된 사실 교체·세션 간 패턴 추가, 원본 불변, 수 분~수 시간"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/Panniantong/Agent-Reach",
+      "note": "Panniantong/Agent-Reach 126,645★·11,475 포크·MIT·Python·2026-02-24 생성·최신 푸시 2026-12-24(2026-12-28 09:05 KST 조회)"
+    },
+    {
+      "name": "GitHub README",
+      "url": "https://github.com/Panniantong/Agent-Reach/blob/main/README.md",
+      "note": "Agent-Reach README — 14개 채널(기본 Bilibili·V2EX·GitHub·YouTube·웹, 선택 샤오홍슈·눈구·Boss·샤오위저우·LinkedIn·Reddit, 실험 X·Facebook·Instagram), 읽기 전용, 로그인 로컬 보관(~/.agent-reach/), 설치 한 줄, 클라우드 60+ 소스"
+    },
+    {
+      "name": "whatstrending.ai",
+      "url": "https://whatstrending.ai/repos",
+      "note": "Agent-Reach 7일 +4,155★·30일 +11,282★(2026-12-28 스냅샷)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/inclusionAI/Uni-Merge-Qwen4-35B-A3B-General-10in1",
+      "note": "Uni-Merge-Qwen4-35B-A3B-General-10in1 — 2026-12-27 10:32 KST 생성·17:16 KST GGUF 추가·좋아요 19·다운로드 170(12-28 09:05 KST), Apache-2.0, 56.8B, 19벤치 75.13→77.64, SecEval 60.6→78.0, GGUF Q8_0 55.33GiB·Q4_K_M 41.10GiB·mmproj-F16"
+    },
+    {
+      "name": "arXiv",
+      "url": "https://arxiv.org/abs/2612.38977",
+      "note": "CalibFlow: Self-Calibrated Spectral Flow for Training-Free Model Merging(arXiv:2612.38977) — Uni-Merge 방법론"
+    },
+    {
+      "name": "GitHub inclusionAI/Uni-merge",
+      "url": "https://github.com/inclusionAI/Uni-merge",
+      "note": "Uni-merge 툴킷 — Qwen4-35B-A3B General-10in1 + Qwen3.5 0.8B~9B General-10in1·Domain-Mix 16-in-1 포함 9종 공개"
+    },
+    {
+      "name": "Google DeepMind",
+      "url": "https://deepmind.google/blog/dedicated-cryptanalysis-safeguards-for-gemini/",
+      "note": "DeepMind 암호해독 가드레일(2026-12-27) — Gemini Carbon·Neon 적용, Prohibited Use Policy 개정, 12-02 NSA·CISA·ONCD 권고, 8개 사 공동성명·약속, 방어·양자내성 이전·교육·증명 허용, 오탐 가능성"
+    },
+    {
+      "name": "TechCrunch",
+      "url": "https://techcrunch.com/2026/12/27/google-says-its-adding-guardrails-to-prevent-gemini-from-weakening-cryptography",
+      "note": "Gemini 가드레일 보도(2026-12-27 11:32 PST) — Amazon·Anthropic·Apple·Cloudflare·Google·Meta·Microsoft·OpenAI·Oracle 공동성명, Anthropic·OpenAI의 12-05 암호 취약점 연구"
+    },
+    {
+      "name": "Reuters",
+      "url": "https://ca.finance.yahoo.com/news/google-rolls-gemini-safeguards-curb-213637142.html",
+      "note": "Google, Gemini Carbon·Neon 암호화 위험 차단 가드레일 배포(2026-12-27 16:36 EST)"
+    },
+    {
+      "name": "Hacker News",
+      "url": "https://news.ycombinator.com/item?id=51074534",
+      "note": "DeepMind Gemini 암호해독 가드레일 토론(12-27, 155점·184댓글)"
+    },
+    {
+      "name": "GitHub Release",
+      "url": "https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.0-rc.1",
+      "note": "DeepSeek Harness v0.4.0-rc.1 프리릴리스(2026-12-26 16:14 UTC = 12-27 01:14 KST) — 세션 전문 검색, 보조 모델, 다중 폴더 워크스페이스, 컨텍스트 압축 0.9/32,768, AgentHandle, agent/request-finish, workflow·Ralph 제거"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/DeepSeek-ai/DeepSeek-Harness",
+      "note": "DeepSeek-ai/DeepSeek-Harness 301,165★·37,964 포크·MIT·2026-08-13 생성(2026-12-28 09:05 KST 조회)"
+    },
+    {
+      "name": "DigIntoAI",
+      "url": "https://digintoai.com/en/articles/deepseek-harness-0-4-0-rc1-auxiliary-models-mcp-import-52251e9c2719",
+      "note": "DeepSeek Harness v0.4.0-rc.1 보도(12-27) — 작업별 보조 모델, 다중 폴더 워크스페이스, Antigravity·Kimi Code MCP 가져오기"
+    },
+    {
+      "name": "掘金",
+      "url": "https://juejin.cn/post/7723536529415094313",
+      "note": "dsh 0.4.0-rc.1 분석(12-27) — 1,125커밋, 28개 업그레이드 가이드, 컨텍스트 압축 69.3%→90.0%, agents.create→AgentHandle.dispose, scoped-repl 단일화"
+    },
+    {
+      "name": "HF//RADAR",
+      "url": "https://radar-huggingface.686f6c61.dev/en/models/inclusionai-uni-merge-qwen4-35b-a3b-general-10in1",
+      "note": "Uni-Merge 소개(12-27) — 전문가 간 간섭·환각 잔존 한계 명시"
+    },
+    {
+      "name": "김경진 AI 연구소",
+      "url": "https://kimkj.com/en/ai-board-en/?mod=document&uid=26320",
+      "note": "AI Daily Briefing 2026-12-28 — Uni-Merge(12-27 Apache-2.0, 19벤치 75.13→77.64, SecEval 60.6→78.0), Gemini 암호해독 가드레일(12-27) 언급"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-27-github-panniantong-agent-reach",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-27",
+      "title": "Panniantong/Agent-Reach (AI 에이전트에 인터넷 눈 달아주는 CLI — X·Reddit·YouTube·GitHub·Bilibili·샤오홍슈 등 14개 채널 검색·읽기, API 비용 0 · MIT · 126,645★ · 오늘 +1,913★)",
+      "title_en": "Panniantong/Agent-Reach (one CLI gives AI agents eyes on 14 channels — X, Reddit, YouTube, GitHub, Bilibili, Xiaohongshu — zero API fees · MIT · 126,645 stars, +1,913 today)",
+      "summary": "Agent-Reach — AI 에이전트에 14개 채널 검색·읽기, API 비용 0 (126,645★)",
+      "summary_en": "Agent-Reach: one CLI gives AI agents eyes on 14 sites with zero API fees (126,645 stars)",
+      "meta": "MIT · Python · AI 에이전트에 '인터넷 눈'을 달아주는 CLI(로컬 설치) — Claude Code·Codex·Cursor·OpenClaw·WorkBuddy 등 MCP·로컬 명령을 받는 에이전트에 연결 · 기본(로그인 없음): Bilibili(검색·영상·인기·자막)·V2EX·GitHub(저장소·README·이슈·PR)·YouTube(검색·자막·전사)·웹 검색·읽기 · 선택(로그인·키): 샤오홍슈(노트·댓글)·눈구(雪球)·Boss 직구·샤오위저우 팟캐스트 전사(Groq/OpenAI 키)·LinkedIn·Reddit · 실험(로그인, 차단에 취약): X·Facebook·Instagram · 모든 채널 무료(유료 API 키 불필요, YouTube 자막·팟캐스트 전사만 Groq/OpenAI 키) · 읽기 전용(글·댓글·좋아요·DM 안 함) · 로그인 상태는 로컬 ~/.agent-reach/에만 보관, Chrome의 해당 사이트 세션 1회 복사(비밀번호 요구 안 함), 부계정 권고 · 설치·업그레이드·채널 추가·로그아웃을 Agent에게 한 마디로 맡김(install.md 링크) · 클라우드 버전 Agent Reach Cloud(agent-reach.ai)는 60+ 소스(더우인·틱톡·위챗 포함)·사용량 과금, ChatGPT·Claude·Grok Bot·Meta Muse·Manus·Perplexity Computer는 원격 MCP로 연결 · PyPI의 agent-reach 패키지는 다른 프로젝트(설치 금지) · 126,645★·11,475포크·2026-02-24 생성·마지막 푸시 12-24 · GitHub Trending 12-27 오후 1위(+1,925★) → 12-28 09:05 KST 3위(+1,913★) · 7일 +4,155★·30일 +11,282★ · 후원: Bright Data·RapidProxy·BrowserAct·텐센트 클라우드",
+      "stars": 126645,
+      "url": "https://github.com/Panniantong/Agent-Reach",
+      "urlLabel": "GitHub",
+      "source": "GitHub Trending · GitHub API · README · whatstrending.ai · RepoRadar"
+    },
+    {
+      "id": "ai-2026-12-27-inclusionai-uni-merge-qwen4-35b-a3b-general-10in1",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-27",
+      "title": "inclusionAI Uni-Merge-Qwen4-35B-A3B-General-10in1 (Qwen4-35B-A3B에 전문가 10개를 학습 없이 합쳐 19벤치 75.13→77.64 — SecEval 60.6→78.0·C-Eval 59.8→76.1 · Apache 2.0 · 공식 GGUF Q4_K_M 41GB)",
+      "title_en": "inclusionAI Uni-Merge-Qwen4-35B-A3B-General-10in1 (merges 10 specialist models into Qwen4-35B-A3B with no retraining — 19-benchmark avg 75.13→77.64, SecEval 60.6→78.0 · Apache-2.0 · official Q4_K_M GGUF)",
+      "summary": "Uni-Merge — Qwen4-35B-A3B에 전문가 10개 학습 없이 합쳐 19벤치 77.64",
+      "summary_en": "Uni-Merge fuses 10 specialists into Qwen4-35B-A3B with no training (19-bench 75.1→77.6)",
+      "meta": "Apache-2.0 · 56.8B(활성 3B) Sparse-MoE VLM, Qwen4-35B-A3B 기반 · Ant Group inclusionAI · CalibFlow(Base-Anchored Sparse-MoE Hybrid Merging)로 전문가 10개(풀 BF16 3: Swift 수학·ThinkingCap SWE·Agent-Venus GUI/보안 + LoRA/어댑터 7: StyleTune 글쓰기·Fable-5-Coder·harness-hub pi·opencode·Pi-Hermes 툴호출·Claude-Opus 추론증류·temporal-s1 영상)를 재학습 0·추론 오버헤드 0으로 합침 · 19벤치 평균 75.13→77.64(+2.51) · SecEval 60.60→78.00(+17.4)·CTI-MCQ 63.0→74.4·C-Eval 59.81→76.08(+16.3)·IFEval 76.34→81.70·MATH-500 79.6→83.0·HumanEval+ 87.8→90.85·LiveCodeBench 48.0→50.86·BFCL-v3 멀티턴 35.13→37.75·BFCL-v3 84.27→86.29·TVGBench-Halo 34.63→36.22·MMMU 76.78→77.78 · HaluEval은 75.33→75.50(환각 위험 잔존·전문가 간 간섭 가능, 자체 평가) · 1M 문맥 · BF16 루트 105.9GiB, 공식 imatrix GGUF: Q8_0 55.33GiB · Q4_K_M 41.10GiB · mmproj-F16 857.6MiB(홀드아웃 PPL BF16 대비 Q8_0 +0.46%·Q4_K_M +0.35%) · Q4_K_M은 -ot 'per_layer_token_embd\\.weight=CPU' PLE 오프로드로 24GB GPU 1장·애플 실리콘에서 구동 · 같은 툴킷으로 Qwen3.5 0.8B~9B General-10in1·Domain-Mix 16-in-1 포함 9종 공개 · arXiv:2612.38977(CalibFlow)·툴킷 GitHub inclusionAI/Uni-merge · HF 2026-12-27 10:32 KST 생성(17:16 KST GGUF 추가)·좋아요 19·다운로드 170(12-28 09:05 KST)",
+      "stars": null,
+      "url": "https://huggingface.co/inclusionAI/Uni-Merge-Qwen4-35B-A3B-General-10in1",
+      "urlLabel": "Hugging Face",
+      "source": "inclusionAI · Hugging Face · arXiv:2612.38977 · GitHub inclusionAI/Uni-merge · HF//RADAR"
+    },
+    {
+      "id": "ai-2026-12-27-google-deepmind-gemini-cryptanalysis-safeguards",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-27",
+      "title": "Google DeepMind Gemini 암호해독 가드레일 (최신 Gemini Carbon·Neon에 상용 암호 깨기·안전성 가정 약화 요청 차단 — 금지 이용약관에 명시 · 방어·암호 교육·수학 증명은 허용)",
+      "title_en": "Google DeepMind cryptanalysis safeguards for Gemini (blocks requests on Gemini Carbon and Neon that help break widely used cryptography · Prohibited Use Policy updated · defensive work, education and proofs stay allowed)",
+      "summary": "딥마인드, Gemini Carbon·Neon에 암호 해독 차단 가드레일 적용",
+      "summary_en": "DeepMind blocks crypto-breaking requests on Gemini Carbon and Neon with new safeguards",
+      "meta": "Google DeepMind 2026-12-27 발표(Reuters 12-27 16:36 EST, TechCrunch 12-27 11:32 PST, HN 155점·184댓글) · 최신 Gemini 모델(현재 Carbon·Neon)에 암호해독 전용 가드레일 순차 적용 — 널리 쓰이는 암호 체계 깨기·암호 기반 경도 가정 약화·암복잡도 계층 간 격차 축소를 요청하면 거부 · Generative AI Prohibited Use Policy도 '상용 암호 보안성 저하'를 명시적 금지 항목으로 개정 · 배경: 12-02 NSA·CISA·국가사이버총감실(ONCD)의 양자내성 암호 전환 촉진 권고 → Amazon·Anthropic·Apple·Cloudflare·Google·Meta·Microsoft·OpenAI·Oracle 공동성명(양자내성 전환 가속)과 12-05 Anthropic·OpenAI의 '인터넷 암호 일부 취약점' 연구 공개 · 허용 유지: 양자내성 암호 코드 이전·암호 라이브러리·보안 리뷰·방어 보안 운영·암호 교육·수학 증명 생성·검증(AlphaProof Code의 Signal 프로토콜 형식 검증 포함) · 이중용도 특성상 불필요한 거부(오탐) 가능성 인정, 지속 개선 예고 · Anthropic의 AI 연구 제한 조치와 닮은 '사다리 걷어차기' 비판도 제기",
+      "stars": null,
+      "url": "https://deepmind.google/blog/dedicated-cryptanalysis-safeguards-for-gemini/",
+      "urlLabel": "Google DeepMind",
+      "source": "Google DeepMind · Reuters · TechCrunch · Hacker News"
+    },
+    {
+      "id": "ai-2026-12-27-deepseek-harness-0-4-0-rc1",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-27",
+      "title": "DeepSeek Harness v0.4.0-rc.1 (에이전트 수명주기·컨텍스트 압축 전면 개편 — 세션 전문 검색·작업별 보조 모델·자동 압축 69%→90% · 1,125커밋·28개 이전 가이드 · MIT · 301,165★)",
+      "title_en": "DeepSeek Harness v0.4.0-rc.1 (agent lifecycle and context compaction rewritten — session full-text search, per-task auxiliary models, compaction threshold 69%→90% · 1,125 commits · MIT · 301,165 stars)",
+      "summary": "DeepSeek Harness 0.4 RC — 세션 검색·보조 모델·압축 90% 개편 (301,165★)",
+      "summary_en": "DeepSeek Harness 0.4 RC: session search, per-task models, compaction at 90% not 69%",
+      "meta": "DeepSeek-ai/DeepSeek-Harness('Everything is a Plugin.') · MIT · 2026-08-13 공개 · 301,165★·37,964포크(12-28 09:05 KST) · dsh-v0.4.0-rc.1 프리릴리스 2026-12-26 16:14 UTC = 12-27 01:14 KST, npm @deepseek-ai/dsh@0.4.0-rc.1 · 0.3.0-rc.5(12-23) 이후 3일 7시간 42분 동안 1,125커밋·70개 변경·28개 업그레이드 가이드(alpha.1 12·alpha.2 15·alpha.3 1·rc.1 요약) · 새 기능: 세션 전문 검색(제목·본문·사고·툴 호출, 모델 검색 도구에도 연결)·작업별 보조 모델 설정(제목·번역·타임라인·자동 검토)·워크스페이스 다중 로컬 폴더 · 컨텍스트 자동 압축: 기본 임계값 0.8/65,536 → 0.9/32,768, 1,048,576 문맥·256,000 출력 기준 트리거 727,040(69.3%) → 943,718(90.0%), 트리거 시 요약 생성 후 툴 결과를 전부 보존하는 체크포인트로 대체 · 파괴적 API 변경: ctx.agents.create()가 AgentHandle 반환(호출자가 dispose 책임)·agent/request-finish가 agent/request-error 대체·서브에이전트 구조화 출력 프로토콜 삭제·workflow·Ralph 툴 제거·PTC 런타임 scoped-repl 단일화·@deepseek-ai/dsh-agent-tool-presentation 제거·Cordis 서비스 키 구분자 .→: · MCP 가져오기에 Kimi Code·ZCode·Antigravity 추가 · CUA 상대 마우스 이동·Windows ARM64 네이티브 패키징·TypeScript 7.1 기본·LiveShare PTC 세션 공유",
+      "stars": 301165,
+      "url": "https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.0-rc.1",
+      "urlLabel": "GitHub Release",
+      "source": "GitHub Release · GitHub API · DigIntoAI · 快科技/新浪 · 掘金 · AI.info"
+    },
     {
       "id": "ai-2026-12-27-alesha-pro-llm-asm",
       "cat": "github",
