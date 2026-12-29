@@ -442,3 +442,7 @@ Claude Code의 [별도 서브에이전트 문맥과 요약 반환](https://code.
 ## 제공되지 않은 도구 요청 복구 (2026-12-30)
 
 모델이 그 턴에 제공되지 않은 도구를 텍스트 도구 호출로 요청하면 실행하지 않고, 기능 검색 게이트웨이(`dominion_tool_search`·`dominion_tool_call`)가 제공된 턴에서는 교정 안내를 한 번 보내고 한 회차 더 기회를 줍니다. 같은 실수가 반복되거나 검색 도구가 없는 턴이면 기존처럼 명시적 실패로 끝납니다. 이는 이전 맥락에서 본 도구 이름을 그대로 부르는 로컬 모델의 실패가 턴 전체를 버리지 않게 합니다. 복사 버튼은 클릭 즉시 동기 복사 → 비동기 클립보드 순으로 시도하고 성공하면 "복사됨"만 표시합니다. 둘 다 막히면 창을 띄우지 않고 답변 본문을 선택해 두어 Cmd+C로 바로 복사하게 합니다. 회귀 검사는 `unoffered_tool_call_gets_one_correction_round_before_failing`, `web/tests/clipboard.test.mjs`, `runtime-ux-contract`의 복사 검사에 있습니다.
+
+## 검색 차단 회피·예산 마무리·배포 주기 (2026-12-30)
+
+DuckDuckGo가 캡차/이상 트래픽으로 막으면 10분 동안 그 두 경로를 건너뛰고 바로 Bing으로 갑니다(차단 사실은 응답의 시도 내역에 남습니다). 작업량 예산이 다음 도구 회차를 감당하지 못하면 실패 대신 마지막 회차를 도구 없는 답변 전용으로 바꾸고, 답변에 필요한 입력과 출력 한도만 그 회차에 추가로 허용합니다. 수락 조건이 있는 작업은 기존처럼 예산 오류로 끝납니다. 감시 데몬 기본 확인 주기는 120초에서 60초로 줄였습니다. 회귀 검사는 `blocked_duckduckgo_is_skipped_during_cooldown`, `forced_final_round_gets_a_bounded_answer_allowance_after_budget_runs_out`에 있습니다.

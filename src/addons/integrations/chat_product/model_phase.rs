@@ -11,6 +11,14 @@ fn model_output_allowance(limit: u64, spent: u64, input: u64, output: u64) -> Op
     (input<available).then(||output.min(available-input))
 }
 
+/// A forced final round (round cap, verified completion, or nearly spent work
+/// budget) may exceed the remaining allowance by its own input and one bounded
+/// answer. Normal tool rounds never receive that extension.
+fn final_round_allowance(force_final: bool, limit: u64, spent: u64, input: u64, output: u64) -> Option<(u64, u64)> {
+    if let Some(allowed) = model_output_allowance(limit, spent, input, output) { return Some((limit, allowed)); }
+    force_final.then(|| (spent.saturating_add(input).saturating_add(output), output))
+}
+
 /// Charge unchanged prepared frames once in the default work allowance.
 /// Provider-reported raw/cache/uncached billing is recorded independently.
 fn novel_model_input(messages: &[Value], tools: &[Value], previous: &[String], previous_tools: Option<&str>)
@@ -48,7 +56,15 @@ pub(super) fn prepare_model<'a>(
                         turn.state, "agent.rounds_final", &[]),
                 }));
             }
-            if turn.operating_tokens>=turn.max_tokens{return Err(format!("이번 실행의 신규 작업량 한도({})에 도달했습니다. 대화와 작업 상태는 같은 세션에 보존했습니다.",turn.max_tokens));}
+            if turn.operating_tokens>=turn.max_tokens && !turn.force_final {
+                if turn.acceptance.is_none() && turn.max_rounds > 1 {
+                    turn.force_final = true;
+                    turn.messages.push(json!({"role":"system","content":
+                        crate::engine::chat::harness_prompts::render(turn.state,"agent.budget_final",&[])}));
+                } else {
+                    return Err(format!("이번 실행의 신규 작업량 한도({})에 도달했습니다. 대화와 작업 상태는 같은 세션에 보존했습니다.",turn.max_tokens));
+                }
+            }
 
             if turn.budget.expired() {
                 return Err("실행 시간 제한(10분)을 초과했습니다.".into());
@@ -149,16 +165,29 @@ pub(super) fn prepare_model<'a>(
                 );
             }
             turn.model_round.wire_messages = turn.messages.clone();
-            let (input,prefix,tools_digest)=novel_model_input(
+            let (mut input,mut prefix,mut tools_digest)=novel_model_input(
                 &turn.model_round.wire_messages,&turn.model_round.round_tools,
                 &turn.operating_input_prefix,turn.operating_tools_digest.as_deref());
             // Freeze the actual first input once, including program evidence.
             if turn.operating_input_prefix.is_empty() {
                 turn.max_tokens=initial_token_budget(input,turn.provider.max_output_tokens,turn.operating_tokens);
             }
-            let output_limit=model_output_allowance(turn.max_tokens,turn.operating_tokens,input,
-                turn.provider.max_output_tokens.unwrap_or(8192))
+            let output_cap=turn.provider.max_output_tokens.unwrap_or(8192);
+            if !turn.force_final && model_output_allowance(turn.max_tokens,turn.operating_tokens,input,output_cap).is_none()
+                && turn.acceptance.is_none() && turn.max_rounds > 1 {
+                // Remaining work allowance cannot hold another tool round: make this an answer-only round.
+                turn.force_final = true;
+                turn.messages.push(json!({"role":"system","content":
+                    crate::engine::chat::harness_prompts::render(turn.state,"agent.budget_final",&[])}));
+                turn.model_round.round_tools = Vec::new();
+                turn.model_round.wire_messages = turn.messages.clone();
+                (input,prefix,tools_digest)=novel_model_input(&turn.model_round.wire_messages,&turn.model_round.round_tools,
+                    &turn.operating_input_prefix,turn.operating_tools_digest.as_deref());
+            }
+            let (token_limit,output_limit)=final_round_allowance(turn.force_final,
+                turn.max_tokens,turn.operating_tokens,input,output_cap)
                 .ok_or("이번 실행의 신규 작업량 한도에 도달했습니다. 대화와 작업 상태는 같은 세션에 보존했습니다.")?;
+            turn.max_tokens=token_limit;
             turn.operating_tokens=turn.operating_tokens.saturating_add(input);
             turn.operating_input_prefix=prefix;
             turn.operating_tools_digest=Some(tools_digest);
@@ -758,7 +787,7 @@ pub(super) fn verify<'a>(turn: &'a mut MainTurn<'_>, ctx: &'a mut Context<'_>) -
 
 #[cfg(test)]
 mod direct_chat_budget_tests {
-    use super::{tool_budget_exhausted,model_output_allowance,novel_model_input,initial_token_budget};
+    use super::{tool_budget_exhausted,model_output_allowance,novel_model_input,initial_token_budget,final_round_allowance};
     use serde_json::json;
 
     #[test]
@@ -775,6 +804,13 @@ mod direct_chat_budget_tests {
         assert_eq!(model_output_allowance(164_000,104_000,60_000,8_192),None);
         assert_eq!(model_output_allowance(64_000,50_000,10_000,8_192),Some(4_000));
         assert_eq!(model_output_allowance(64_000,64_000,0,8_192),None);
+    }
+
+    #[test]
+    fn forced_final_round_gets_a_bounded_answer_allowance_after_budget_runs_out() {
+        assert_eq!(final_round_allowance(false,64_000,63_000,2_000,8_192),None);
+        assert_eq!(final_round_allowance(true,64_000,63_000,2_000,8_192),Some((73_192,8_192)),"final answer uses its own input and one bounded output");
+        assert_eq!(final_round_allowance(true,164_000,104_000,500,8_192),Some((164_000,8_192)),"remaining allowance stays normal");
     }
 
     #[test]

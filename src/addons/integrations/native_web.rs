@@ -533,6 +533,28 @@ impl ProviderReply {
     }
 }
 
+/// DuckDuckGo answers automated requests with a captcha for a while once it
+/// blocks one. Retrying it on every search wastes two requests and delays the
+/// working Bing fallback, so remember a block briefly and skip DDG meanwhile.
+const DDG_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(600);
+
+fn ddg_blocked_until() -> &'static std::sync::Mutex<Option<std::time::Instant>> {
+    static BLOCKED: std::sync::OnceLock<std::sync::Mutex<Option<std::time::Instant>>> =
+        std::sync::OnceLock::new();
+    BLOCKED.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+fn ddg_blocked_recently() -> bool {
+    ddg_blocked_until().lock().ok().and_then(|guard| *guard)
+        .is_some_and(|until| until > std::time::Instant::now())
+}
+
+fn mark_ddg_blocked() {
+    if let Ok(mut guard) = ddg_blocked_until().lock() {
+        *guard = Some(std::time::Instant::now() + DDG_COOLDOWN);
+    }
+}
+
 async fn duckduckgo_html_reply(client: &reqwest::Client, query: &str) -> ProviderReply {
     const PROVIDER: &str = "duckduckgo_html";
     let response = client
@@ -552,6 +574,7 @@ async fn duckduckgo_html_reply(client: &reqwest::Client, query: &str) -> Provide
     if hits.is_empty() {
         let blocked = text.to_ascii_lowercase().contains("anomaly")
             || text.to_ascii_lowercase().contains("captcha");
+        if blocked { mark_ddg_blocked(); }
         return ProviderReply::failed(
             PROVIDER,
             if blocked {
@@ -580,7 +603,17 @@ async fn duckduckgo_lite_reply(client: &reqwest::Client, query: &str) -> Provide
     };
     let hits = parse_ddg_lite(&text);
     if hits.is_empty() {
-        return ProviderReply::failed(PROVIDER, "응답에 결과 링크가 없습니다.".to_string());
+        let blocked = text.to_ascii_lowercase().contains("anomaly")
+            || text.to_ascii_lowercase().contains("captcha");
+        if blocked { mark_ddg_blocked(); }
+        return ProviderReply::failed(
+            PROVIDER,
+            if blocked {
+                "DuckDuckGo가 자동화 요청을 차단했습니다(캡차/이상 트래픽 응답).".to_string()
+            } else {
+                "응답에 결과 링크가 없습니다.".to_string()
+            },
+        );
     }
     ProviderReply { provider: PROVIDER, hits, error: None }
 }
@@ -697,12 +730,24 @@ pub(super) async fn web_search(query: &str) -> Result<Value, String> {
         let used = vec![ProviderReply { provider: "test_endpoint", hits, error: None }];
         return Ok(search_payload(query, &used));
     }
-    let (mut html, mut lite, mut bing) = futures_util::future::join3(
-        duckduckgo_html_reply(&client, query),
-        duckduckgo_lite_reply(&client, query),
-        bing_rss_reply(&client, query),
-    )
-    .await;
+    let (mut html, mut lite, mut bing) = if ddg_blocked_recently() {
+        // After a captcha response DuckDuckGo stays blocked for a while:
+        // report the skip immediately and go straight to the working fallback.
+        let skipped = "최근 자동화 차단 이후 잠시 건너뜁니다.".to_string();
+        let bing = bing_rss_reply(&client, query).await;
+        (
+            ProviderReply::failed("duckduckgo_html", skipped.clone()),
+            ProviderReply::failed("duckduckgo_lite", skipped),
+            bing,
+        )
+    } else {
+        futures_util::future::join3(
+            duckduckgo_html_reply(&client, query),
+            duckduckgo_lite_reply(&client, query),
+            bing_rss_reply(&client, query),
+        )
+        .await
+    };
     for reply in [&mut html, &mut lite, &mut bing] {
         reply.hits.retain(|hit| hit["url"].as_str().is_some());
     }
@@ -887,5 +932,15 @@ mod web_search_tests {
         assert_eq!(payload["provider"], "duckduckgo_html");
         assert_eq!(payload["attempts"][1]["ok"], false);
         assert_eq!(payload["attempts"][1]["error"], "HTTP 503");
+    }
+
+    #[test]
+    fn blocked_duckduckgo_is_skipped_during_cooldown() {
+        *ddg_blocked_until().lock().unwrap() = None;
+        assert!(!ddg_blocked_recently());
+        mark_ddg_blocked();
+        assert!(ddg_blocked_recently(), "a captcha block pauses DuckDuckGo");
+        *ddg_blocked_until().lock().unwrap() = Some(std::time::Instant::now() - std::time::Duration::from_secs(1));
+        assert!(!ddg_blocked_recently(), "the skip ends after the cooldown expires");
     }
 }
