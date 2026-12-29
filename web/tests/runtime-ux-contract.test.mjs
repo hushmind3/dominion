@@ -495,6 +495,8 @@ test('interrupted assistant output remains readable and copyable',()=>{
  const view=source('src/components/chat/ChatMessageView.tsx')
  assert.match(view,/copyText\(content\)/)
  assert.match(view,/chat\.copyFailed/)
+ assert.match(view,/DialogBackdrop/)
+ assert.match(view,/chat\.copyManualTitle/)
  const helper=source('src/utils/clipboard.ts')
  assert.match(helper,/execCommand\('copy'\)/)
 })
