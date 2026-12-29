@@ -75,7 +75,7 @@ test('opening GitHub device URL does not submit CLI confirmation prematurely',()
  const link=accounts.match(/<a href=\{githubCli.url[\s\S]*?<\/a>/)?.[0]
  assert.ok(link)
  assert.doesNotMatch(link,/\/api\/providers\/cli\/github\/login\/input/)
- assert.match(accounts,/navigator\.clipboard\.writeText/)
+ assert.match(accounts,/copyText\(githubCli\.userCode/)
 })
 
 
