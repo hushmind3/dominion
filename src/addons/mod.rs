@@ -123,6 +123,8 @@ pub mod owner_relay;
 pub mod site_vault;
 #[path = "integrations/email.rs"]
 pub mod email;
+#[path = "integrations/assistant.rs"]
+pub mod assistant;
 
 #[path = "integrations/delegation_worktree.rs"]
 pub mod delegation_worktree;

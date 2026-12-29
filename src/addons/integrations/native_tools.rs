@@ -47,6 +47,13 @@ pub(super) async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<
         "mail_read" => crate::engine::email::tool_mail_read(ctx.state, args).await,
         "mail_draft" => crate::engine::email::tool_mail_draft(ctx.state, args),
         "mail_send" => crate::engine::email::tool_mail_send(ctx.state, args).await,
+        "assistant_status" => Ok(crate::engine::assistant::tool_assistant_status(ctx.state)),
+        "calendar_list" => Ok(crate::engine::assistant::tool_calendar_list(ctx.state, args)),
+        "calendar_add" => crate::engine::assistant::tool_calendar_add(ctx.state, args),
+        "calendar_remove" => crate::engine::assistant::tool_calendar_remove(ctx.state, args),
+        "reminder_create" => crate::engine::assistant::tool_reminder_create(ctx.state, args),
+        "reminder_list" => Ok(crate::engine::assistant::tool_reminder_list(ctx.state)),
+        "reminder_cancel" => crate::engine::assistant::tool_reminder_cancel(ctx.state, args),
         "web_search" => {
             let query = required_arg(args, "query")?;
             web_search(&query).await

@@ -112,7 +112,8 @@ pub fn private_tool_request(input:&str)->bool {
     // Personal assistant subjects (mail and saved site logins) are tool-backed
     // even when phrased as a question or a terse follow-up.
     if ["메일","이메일","mail","imap","smtp","초안","사이트 로그인","비밀번호","금고",
-        "fill_secret","totp","2단계 인증","인증 코드"]
+        "fill_secret","totp","2단계 인증","인증 코드","일정","캘린더","calendar",
+        "리마인더","알림","스케줄","예약 작업","비서","연결된","연결돼","등록돼","등록되"]
         .iter().any(|term|q.contains(term)){
         return true;
     }

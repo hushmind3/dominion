@@ -13,6 +13,7 @@ mod platform;
 mod plugin_host;
 mod state;
 mod vault;
+mod web_assets;
 
 #[tokio::main]
 async fn main() {

@@ -162,5 +162,33 @@
   "dominion_tool_call": {
     "label": "확장 도구 실행",
     "description": "찾은 확장 도구를 기존 권한과 승인에 따라 실행합니다."
+  },
+  "assistant_status": {
+    "label": "비서 연결 상태",
+    "description": "연결된 메일·사이트 금고·캘린더·예약 작업 상태를 확인합니다."
+  },
+  "calendar_list": {
+    "label": "일정 조회",
+    "description": "캘린더 일정을 시간 순서로 확인합니다."
+  },
+  "calendar_add": {
+    "label": "일정 추가",
+    "description": "개인 캘린더에 일정을 추가합니다."
+  },
+  "calendar_remove": {
+    "label": "일정 삭제",
+    "description": "개인 캘린더 일정을 삭제합니다."
+  },
+  "reminder_create": {
+    "label": "예약 작업 만들기",
+    "description": "정해진 시각에 비서가 실행할 작업을 예약합니다."
+  },
+  "reminder_list": {
+    "label": "예약 작업 목록",
+    "description": "예약 작업과 다음 실행 시각을 확인합니다."
+  },
+  "reminder_cancel": {
+    "label": "예약 작업 취소",
+    "description": "예약 작업을 취소합니다."
   }
 }

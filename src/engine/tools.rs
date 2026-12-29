@@ -168,6 +168,36 @@ pub fn definitions() -> Vec<Value> {
             "subject": text("메일 제목"),
             "body": text("메일 본문")
         }), vec![])),
+        tool("assistant_status", "연결된 이메일 계정, 사이트 로그인 금고, 캘린더 일정, 예약 작업 개수를 비밀 값 없이 알려 줍니다. 연결 상태를 확인하거나 무엇을 할 수 있는지 답할 때 사용하십시오.", object(json!({}), vec![])),
+        tool("calendar_list", "로컬 캘린더와 구독 캘린더의 일정을 시간 순서로 조회합니다.", object(json!({
+            "from": text("시작 범위 (RFC3339 또는 YYYY-MM-DDTHH:MM, 선택)"),
+            "to": text("끝 범위 (선택)"),
+            "query": text("제목·장소·메모 검색어 (선택)"),
+            "limit": json!({"type": "integer", "minimum": 1, "maximum": 50})
+        }), vec![])),
+        tool("calendar_add", "개인 캘린더에 일정을 추가합니다. (approval required)", object(json!({
+            "title": text("일정 제목"),
+            "startsAt": text("시작 시간 (예: 2026-12-30T15:00 또는 RFC3339)"),
+            "endsAt": text("종료 시간 (선택)"),
+            "location": text("장소 (선택)"),
+            "notes": text("메모 (선택)"),
+            "allDay": json!({"type": "boolean", "description": "종일 일정 여부"})
+        }), vec!["title", "startsAt"])),
+        tool("calendar_remove", "개인 캘린더에서 일정을 삭제합니다. (approval required)", object(json!({
+            "id": text("삭제할 일정 ID")
+        }), vec!["id"])),
+        tool("reminder_create", "정해진 시각에 비서가 스스로 실행할 예약 작업을 만듭니다. daily는 매일, weekdays는 평일, once는 한 번 실행합니다. (approval required)", object(json!({
+            "name": text("예약 작업 이름"),
+            "prompt": text("실행할 지시 (예: 오늘 일정과 새 메일을 요약해줘)"),
+            "repeat": json!({"type": "string", "enum": ["once", "daily", "weekdays"]}),
+            "at": text("once일 때 실행 시각 (RFC3339 또는 YYYY-MM-DDTHH:MM)"),
+            "time": text("daily/weekdays일 때 실행 시각 (HH:MM, 예: 08:00)"),
+            "agentId": text("실행할 에이전트 ID (선택)")
+        }), vec!["name", "prompt", "repeat"])),
+        tool("reminder_list", "저장된 예약 작업과 다음 실행 시각·최근 실행 상태를 조회합니다.", object(json!({}), vec![])),
+        tool("reminder_cancel", "예약 작업을 삭제합니다. (approval required)", object(json!({
+            "id": text("취소할 예약 작업 ID")
+        }), vec!["id"])),
         tool("computer", "Operate this computer directly like a person would: observe the whole screen, then move the mouse, click, type and press keys (approval required). Use status first to learn the screen size, and screenshot before acting on unfamiliar screens.", object(json!({
             "action": json!({"type": "string", "enum": ["status", "screenshot", "click", "double_click", "move", "type", "key", "scroll"]}),
             "x": json!({"type": "integer", "minimum": 0, "description": "Screen x coordinate in physical pixels (click, double_click, move)"}),
@@ -270,6 +300,10 @@ pub fn requires_approval(name: &str) -> bool {
             | "browser_control"
             | "fill_secret"
             | "mail_send"
+            | "calendar_add"
+            | "calendar_remove"
+            | "reminder_create"
+            | "reminder_cancel"
             | "computer"
     )
 }
@@ -345,7 +379,8 @@ pub fn risk_class(name: &str, args: &Value) -> RiskClass {
         "shell_exec" | "terminal_exec" | "file_write" | "workspace_write"
         | "workspace_replace" | "workspace_replace_range" | "github_api"
         | "github_file_update" | "github_file_replace" | "task_integrate"
-        | "team_integrate" | "skill_manage" | "fill_secret" => RiskClass::Sensitive,
+        | "team_integrate" | "skill_manage" | "fill_secret"
+        | "calendar_add" | "calendar_remove" | "reminder_create" | "reminder_cancel" => RiskClass::Sensitive,
         // Sending mail leaves the machine and reaches other people, so it
         // always surfaces for owner confirmation even at maximum autonomy.
         "mail_send" => RiskClass::Payment,
@@ -354,7 +389,7 @@ pub fn risk_class(name: &str, args: &Value) -> RiskClass {
 }
 
 pub fn observational(name:&str)->bool{
-    matches!(name,"dominion_tool_search" | "dominion_tool_call" | "workspace_git_status"|"workspace_git_diff"|"workspace_list"|"workspace_read"|"workspace_read_range"|"code_search"|"file_list"|"file_read"|"memory_search"|"skill_view"|"web_search"|"http_fetch"|"task_status"|"task_result"|"account_status"|"github_file_read"|"github_repositories"|"goal_status"|"mail_search"|"mail_read")
+    matches!(name,"dominion_tool_search" | "dominion_tool_call" | "workspace_git_status"|"workspace_git_diff"|"workspace_list"|"workspace_read"|"workspace_read_range"|"code_search"|"file_list"|"file_read"|"memory_search"|"skill_view"|"web_search"|"http_fetch"|"task_status"|"task_result"|"account_status"|"github_file_read"|"github_repositories"|"goal_status"|"mail_search"|"mail_read"|"assistant_status"|"calendar_list"|"reminder_list")
 }
 
 pub async fn execute(
@@ -379,7 +414,7 @@ pub async fn execute(
         return Err("읽기 전용 위임 작업에는 이 도구를 실행할 권한이 없습니다.".into());
     }
     let parent_isolated=ctx.store.get(crate::kinds::session::SESSION,ctx.session_id).is_some_and(|s|s["delegationWorkspace"].is_object());
-    if parent_isolated&&(name.starts_with("mcp__")||matches!(name,"browser_control"|"computer"|"fill_secret"|"mail_search"|"mail_read"|"mail_draft"|"mail_send"|"github_api"|"github_repositories"|"github_file_read"|"github_file_update"|"github_file_replace")){
+    if parent_isolated&&(name.starts_with("mcp__")||matches!(name,"browser_control"|"computer"|"fill_secret"|"mail_search"|"mail_read"|"mail_draft"|"mail_send"|"assistant_status"|"calendar_list"|"calendar_add"|"calendar_remove"|"reminder_list"|"reminder_create"|"reminder_cancel"|"github_api"|"github_repositories"|"github_file_read"|"github_file_update"|"github_file_replace")){
         return Err("격리 위임 작업에서는 외부 변경 도구를 실행할 수 없습니다.".into());
     }
     if parent_isolated&&name=="delegate_task"&&args["isolatedWorktree"]!=true{
@@ -1811,8 +1846,12 @@ mod tests {
             .iter()
             .filter_map(|definition| definition["function"]["name"].as_str().map(str::to_string))
             .collect();
-        for name in ["fill_secret", "mail_search", "mail_read", "mail_draft", "mail_send"] {
+        for name in ["fill_secret", "mail_search", "mail_read", "mail_draft", "mail_send", "assistant_status", "calendar_list", "calendar_add", "calendar_remove", "reminder_create", "reminder_list", "reminder_cancel"] {
             assert!(names.iter().any(|candidate| candidate == name), "missing {name}");
         }
+        assert!(requires_approval("calendar_add"));
+        assert!(requires_approval("reminder_create"));
+        assert!(!requires_approval("calendar_list"));
+        assert!(observational("assistant_status") && observational("calendar_list") && observational("reminder_list"));
     }
 }

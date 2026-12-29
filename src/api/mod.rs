@@ -9,6 +9,7 @@ pub mod translation;
 pub mod settings;
 pub mod site_vault;
 pub mod email;
+pub mod assistant;
 pub mod improvements;
 pub mod executions;
 pub mod tasks;
@@ -99,6 +100,15 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/settings/email-accounts/test", post(email::test))
         .route("/api/settings/email-accounts/:id", axum::routing::delete(email::remove))
+        .route("/api/assistant/today", get(assistant::today))
+        .route("/api/assistant/events", get(assistant::list_events).post(assistant::save_event))
+        .route("/api/assistant/events/:id", axum::routing::delete(assistant::delete_event))
+        .route("/api/assistant/feeds", get(assistant::list_feeds).post(assistant::save_feed))
+        .route("/api/assistant/feeds/:id", axum::routing::delete(assistant::delete_feed))
+        .route("/api/assistant/feeds/:id/sync", post(assistant::sync_feed))
+        .route("/api/assistant/automations", get(assistant::list_automations).post(assistant::save_automation))
+        .route("/api/assistant/automations/:id", axum::routing::delete(assistant::delete_automation))
+        .route("/api/assistant/automations/:id/run", post(assistant::run_automation))
         .route("/api/settings/system-prompt/preview",get(settings::system_prompt_preview))
         .route("/api/settings/system-prompt/override",post(settings::save_system_prompt_override))
         .route("/api/settings/harness-prompts",get(settings::harness_prompts).post(settings::save_harness_prompt))
@@ -445,6 +455,7 @@ pub fn router(state: AppState) -> Router {
             );
     }
 
+    let uses_disk_web = state.config.web_dir.join("index.html").is_file();
     let static_files =
         ServeDir::new(state.config.web_dir.clone()).append_index_html_on_directories(true);
 
@@ -473,9 +484,13 @@ pub fn router(state: AppState) -> Router {
             HeaderName::from_static("x-dominion-token"),
         ]);
 
+    let router = router.route("/api/*rest", any(api_not_found));
+    let router = if uses_disk_web {
+        router.fallback_service(static_files)
+    } else {
+        router.fallback(embedded_web)
+    };
     router
-        .route("/api/*rest", any(api_not_found))
-        .fallback_service(static_files)
         .layer(middleware::from_fn(no_stale_ui))
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -486,6 +501,22 @@ pub fn router(state: AppState) -> Router {
         .layer(middleware::from_fn_with_state(state.clone(), guard_owner_host))
         .layer(axum::extract::DefaultBodyLimit::max(12 * 1024 * 1024))
         .with_state(state)
+}
+
+async fn embedded_web(OriginalUri(uri): OriginalUri) -> Response {
+    if !crate::web_assets::available() {
+        return (StatusCode::NOT_FOUND, "web client is not embedded in this build").into_response();
+    }
+    match crate::web_assets::lookup(uri.path()) {
+        Some((bytes, mime)) => (
+            [
+                (header::CONTENT_TYPE, mime),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
+            bytes,
+        ).into_response(),
+        None => (StatusCode::NOT_FOUND, "not found").into_response(),
+    }
 }
 
 async fn api_not_found(OriginalUri(uri): OriginalUri) -> Response {

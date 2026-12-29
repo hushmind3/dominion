@@ -323,7 +323,7 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
   </div>
   <div className="flex flex-wrap gap-2">
    <Button variant="secondary" onClick={()=>setPersonalOpen(true)}>
-    <Mail size={15}/>{english?'Email · site login':'이메일·사이트 로그인 연결'}
+    <Mail size={15}/>{english?'Personal assistant':'개인 비서 연결'}
    </Button>
    {section==='channels'&&<Button variant="secondary" disabled={registry.loading||channels.loading}
      onClick={()=>{void registry.reload();void channels.reload();setInfo('');setError('')}}>

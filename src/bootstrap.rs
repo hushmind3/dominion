@@ -78,6 +78,7 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
     // engine; both are inactive until the user signs in to DOMINION Cloud.
     api::cloud_link::start(state.clone());
     engine::jobs::start(state.clone());
+    engine::assistant::start_scheduler(state.clone());
     engine::maintenance::start(state.clone());
     // The outer autonomy loop: keeps every open goal working round after
     // round. Started after the job dispatcher so enqueued continuations are

@@ -470,3 +470,10 @@ DuckDuckGo가 캡차/이상 트래픽으로 막으면 10분 동안 그 두 경�
 ## 대화 맥락 기반 도구 노출과 깨진 도구 호출 재시도 (2026-12-30)
 
 짧은 후속 요청("수정했다는데 해봐")에서도 앞선 주인 메시지의 주제를 함께 보고 도구를 고릅니다. 최근 주인 메시지 3개를 최대 500자씩 도구 선택에만 사용하고 모델 문맥에는 넣지 않습니다. 메일·이메일·IMAP/SMTP·초안 표현은 `mail_search`·`mail_read`·`mail_draft`·`mail_send`를, 사이트 로그인·비밀번호·금고·TOTP 표현은 `browser_control`·`fill_secret`을 우선 노출합니다. 모델이 깨진 텍스트 도구 호출만 반환해 답변이 비면 빈 말풍선으로 끝내지 않고 한 번 교정 회차를 보내며, 그래도 비면 명시적 오류로 알립니다. 회귀 검사는 `mail_question_and_short_follow_up_keep_personal_tools_advertised`, `malformed_text_tool_call_gets_one_retry_instead_of_a_blank_answer`, `mail_and_site_vault_queries_advertise_their_personal_tools`에 있습니다.
+
+## 개인 비서 계층: 캘린더·예약 작업·단일 실행 파일 배포 (2026-12-30)
+
+- **개인 비서 연결 팝업**: 연결 페이지의 `개인 비서 연결` 버튼이 팝업을 열고 요약·이메일(IMAP/SMTP)·사이트 로그인 금고·캘린더·예약 작업 탭을 제공합니다. 설정 화면에도 같은 패널이 있습니다.
+- **캘린더**: 로컬 일정 CRUD와 비공개 iCal(.ics) 구독을 지원합니다. 구독 주소는 Vault에 암호화 저장하며 화면·API에 다시 노출하지 않습니다. `/api/assistant/events`, `/api/assistant/feeds`, `/api/assistant/feeds/:id/sync`가 실제 SQLite 레코드에 반영합니다.
+- **예약 작업**: `/api/assistant/automations`가 once/daily/weekdays 일정을 저장하고, 엔진 스케줄러가 20초마다 due 항목을 원자적으로 선점해 기존 durable job 큐에 `prompt` 작업으로 넣습니다. 같은 예약 시각은 결정적 job ID로 한 번만 실행됩니다. 도구는 `assistant_status`, `calendar_list/add/remove`, `reminder_create/list/cancel`이며 메일 도구처럼 최근 주제를 따라 노출됩니다.
+- **4317 단일 실행 파일**: `build.rs`가 빌드 시 `web/dist`를 바이너리에 포함하고, `web/dist`가 없는 배포 환경에서는 `dominion` 실행 파일 하나가 API 서버와 웹 클라이언트를 함께 제공합니다(SPA 경로는 index.html로 폴백). 릴리스 워크플로는 기존 데스크톱 설치 파일과 함께 `DOMINION_<버전>_server_aarch64.zip`·`_server_x64.zip`(웹 UI 내장 단일 실행 파일)을 게시합니다. Android 모바일 동반 앱(A-4)은 별도 Android 파이프라인에서 빌드·배포합니다.

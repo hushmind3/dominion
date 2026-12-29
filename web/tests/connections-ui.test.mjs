@@ -31,13 +31,20 @@ test('connection navigation keeps the original seven tabs and no new workspace m
  assert.match(page,/CapabilitiesPage embedded/)
 })
 
-test('connections exposes an email and site-login vault dialog popup',()=>{
+test('connections exposes a personal assistant dialog with mail, vault, calendar and tasks',()=>{
  const dialog=readFileSync(resolve(dir,'../src/components/PersonalConnectionsDialog.tsx'),'utf8')
+ const panels=readFileSync(resolve(dir,'../src/pages/operations/AssistantPanels.tsx'),'utf8')
  assert.match(page,/PersonalConnectionsDialog/)
- assert.match(page,/이메일·사이트 로그인 연결/)
+ assert.match(page,/개인 비서 연결/)
  assert.match(dialog,/EmailAccountsPanel/)
  assert.match(dialog,/SiteVaultPanel/)
- assert.match(dialog,/role="dialog"|DialogPanel/)
+ assert.match(dialog,/CalendarPanel/)
+ assert.match(dialog,/AutomationsPanel/)
+ assert.match(dialog,/AssistantOverview/)
+ assert.match(dialog,/DialogPanel/)
+ assert.match(panels,/\/api\/assistant\/events/)
+ assert.match(panels,/\/api\/assistant\/automations/)
+ assert.match(panels,/\/api\/assistant\/today/)
 })
 
 test('filters deduplicate catalog and prioritize saved connections',()=>{

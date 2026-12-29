@@ -70,6 +70,27 @@ jobs:
         run: node scripts/build-desktop.mjs --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
         env:
           CI: 'true'
+      - name: Package portable server and web client executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          target="${{ matrix.target }}"
+          mkdir -p release-portable
+          if [ "$target" = "x86_64-pc-windows-msvc" ]; then
+            binary="target/desktop-engine/$target/release/dominion.exe"
+            test -f "$binary"
+            cp "$binary" "release-portable/DOMINION_${version}_server_x64.exe"
+            (cd release-portable && powershell -NoProfile -Command "Compress-Archive -Path 'DOMINION_${version}_server_x64.exe' -DestinationPath 'DOMINION_${version}_server_x64.zip' -Force")
+            rm "release-portable/DOMINION_${version}_server_x64.exe"
+          else
+            binary="target/desktop-engine/$target/release/dominion"
+            test -f "$binary"
+            cp "$binary" "release-portable/DOMINION_${version}_server_aarch64"
+            chmod +x "release-portable/DOMINION_${version}_server_aarch64"
+            (cd release-portable && zip -j "DOMINION_${version}_server_aarch64.zip" "DOMINION_${version}_server_aarch64")
+            rm "release-portable/DOMINION_${version}_server_aarch64"
+          fi
       - name: Store platform installers for release gate
         uses: actions/upload-artifact@v4
         with:
@@ -79,6 +100,7 @@ jobs:
           path: |
             src-tauri/target/**/bundle/dmg/*.dmg
             src-tauri/target/**/bundle/nsis/*.exe
+            release-portable/*_server_*.zip
 
   release:
     if: >-
@@ -113,7 +135,8 @@ jobs:
           fi
           test "$(find release-artifacts -name '*.dmg' -type f | wc -l)" -ge 1
           test "$(find release-artifacts -name '*.exe' -type f | wc -l)" -ge 1
-          (cd release-artifacts; find . -type f \( -name '*.dmg' -o -name '*.exe' \) -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          test "$(find release-artifacts -name 'DOMINION_*_server_*.zip' -type f | wc -l)" -ge 2
+          (cd release-artifacts; find . -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.zip' \) -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
       - name: Publish verified Windows and macOS installers
         shell: bash
@@ -124,8 +147,8 @@ jobs:
           set -euo pipefail
           gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" \
             --target "$GITHUB_SHA" --draft --title "DOMINION $RELEASE_TAG" \
-            --notes "Verified native Rust/Tauri desktop installers for Windows x64 and macOS ARM64. Unsigned builds; check SHA256SUMS.txt."
+            --notes "DOMINION server + web client (port 4317): native desktop installers and portable single-executable packages with the web UI embedded for Windows x64 and macOS ARM64. The Android mobile companion (A-4) is built and distributed from its own Android pipeline. Unsigned builds; check SHA256SUMS.txt."
           while IFS= read -r -d '' file; do
             gh release upload "$RELEASE_TAG" "$file" --clobber
-          done < <(find release-artifacts -type f \( -name '*.dmg' -o -name '*.exe' -o -name 'SHA256SUMS.txt' \) -print0)
+          done < <(find release-artifacts -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.zip' -o -name 'SHA256SUMS.txt' \) -print0)
           gh release edit "$RELEASE_TAG" --draft=false

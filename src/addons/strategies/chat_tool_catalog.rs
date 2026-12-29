@@ -173,12 +173,14 @@ pub(super) fn progressive_tools(definitions: Vec<Value>, query: &str, _pending_a
             .iter().any(|word|q.contains(word));
     let mail=["메일","이메일","mail","imap","smtp","초안"].iter().any(|term|q.contains(term));
     let vault=["사이트 로그인","비밀번호","금고","fill_secret","totp","2단계","인증 코드"].iter().any(|term|q.contains(term));
-    let names: &[&str]=if mail {&["mail_search","mail_read","mail_draft","mail_send"]}
-        else if vault {&["browser_control","fill_secret"]}
+    let schedule=["일정","캘린더","calendar","리마인더","알림","스케줄","예약 작업","비서"].iter().any(|term|q.contains(term));
+    let names: &[&str]=if mail {&["mail_search","mail_read","mail_draft","mail_send","assistant_status"]}
+        else if vault {&["browser_control","fill_secret","assistant_status"]}
+        else if schedule {&["assistant_status","calendar_list","calendar_add","calendar_remove","reminder_list","reminder_create","reminder_cancel"]}
         else if skill {&["web_search","http_fetch","skill_manage","skill_view"]}
         else if web&&!code {&["web_search","http_fetch"]}
         else if named_file {&["workspace_read","workspace_replace","workspace_write","terminal_exec"]}
-        else {&["workspace_list","workspace_read","code_search","workspace_write","workspace_replace","terminal_exec","delegate_task","team_execute","task_status"]};
+        else {&["workspace_list","workspace_read","code_search","workspace_write","workspace_replace","terminal_exec","delegate_task","team_execute","task_status","assistant_status"]};
     let mut selected=Vec::new();
     let mut seen=std::collections::HashSet::new();
     for name in names {

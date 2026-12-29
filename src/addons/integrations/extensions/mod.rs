@@ -38,6 +38,8 @@ impl Extension {
             "skill_view"|"skill_propose"|"skill_manage"=>Some(Self::Skills),
             "web_search"|"http_fetch"|"browser_control"|"account_status"|"computer"|
             "fill_secret"|"mail_search"|"mail_read"|"mail_draft"|"mail_send"|
+            "assistant_status"|"calendar_list"|"calendar_add"|"calendar_remove"|
+            "reminder_list"|"reminder_create"|"reminder_cancel"|
             "github_api"|"github_repositories"|"github_file_read"|
             "github_file_update"|"github_file_replace"=>Some(Self::Connectors),
             _=>None,

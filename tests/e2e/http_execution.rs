@@ -1369,3 +1369,46 @@ fn malformed_text_tool_call_gets_one_retry_instead_of_a_blank_answer() {
     assert_eq!(last["role"], "assistant");
     assert_eq!(last["content"], "정상 답변입니다.");
 }
+
+#[test]
+fn assistant_calendar_and_scheduled_tasks_work_through_the_api() {
+    let _serial = serial();
+    let (port, _) = scripted_provider(|_| {
+        vec![json!({"choices":[{"delta":{"content":"예약 작업 실행"},"finish_reason":"stop"}]})]
+    });
+    let app = TestApp::new(port, "native");
+    let starts = (chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339();
+    let event = app.post("/api/assistant/events", &json!({
+        "title":"치과 예약", "startsAt": starts, "location":"서울"
+    }));
+    assert_eq!(event["ok"], true);
+    let events = app.get("/api/assistant/events");
+    assert_eq!(events.as_array().unwrap().len(), 1);
+    assert_eq!(events[0]["title"], "치과 예약");
+    let automation = app.post("/api/assistant/automations", &json!({
+        "name":"아침 정리", "prompt":"오늘 일정과 메일을 요약해줘",
+        "repeat":"daily", "time":"08:00"
+    }));
+    assert_eq!(automation["ok"], true);
+    let automation_id = automation["automation"]["id"].as_str().unwrap();
+    let automations = app.get("/api/assistant/automations");
+    assert_eq!(automations.as_array().unwrap().len(), 1);
+    assert_eq!(automations[0]["enabled"], true);
+    let today = app.get("/api/assistant/today");
+    assert_eq!(today["counts"]["automations"], 1);
+    assert_eq!(today["upcomingEvents"].as_array().unwrap().len(), 1);
+    let run = app.post(&format!("/api/assistant/automations/{automation_id}/run"), &json!({}));
+    assert_eq!(run["ok"], true);
+    assert!(run["jobId"].as_str().is_some_and(|id| !id.is_empty()));
+    let (status, bad) = app.post_status("/api/assistant/automations", &json!({
+        "name":"잘못", "prompt":"x", "repeat":"hourly"
+    }));
+    assert_eq!(status, 400);
+    assert!(bad.to_string().contains("repeat"), "{bad}");
+    let (status, _) = app.post_status("/api/assistant/events", &json!({"title":"", "startsAt": starts}));
+    assert_eq!(status, 400);
+    app.delete(&format!("/api/assistant/events/{}", event["event"]["id"].as_str().unwrap()));
+    app.delete(&format!("/api/assistant/automations/{automation_id}"));
+    assert_eq!(app.get("/api/assistant/events").as_array().unwrap().len(), 0);
+    assert_eq!(app.get("/api/assistant/automations").as_array().unwrap().len(), 0);
+}

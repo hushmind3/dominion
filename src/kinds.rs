@@ -133,6 +133,10 @@ pub mod personal {
     pub const EMAIL_ACCOUNT: &str = "email_account";
     /// Locally composed mail drafts waiting for explicit owner-approved send.
     pub const EMAIL_DRAFT: &str = "email_draft";
+    /// Calendar events (local entries and synced ICS subscriptions).
+    pub const CALENDAR_EVENT: &str = "calendar_event";
+    /// Encrypted ICS calendar subscription URLs.
+    pub const CALENDAR_FEED: &str = "calendar_feed";
 }
 
 pub mod learning {
@@ -218,6 +222,7 @@ pub const ALL: &[&str] = &[
     budget::BUDGET_BINDING, budget::BUDGET_TREE,
     personal::VAULT_ITEM, personal::TRANSACTION, personal::NOTIFICATION,
     personal::SITE_CREDENTIAL, personal::EMAIL_ACCOUNT, personal::EMAIL_DRAFT,
+    personal::CALENDAR_EVENT, personal::CALENDAR_FEED,
     learning::LEARNING_CASE, learning::LEARNING_CHECKPOINT, learning::LEARNING_FEEDBACK,
     learning::LEARNING_REVIEW_STATE, learning::DISTILL_CHECKPOINT,
     learning::SUCCESS_EXPERIENCE_MARKER, learning::SEARCH_EPISODE,
