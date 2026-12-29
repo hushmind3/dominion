@@ -24,9 +24,100 @@ struct Session {
     /// their DevToolsActivePort file cleaned up on close; the user's own
     /// profile is never modified that way.
     managed: bool,
+    /// True when the browser window is visible to the owner (their own Chrome
+    /// or the interactive login window).
+    headed: bool,
     /// CDP tab IDs are owned by the initiating agent/session. Never select
     /// the first arbitrary tab: another agent may be operating there.
     owned_tabs: HashMap<String,String>,
+}
+
+struct PendingLogin {
+    id: String,
+    url: String,
+    host: String,
+    reason: String,
+    owner: String,
+    started_at: std::time::Instant,
+    sender: Option<tokio::sync::oneshot::Sender<bool>>,
+}
+
+static PENDING_LOGIN: OnceLock<Mutex<Option<PendingLogin>>> = OnceLock::new();
+
+fn login_cell() -> &'static Mutex<Option<PendingLogin>> {
+    PENDING_LOGIN.get_or_init(|| Mutex::new(None))
+}
+
+fn login_target(raw: &str) -> Result<(String, String), String> {
+    let url = reqwest::Url::parse(raw.trim()).map_err(|_| "로그인할 주소 형식이 올바르지 않습니다.".to_string())?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err("로그인 창은 http 또는 https 주소만 열 수 있습니다.".into());
+    }
+    let host = url.host_str().map(|host| host.to_ascii_lowercase()).filter(|host| !host.is_empty())
+        .ok_or("로그인할 주소에 호스트가 없습니다.")?;
+    Ok((url.to_string(), host))
+}
+
+/// Current pending interactive-login request shown as a popup in the web UI.
+pub fn pending_login() -> Option<Value> {
+    let mut guard = login_cell().lock().ok()?;
+    if guard.as_ref().is_some_and(|pending| pending.started_at.elapsed() > Duration::from_secs(900)) {
+        *guard = None;
+        return None;
+    }
+    guard.as_ref().map(|pending| json!({
+        "id": pending.id,
+        "url": pending.url,
+        "host": pending.host,
+        "reason": pending.reason,
+        "startedAt": pending.started_at.elapsed().as_secs(),
+    }))
+}
+
+/// Resolve the pending interactive login. Returns the delivered decision so
+/// the UI can tell a real completion from a stale/already-handled popup.
+pub fn resolve_login_handoff(id: &str, allow: bool) -> Result<Value, String> {
+    let mut guard = login_cell().lock().map_err(|_| "로그인 대기 상태를 읽지 못했습니다.".to_string())?;
+    let Some(pending) = guard.as_mut() else {
+        return Err("진행 중인 로그인 요청이 없습니다.".into());
+    };
+    if pending.id != id {
+        return Err("이미 지난 로그인 요청입니다.".into());
+    }
+    let delivered = pending.sender.take().is_some_and(|sender| sender.send(allow).is_ok());
+    let host = pending.host.clone();
+    *guard = None;
+    Ok(json!({"ok": true, "id": id, "completed": allow, "host": host, "delivered": delivered}))
+}
+
+fn register_pending_login(
+    id: String,
+    url: String,
+    host: String,
+    reason: String,
+    owner: String,
+    sender: tokio::sync::oneshot::Sender<bool>,
+) -> Result<(), String> {
+    let mut guard = login_cell().lock().map_err(|_| "로그인 대기 상태를 저장하지 못했습니다.".to_string())?;
+    if let Some(existing) = guard.as_ref() {
+        if existing.started_at.elapsed() < Duration::from_secs(900) {
+            return Err("이미 진행 중인 로그인 창 요청이 있습니다. 열린 창이나 팝업에서 완료 또는 취소를 눌러 주세요.".into());
+        }
+    }
+    *guard = Some(PendingLogin {
+        id, url, host, reason, owner,
+        started_at: std::time::Instant::now(),
+        sender: Some(sender),
+    });
+    Ok(())
+}
+
+fn clear_login_if(id: &str) {
+    if let Ok(mut guard) = login_cell().lock() {
+        if guard.as_ref().is_some_and(|pending| pending.id == id) {
+            *guard = None;
+        }
+    }
 }
 
 static SESSION: OnceLock<Mutex<Option<Session>>> = OnceLock::new();
@@ -197,6 +288,13 @@ async fn port_is_ready(port: u16) -> bool {
 /// profile. The user profile is never deleted, never killed on close, and
 /// only ever touched by an explicit request.
 async fn ensure_session(data_dir: &Path, user_profile: bool) -> Result<u16, String> {
+    ensure_session_mode(data_dir, user_profile, false).await
+}
+
+/// `headed_login=true` opens the isolated persistent profile in a visible
+/// window so the owner can complete login/signup/2FA; cookies stay in that
+/// profile and later browser_control calls reuse the same logged-in session.
+async fn ensure_session_mode(data_dir: &Path, user_profile: bool, headed_login: bool) -> Result<u16, String> {
     if let Ok(mut guard) = session().lock() {
         if let Some(existing) = guard.as_mut() {
             let alive = match &mut existing.child {
@@ -205,10 +303,22 @@ async fn ensure_session(data_dir: &Path, user_profile: bool) -> Result<u16, Stri
                 None => true,
                 Some(child) => child.try_wait().ok().flatten().is_none(),
             };
-            if alive {
+            if alive && !(headed_login && existing.managed && !existing.headed) {
                 return Ok(existing.port);
             }
-            *guard = None;
+            if alive && existing.managed && !existing.headed {
+                // Replace a running headless managed browser with the visible
+                // login window on the same persistent profile.
+                if let Some(mut current) = guard.take() {
+                    if let Some(child) = current.child.as_mut() {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                    }
+                    let _ = std::fs::remove_file(current.profile.join("DevToolsActivePort"));
+                }
+            } else {
+                *guard = None;
+            }
         }
     }
     let bin = chrome_bin().ok_or(
@@ -240,6 +350,7 @@ async fn ensure_session(data_dir: &Path, user_profile: bool) -> Result<u16, Stri
                         port,
                         profile,
                         managed: false,
+                        headed: true,
                         owned_tabs: HashMap::new(),
                     });
                 }
@@ -255,6 +366,7 @@ async fn ensure_session(data_dir: &Path, user_profile: bool) -> Result<u16, Stri
                     port,
                     profile,
                     managed: false,
+                    headed: true,
                     owned_tabs: HashMap::new(),
                 });
             }
@@ -271,9 +383,8 @@ async fn ensure_session(data_dir: &Path, user_profile: bool) -> Result<u16, Stri
         .arg("--no-first-run")
         .arg("--no-default-browser-check")
         .arg("--disable-dev-shm-usage");
-    if user_profile {
-        // Headed: the user asked for their own browser; hiding it defeats the
-        // point and they may want to intervene.
+    if user_profile || headed_login {
+        // Headed: the owner needs to see and interact with the window.
         command.arg("--window-size=1280,900");
     } else {
         command.args([
@@ -310,6 +421,7 @@ async fn ensure_session(data_dir: &Path, user_profile: bool) -> Result<u16, Stri
             port,
             profile,
             managed: !user_profile,
+            headed: user_profile || headed_login,
             owned_tabs: HashMap::new(),
         });
     }
@@ -1545,6 +1657,51 @@ pub async fn execute_for_owner(
     }
 }
 
+/// Opens a visible persistent-profile browser window for the owner to log in,
+/// sign up or finish 2FA. The caller waits for `resolve_login_handoff`; after
+/// completion the same browser session stays attached for browser_control.
+pub async fn start_login_handoff(
+    data_dir: &Path,
+    owner_id: &str,
+    raw_url: &str,
+    reason: &str,
+) -> Result<(Value, tokio::sync::oneshot::Receiver<bool>), String> {
+    let (url, host) = login_target(raw_url)?;
+    let reason: String = reason.trim().chars().take(300).collect();
+    let id = uuid::Uuid::new_v4().to_string();
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    register_pending_login(
+        id.clone(), url.clone(), host.clone(), reason.clone(), owner_id.to_string(), sender,
+    )?;
+    let result = async {
+        let _action_guard = BROWSER_ACTION_LOCK.lock().await;
+        let port = ensure_session_mode(data_dir, false, true).await?;
+        let target = page_target(port, owner_id).await?;
+        let ws_url = target["webSocketDebuggerUrl"]
+            .as_str()
+            .ok_or("브라우저 페이지 WebSocket 주소가 없습니다.")?;
+        navigate(ws_url, &url).await
+    }
+    .await;
+    match result {
+        Ok(_) => Ok((json!({
+            "id": id,
+            "url": url,
+            "host": host,
+            "reason": reason,
+            "visible": true,
+        }), receiver)),
+        Err(error) => {
+            clear_login_if(&id);
+            Err(error)
+        }
+    }
+}
+
+pub fn cancel_login_handoff(id: &str) {
+    clear_login_if(id);
+}
+
 /// Fills a saved login secret into the current page. The resolver receives the
 /// real page URL so it can reject host mismatches before decryption; the
 /// secret is only embedded in the CDP evaluation and never returned in the
@@ -1612,6 +1769,23 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn login_handoff_validates_urls_and_resolves_exactly_once() {
+        assert_eq!(login_target("https://Example.com/login").unwrap().1, "example.com");
+        assert!(login_target("javascript:alert(1)").is_err());
+        assert!(login_target("file:///etc/passwd").is_err());
+        assert!(login_target("not a url").is_err());
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        register_pending_login("login-test-1".into(), "https://example.com/login".into(),
+            "example.com".into(), "테스트".into(), "owner".into(), sender).unwrap();
+        assert_eq!(pending_login().unwrap()["host"], "example.com");
+        assert!(resolve_login_handoff("wrong-id", true).is_err());
+        assert_eq!(resolve_login_handoff("login-test-1", true).unwrap()["completed"], true);
+        assert_eq!(receiver.blocking_recv(), Ok(true));
+        assert!(pending_login().is_none());
+        assert!(resolve_login_handoff("login-test-1", false).is_err(), "resolved request cannot be replayed");
+    }
 
     #[test]
     fn element_script_resolves_the_observed_index() {

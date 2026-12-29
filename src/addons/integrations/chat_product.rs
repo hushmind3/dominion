@@ -29,6 +29,7 @@ pub(super) struct MainTurn<'a> {
     pub(super) procedure_repairs: usize,
     pub(super) unoffered_tool_retries: usize,
     pub(super) blank_answer_retries: usize,
+    pub(super) plain_answer_only: bool,
     pub(super) program_policy: Option<Value>,
     pub(super) planning_policy: Option<Value>,
     pub(super) plan_requested: bool,
@@ -411,14 +412,20 @@ impl MainTurn<'_> {
     /// A malformed text tool-call block that leaves no visible answer gets
     /// one corrective round instead of producing a blank assistant message.
     pub(super) fn retry_blank_tool_syntax(&mut self) -> bool {
-        if self.blank_answer_retries >= 1 { return false; }
+        if self.blank_answer_retries >= 2 { return false; }
         self.blank_answer_retries += 1;
+        let plain = self.blank_answer_retries >= 2;
+        if plain { self.plain_answer_only = true; }
         self.state.store.audit("chat.blank_answer_retry", json!({
-            "sessionId": self.session_id, "executionId": self.execution_id
+            "sessionId": self.session_id, "executionId": self.execution_id, "plainAnswerOnly": plain
         }));
         self.messages.push(json!({
             "role": "system",
-            "content": "도구 호출 형식이 올바르지 않아 실행하지 못했습니다. 지금 제공된 도구만 정확한 형식으로 호출하거나, 도구가 필요 없으면 일반 문장으로 답하십시오."
+            "content": if plain {
+                "도구 호출 태그나 JSON을 다시 출력하지 말고, 지금까지 확인한 내용만으로 사용자에게 일반 문장으로 답하십시오."
+            } else {
+                "도구 호출 형식이 올바르지 않아 실행하지 못했습니다. 지금 제공된 도구만 정확한 형식으로 호출하거나, 도구가 필요 없으면 일반 문장으로 답하십시오."
+            }
         }));
         true
     }

@@ -1313,6 +1313,10 @@ fn site_login_and_email_settings_never_return_plaintext_secrets() {
     assert_eq!(status, 400);
     assert_eq!(bad_site["error"], "사이트 주소 형식이 올바르지 않습니다.");
 
+    assert!(app.get("/api/browser/login").is_null(), "no login popup without a pending request");
+    let (login_status, _) = app.post_status("/api/browser/login/missing/complete", &json!({}));
+    assert_eq!(login_status, 409, "stale login completion is rejected explicitly");
+
     let login_id = saved_site["login"]["id"].as_str().unwrap();
     let account_id = saved_mail["account"]["id"].as_str().unwrap();
     app.delete(&format!("/api/settings/site-logins/{login_id}"));

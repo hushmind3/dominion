@@ -131,7 +131,7 @@ pub fn parse_text_tool_calls_known(
     if let Some(start) = cleaned.find("<tool_call>") {
         if !cleaned[start..].contains("</tool_call>") {
             let body = cleaned[start + "<tool_call>".len()..].to_string();
-            if let Some(call) = parse_tool_json_known(&body, known) {
+            if let Some(call) = parse_tool_block(&body, known) {
                 calls.push(call);
                 cleaned.replace_range(start.., "");
             }
@@ -144,7 +144,7 @@ pub fn parse_text_tool_calls_known(
         };
         let end = start + end + "</tool_call>".len();
         let block = cleaned[start + "<tool_call>".len()..end - "</tool_call>".len()].to_string();
-        if let Some(call) = parse_tool_json_known(&block, known) {
+        if let Some(call) = parse_tool_block(&block, known) {
             calls.push(call);
             cleaned.replace_range(start..end, "");
         } else {
@@ -255,6 +255,26 @@ fn parse_tool_json_known(
     parse_tool_value(&value, known)
 }
 
+/// Tolerant parser for one `<tool_call>` body: accepts a fenced JSON block,
+/// wrapper tokens, or a JSON object surrounded by short prose. Returns None
+/// when no real tool-call shape is present so the block is not executed.
+fn parse_tool_block(text: &str, known: &std::collections::HashSet<String>) -> Option<(String, String)> {
+    let trimmed = text.trim()
+        .trim_start_matches("<|tool_call|>").trim_end_matches("<|tool_call|>")
+        .trim();
+    let trimmed = trimmed.strip_prefix("```json").or_else(|| trimmed.strip_prefix("```")).unwrap_or(trimmed);
+    let trimmed = trimmed.strip_suffix("```").unwrap_or(trimmed).trim();
+    if let Some(call) = parse_tool_json_known(trimmed, known) {
+        return Some(call);
+    }
+    for (start, end) in json_objects(trimmed) {
+        if let Some(call) = parse_tool_json_known(&trimmed[start..=end], known) {
+            return Some(call);
+        }
+    }
+    None
+}
+
 fn parse_tool_value(
     value: &Value,
     known: &std::collections::HashSet<String>,
@@ -275,8 +295,10 @@ fn parse_tool_value(
         .or_else(|| value.get("input"))
         .or_else(|| function.get("arguments"));
     let arguments = match raw {
+        Some(Value::Null) => json!({}),
         Some(Value::String(text)) => serde_json::from_str::<Value>(text)
-            .unwrap_or_else(|_| json!({ "value": text })),
+            .ok().filter(Value::is_object)
+            .unwrap_or_else(|| json!({ "value": text })),
         Some(value) => value.clone(),
         None => {
             let mut map = serde_json::Map::new();

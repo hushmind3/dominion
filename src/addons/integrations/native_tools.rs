@@ -19,6 +19,42 @@ pub(super) async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<
             )
             .await
         }
+        "browser_login" => {
+            let url = required_arg(args, "url")?;
+            let reason = args["reason"].as_str().unwrap_or("");
+            let owner_id = format!("{}:{}", ctx.agent_id.unwrap_or("user"), ctx.session_id);
+            let data_dir = ctx.state.config.data_dir.clone();
+            let (info, receiver) = crate::engine::browser::start_login_handoff(
+                &data_dir, &owner_id, &url, reason,
+            ).await?;
+            let mut event = info.clone();
+            event["type"] = json!("browser_login");
+            ctx.state.bus.emit(event);
+            let wait = std::env::var("DOMINION_LOGIN_WAIT_SECS").ok()
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or(240).clamp(20, 900);
+            let id = info["id"].as_str().unwrap_or("").to_string();
+            match tokio::time::timeout(std::time::Duration::from_secs(wait), receiver).await {
+                Ok(Ok(true)) => Ok(json!({
+                    "loginCompleted": true,
+                    "url": info["url"],
+                    "host": info["host"],
+                    "message": "사용자가 로그인·인증을 마쳤습니다. 열린 로그인 세션 그대로 브라우저 도구(observe/click/type)로 작업을 계속 진행하십시오. 결제·제출은 별도 승인을 받으십시오."
+                })),
+                Ok(Ok(false)) => {
+                    crate::engine::browser::cancel_login_handoff(&id);
+                    Err("사용자가 로그인 창 요청을 취소했습니다.".into())
+                }
+                Ok(Err(_)) => {
+                    crate::engine::browser::cancel_login_handoff(&id);
+                    Err("로그인 대기 연결이 끊어졌습니다.".into())
+                }
+                Err(_) => {
+                    crate::engine::browser::cancel_login_handoff(&id);
+                    Err("로그인 대기 시간이 초과됐습니다. 다시 요청하면 새 로그인 창을 엽니다.".into())
+                }
+            }
+        }
         "fill_secret" => {
             let site = crate::engine::site_vault::normalize_site(&required_arg(args, "site")?)?;
             let field = required_arg(args, "field")?;

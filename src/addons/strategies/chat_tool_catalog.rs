@@ -173,9 +173,11 @@ pub(super) fn progressive_tools(definitions: Vec<Value>, query: &str, _pending_a
             .iter().any(|word|q.contains(word));
     let mail=["메일","이메일","mail","imap","smtp","초안"].iter().any(|term|q.contains(term));
     let vault=["사이트 로그인","비밀번호","금고","fill_secret","totp","2단계","인증 코드"].iter().any(|term|q.contains(term));
+    let login=["로그인","회원가입","가입","인증","sign in","sign up","signup","login"].iter().any(|term|q.contains(term));
     let schedule=["일정","캘린더","calendar","리마인더","알림","스케줄","예약 작업","비서"].iter().any(|term|q.contains(term));
     let names: &[&str]=if mail {&["mail_search","mail_read","mail_draft","mail_send","assistant_status"]}
-        else if vault {&["browser_control","fill_secret","assistant_status"]}
+        else if vault {&["browser_control","browser_login","fill_secret","assistant_status"]}
+        else if login {&["browser_control","browser_login","fill_secret","assistant_status"]}
         else if schedule {&["assistant_status","calendar_list","calendar_add","calendar_remove","reminder_list","reminder_create","reminder_cancel"]}
         else if skill {&["web_search","http_fetch","skill_manage","skill_view"]}
         else if web&&!code {&["web_search","http_fetch"]}
@@ -247,9 +249,15 @@ mod bounded_catalog_tests {
         for name in ["mail_search","mail_read","mail_draft","mail_send"] {
             assert!(mail_names.contains(&name),"missing {name}: {mail_names:?}");
         }
-        let vault=progressive_tools(defs,"사이트 로그인 비밀번호 채워줘",true);
+        let vault=progressive_tools(defs.clone(),"사이트 로그인 비밀번호 채워줘",true);
         let vault_names=vault.iter().map(tool_name).collect::<Vec<_>>();
         assert!(vault_names.contains(&"fill_secret"));
         assert!(vault_names.contains(&"browser_control"));
+        assert!(vault_names.contains(&"browser_login"));
+        let login=progressive_tools(defs,"네이버에 회원가입하고 로그인해줘",true);
+        let login_names=login.iter().map(tool_name).collect::<Vec<_>>();
+        for name in ["browser_control","browser_login","fill_secret"] {
+            assert!(login_names.contains(&name),"missing {name}: {login_names:?}");
+        }
     }
 }

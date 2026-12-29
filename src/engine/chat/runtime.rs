@@ -1216,6 +1216,7 @@ async fn run_turn_body(
         procedure_repairs,
         unoffered_tool_retries: 0,
         blank_answer_retries: 0,
+        plain_answer_only: false,
         program_policy,
         planning_policy,
         plan_requested,

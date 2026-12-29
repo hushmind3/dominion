@@ -1,5 +1,5 @@
 use axum::body::Body;
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -39,6 +39,24 @@ pub async fn action(
     {
         Ok(result) => Json(result).into_response(),
         Err(error) => (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))).into_response(),
+    }
+}
+
+pub async fn login_status() -> Json<Value> {
+    Json(browser::pending_login().unwrap_or(Value::Null))
+}
+
+pub async fn login_complete(Path(id): Path<String>) -> Response {
+    match browser::resolve_login_handoff(&id, true) {
+        Ok(result) => Json(result).into_response(),
+        Err(message) => (StatusCode::CONFLICT, Json(json!({"error": message}))).into_response(),
+    }
+}
+
+pub async fn login_cancel(Path(id): Path<String>) -> Response {
+    match browser::resolve_login_handoff(&id, false) {
+        Ok(result) => Json(result).into_response(),
+        Err(message) => (StatusCode::CONFLICT, Json(json!({"error": message}))).into_response(),
     }
 }
 

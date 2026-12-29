@@ -477,3 +477,7 @@ DuckDuckGo가 캡차/이상 트래픽으로 막으면 10분 동안 그 두 경�
 - **캘린더**: 로컬 일정 CRUD와 비공개 iCal(.ics) 구독을 지원합니다. 구독 주소는 Vault에 암호화 저장하며 화면·API에 다시 노출하지 않습니다. `/api/assistant/events`, `/api/assistant/feeds`, `/api/assistant/feeds/:id/sync`가 실제 SQLite 레코드에 반영합니다.
 - **예약 작업**: `/api/assistant/automations`가 once/daily/weekdays 일정을 저장하고, 엔진 스케줄러가 20초마다 due 항목을 원자적으로 선점해 기존 durable job 큐에 `prompt` 작업으로 넣습니다. 같은 예약 시각은 결정적 job ID로 한 번만 실행됩니다. 도구는 `assistant_status`, `calendar_list/add/remove`, `reminder_create/list/cancel`이며 메일 도구처럼 최근 주제를 따라 노출됩니다.
 - **4317 단일 실행 파일**: `build.rs`가 빌드 시 `web/dist`를 바이너리에 포함하고, `web/dist`가 없는 배포 환경에서는 `dominion` 실행 파일 하나가 API 서버와 웹 클라이언트를 함께 제공합니다(SPA 경로는 index.html로 폴백). 릴리스 워크플로는 기존 데스크톱 설치 파일과 함께 `DOMINION_<버전>_server_aarch64.zip`·`_server_x64.zip`(웹 UI 내장 단일 실행 파일)을 게시합니다. Android 모바일 동반 앱(A-4)은 별도 Android 파이프라인에서 빌드·배포합니다.
+
+## 자연어 로그인 창 인계 (`browser_login`, 2026-12-30)
+
+로그인·회원가입·본인 인증이 필요한 사이트에서 모델은 `browser_login(url, reason?)` 도구를 사용합니다. 도구는 관리형 영구 프로필을 **보이는 Chrome 창**으로 열어 해당 주소를 띄우고, 웹 UI에 로그인 안내 팝업(`/api/browser/login`)을 표시한 채 사용자가 완료 또는 취소를 누를 때까지 기다립니다. 완료되면 같은 로그인 세션(쿠키 유지) 그대로 같은 턴에서 `browser_control` 작업을 이어가고, 취소·시간 초과는 명시적 오류로 돌려줍니다. 비밀번호·인증 코드는 열린 브라우저 창에서만 입력되며 모델·도구 결과·로그에 전달되지 않습니다. 결제·최종 제출은 기존 승인 경계를 그대로 거칩니다. 회귀 검사는 `login_handoff_validates_urls_and_resolves_exactly_once`, `mail_and_site_vault_queries_advertise_their_personal_tools`, `site_login_and_email_settings_never_return_plaintext_secrets`에 있습니다.

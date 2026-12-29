@@ -137,6 +137,10 @@ pub fn definitions() -> Vec<Value> {
             "key": text("Key to press: Enter, Escape, Tab, Backspace, Delete, Home, End, PageUp, PageDown, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Space"),
             "modifiers": json!({"type": "array", "maxItems": 4, "items": {"type": "string", "enum": ["ctrl", "alt", "shift", "meta"]}, "description": "Keys held while pressing, e.g. [\"ctrl\"] for ctrl+a"})
         }), vec!["action"])),
+        tool("browser_login", "사이트 로그인·회원가입·본인 인증이 필요할 때 사용자에게 보이는 Chrome 창을 열고, 사용자가 로그인·가입·인증을 마칠 때까지 기다립니다. 완료되면 열린 로그인 세션(쿠키 유지) 그대로 브라우저 도구로 계속 작업할 수 있습니다. 제출·결제 같은 민감한 동작은 별도 승인을 받으십시오. (approval required)", object(json!({
+            "url": text("로그인·회원가입을 시작할 웹페이지 주소 (http/https)"),
+            "reason": text("사용자에게 보여 줄 간단한 요청 이유 (예: 네이버 로그인이 필요합니다)")
+        }), vec!["url"])),
         tool("fill_secret", "저장된 사이트 로그인 비밀번호 또는 현재 TOTP 6자리 코드를 현재 페이지 입력창에 안전하게 채웁니다. 사이트 금고에 저장된 호스트와 현재 페이지 호스트가 같을 때만 입력하며 비밀 값은 모델 출력·도구 결과·로그에 나타나지 않습니다. 제출 버튼은 별도로 눌러야 합니다.", object(json!({
             "site": text("저장된 사이트 호스트 또는 주소 (예: example.com)"),
             "field": json!({"type": "string", "enum": ["password", "totp"], "description": "password: 저장된 비밀번호, totp: 현재 6자리 코드"}),
@@ -298,6 +302,7 @@ pub fn requires_approval(name: &str) -> bool {
             | "github_file_update"
             | "github_file_replace"
             | "browser_control"
+            | "browser_login"
             | "fill_secret"
             | "mail_send"
             | "calendar_add"
@@ -366,7 +371,7 @@ pub fn risk_class(name: &str, args: &Value) -> RiskClass {
     match name {
         // Browser/computer/http can reach a checkout or a login wall; the
         // arguments decide.
-        "browser_control" | "computer" | "http_fetch" | "web_search" => {
+        "browser_control" | "browser_login" | "computer" | "http_fetch" | "web_search" => {
             if args_mention_payment(args) {
                 RiskClass::Payment
             } else {
@@ -414,7 +419,7 @@ pub async fn execute(
         return Err("읽기 전용 위임 작업에는 이 도구를 실행할 권한이 없습니다.".into());
     }
     let parent_isolated=ctx.store.get(crate::kinds::session::SESSION,ctx.session_id).is_some_and(|s|s["delegationWorkspace"].is_object());
-    if parent_isolated&&(name.starts_with("mcp__")||matches!(name,"browser_control"|"computer"|"fill_secret"|"mail_search"|"mail_read"|"mail_draft"|"mail_send"|"assistant_status"|"calendar_list"|"calendar_add"|"calendar_remove"|"reminder_list"|"reminder_create"|"reminder_cancel"|"github_api"|"github_repositories"|"github_file_read"|"github_file_update"|"github_file_replace")){
+    if parent_isolated&&(name.starts_with("mcp__")||matches!(name,"browser_control"|"browser_login"|"computer"|"fill_secret"|"mail_search"|"mail_read"|"mail_draft"|"mail_send"|"assistant_status"|"calendar_list"|"calendar_add"|"calendar_remove"|"reminder_list"|"reminder_create"|"reminder_cancel"|"github_api"|"github_repositories"|"github_file_read"|"github_file_update"|"github_file_replace")){
         return Err("격리 위임 작업에서는 외부 변경 도구를 실행할 수 없습니다.".into());
     }
     if parent_isolated&&name=="delegate_task"&&args["isolatedWorktree"]!=true{
@@ -1846,9 +1851,10 @@ mod tests {
             .iter()
             .filter_map(|definition| definition["function"]["name"].as_str().map(str::to_string))
             .collect();
-        for name in ["fill_secret", "mail_search", "mail_read", "mail_draft", "mail_send", "assistant_status", "calendar_list", "calendar_add", "calendar_remove", "reminder_create", "reminder_list", "reminder_cancel"] {
+        for name in ["browser_login", "fill_secret", "mail_search", "mail_read", "mail_draft", "mail_send", "assistant_status", "calendar_list", "calendar_add", "calendar_remove", "reminder_create", "reminder_list", "reminder_cancel"] {
             assert!(names.iter().any(|candidate| candidate == name), "missing {name}");
         }
+        assert!(requires_approval("browser_login"));
         assert!(requires_approval("calendar_add"));
         assert!(requires_approval("reminder_create"));
         assert!(!requires_approval("calendar_list"));

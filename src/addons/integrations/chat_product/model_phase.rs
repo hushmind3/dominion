@@ -144,7 +144,7 @@ pub(super) fn prepare_model<'a>(
             }
             turn.model_round.model_started = std::time::Instant::now();
             turn.model_round.model_offset_ms = turn.turn_started.elapsed().as_millis() as u64;
-            turn.model_round.round_tools = if turn.force_final || turn.max_tools == 0 {
+            turn.model_round.round_tools = if turn.force_final || turn.max_tools == 0 || turn.plain_answer_only {
                 Vec::new()
             } else {
                 turn.tool_definitions.clone()
@@ -458,6 +458,7 @@ pub(super) fn observe_model<'a>(
                 turn.provider.tool_mode == "native",
             );
             let had_text_block = text_calls.cleaned != completion.content.trim();
+            let raw_preview = if had_text_block { completion.content.chars().take(400).collect::<String>() } else { String::new() };
             if had_text_block {
                 completion.content = text_calls.cleaned;
             }
@@ -513,7 +514,7 @@ pub(super) fn observe_model<'a>(
                     .collect();
             } else if had_text_block {
                 // Drop unusable tool-call syntax; never leave the owner with a blank reply.
-                turn.state.store.audit("chat.text_tool_call_stripped",json!({"sessionId":turn.session_id,"executionId":turn.execution_id,"forceFinal":turn.force_final}));
+                turn.state.store.audit("chat.text_tool_call_stripped",json!({"sessionId":turn.session_id,"executionId":turn.execution_id,"forceFinal":turn.force_final,"preview":raw_preview}));
                 if completion.content.trim().is_empty()&&!turn.force_final {
                     if turn.retry_blank_tool_syntax(){return Ok(ModelDecision::Continue);}
                     return Err("모델이 도구 호출 형식만 반환하고 답변을 비워 두었습니다. 다시 시도해 주세요.".into());

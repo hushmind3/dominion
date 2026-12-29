@@ -360,6 +360,22 @@ fn native_routes_keep_ordinary_json_answers_out_of_the_tool_path() {
 }
 
 #[test]
+fn tolerant_tool_block_parses_null_arguments_fences_and_prose_wrappers() {
+    let known = ["assistant_status".to_string()].into_iter().collect::<std::collections::HashSet<_>>();
+    for content in [
+        "<tool_call>{\"name\":\"assistant_status\",\"arguments\":null}</tool_call>",
+        "<tool_call>\n```json\n{\"name\":\"assistant_status\",\"arguments\":{}}\n```\n</tool_call>",
+        "<tool_call>호출: {\"name\":\"assistant_status\",\"arguments\":{}}</tool_call>",
+    ] {
+        let split = super::protocol::split_text_tool_calls(content, &known, false);
+        assert_eq!(split.executable.len(), 1, "{content} => {:?}", split.executable);
+        assert_eq!(split.executable[0].0, "assistant_status");
+        assert_eq!(split.executable[0].1, "{}");
+        assert!(split.cleaned.is_empty(), "{content} => {}", split.cleaned);
+    }
+}
+
+#[test]
 fn concurrent_tool_evidence_statistics_do_not_lose_worker_updates() {
     let state = temp_state();
     std::thread::scope(|scope| {
