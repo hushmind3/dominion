@@ -1056,6 +1056,7 @@ const ko = {
   'growth.sharedRules': '공유 규칙',
   'growth.modelCalls': '모델 호출',
   'growth.tokens': '토큰',
+  'growth.newTokens': '새 토큰',
   'growth.observedGrowth': '관측된 성장',
   'growth.noRuns': '아직 검증된 실행 기록이 없습니다.',
   'growth.runMeta': '{runs}회 실행 · 검증 {rated}회',

@@ -10,8 +10,8 @@ type Growth={
 }
 type AgentRow={id?:string;name?:string;growth?:Growth}
 type Synergy={agents?:AgentRow[];sharedMethods?:any[];algorithmStats?:any[]}
-type UsageGroup={providerId?:string;model?:string;purpose?:string;calls?:number;totalTokens?:number;estimatedCalls?:number}
-type Usage={calls?:number;totalTokens?:number;completionTokens?:number;groups?:UsageGroup[]}
+type UsageGroup={providerId?:string;model?:string;purpose?:string;calls?:number;totalTokens?:number;freshTokens?:number;cachedPromptTokens?:number;estimatedCalls?:number}
+type Usage={calls?:number;totalTokens?:number;freshTokens?:number;cachedPromptTokens?:number;completionTokens?:number;groups?:UsageGroup[]}
 type Transfer={
  principles?:any[];rules?:any[];usages?:any[];learningCases?:any[];
 }
@@ -31,7 +31,7 @@ export function GrowthDashboard(){
  const rules=transfer.value.rules||[]
  const activePrinciples=principles.filter(item=>item.status==='active').length
  const calls=number(usage.value.calls)
- const tokens=number(usage.value.totalTokens)
+ const tokens=number(usage.value.freshTokens??usage.value.totalTokens)
  const groups=(usage.value.groups||[]).slice(0,10)
  return <div className="mt-3 grid gap-4">
   <Notice message={synergy.error||usage.error||transfer.error}/>
@@ -39,7 +39,7 @@ export function GrowthDashboard(){
    <div className="rounded-xl border border-divider-soft bg-white p-3"><small className="text-ui-micro font-semibold text-muted">{t('growth.verifiedRuns')}</small><strong className="block text-lg">{rated}</strong></div>
    <div className="rounded-xl border border-divider-soft bg-white p-3"><small className="text-ui-micro font-semibold text-muted">{t('growth.activePrinciples')}</small><strong className="block text-lg">{activePrinciples}</strong></div>
    <div className="rounded-xl border border-divider-soft bg-white p-3"><small className="text-ui-micro font-semibold text-muted">{t('growth.sharedRules')}</small><strong className="block text-lg">{rules.length}</strong></div>
-   <div className="rounded-xl border border-divider-soft bg-white p-3"><small className="text-ui-micro font-semibold text-muted">{t('growth.modelCalls')}</small><strong className="block text-lg">{calls}</strong><small className="text-ui-micro text-muted">{tokens.toLocaleString()} {t('growth.tokens')}</small></div>
+   <div className="rounded-xl border border-divider-soft bg-white p-3"><small className="text-ui-micro font-semibold text-muted">{t('growth.modelCalls')}</small><strong className="block text-lg">{calls}</strong><small className="text-ui-micro text-muted">{t('growth.newTokens')} {tokens.toLocaleString()}</small></div>
   </div>
 
   <Panel className="min-w-0 p-4">
@@ -58,7 +58,7 @@ export function GrowthDashboard(){
 
   <Panel className="min-w-0 p-4">
    <Subheading title={t('growth.modelUsage')} extra={<span className="text-ui-micro text-muted">{t('ui.label.apiLocal')}</span>}/>
-   {!groups.length?<p className="text-sm text-muted">{t('growth.noCalls')}</p>:<div className="grid gap-1 text-ui-tiny">{groups.map((group,index)=><div className="grid grid-cols-[1fr_auto_auto] gap-2 rounded-lg border border-divider-soft px-3 py-2" key={index}><span className="break-all font-semibold text-ink-warm">{label(group.model,t('growth.modelUnknown'))}</span><span className="text-muted">{label(group.purpose,t('growth.purposeOther'))} · {t('growth.calls',{count:number(group.calls)})}</span><span className="text-muted">{number(group.totalTokens).toLocaleString()} {t('growth.tokens')}</span></div>)}</div>}
+   {!groups.length?<p className="text-sm text-muted">{t('growth.noCalls')}</p>:<div className="grid gap-1 text-ui-tiny">{groups.map((group,index)=><div className="grid grid-cols-[1fr_auto_auto] gap-2 rounded-lg border border-divider-soft px-3 py-2" key={index}><span className="break-all font-semibold text-ink-warm">{label(group.model,t('growth.modelUnknown'))}</span><span className="text-muted">{label(group.purpose,t('growth.purposeOther'))} · {t('growth.calls',{count:number(group.calls)})}</span><span className="text-muted">{number(group.freshTokens??group.totalTokens).toLocaleString()} {t('growth.tokens')}</span></div>)}</div>}
   </Panel>
 
   <Panel className="min-w-0 p-4">

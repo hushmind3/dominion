@@ -41,9 +41,40 @@ pub(super) fn explicit_query(text:&str)->Option<String> {
     Some(cleaned.chars().take(360).collect())
 }
 
+/// Research turns get more model rounds than ordinary work. The final round
+/// is always answer-only, so 12 rounds means up to 11 tool rounds plus the
+/// answer. A larger chosen budget stays untouched.
+pub(super) const RESEARCH_ROUNDS: usize = super::MAX_ROUNDS + 4;
+
+pub(super) fn research_rounds(base: usize, text: &str) -> usize {
+    if explicit_query(text).is_some() || research_topic(text) {
+        base.max(RESEARCH_ROUNDS)
+    } else {
+        base
+    }
+}
+
+/// Loose topical hint for follow-up questions that need public sources even
+/// without an explicit "search the web" imperative.
+pub(super) fn research_topic(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    ["웹","인터넷","검색","조사","리서치","research","search","최신","뉴스","약관",
+     "홈페이지","웹사이트","공식 문서","공식문서","트렌드","가격 비교","사양","다운로드",
+     "날씨","환율","주가"]
+        .iter().any(|term| lower.contains(term))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn research_turns_get_more_model_rounds_than_ordinary_work() {
+        assert_eq!(research_rounds(8, "이 파일 오류 고쳐줘"), 8);
+        assert_eq!(research_rounds(8, "2026년 Rust 소식 웹에서 검색해줘"), 12);
+        assert_eq!(research_rounds(6, "그 약관이 실제로 있느냐"), 12);
+        assert_eq!(research_rounds(16, "웹에서 검색해줘"), 16);
+        assert!(!research_topic("example.txt 파일을 편집해줘"));
+    }
     #[test]
     fn explicit_owner_web_research_requires_real_tool_observation(){
         for request in [

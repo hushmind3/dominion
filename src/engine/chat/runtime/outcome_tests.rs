@@ -2,6 +2,7 @@
     use crate::config::Config;
     use crate::db::Store;
     use crate::vault::Vault;
+    use crate::engine::chat::MAX_ROUNDS;
     use serde_json::json;
 
     fn state() -> (AppState, std::path::PathBuf) {

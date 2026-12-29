@@ -1057,6 +1057,7 @@ const en: Record<LocaleKey, string> = {
   'growth.sharedRules': 'Shared rules',
   'growth.modelCalls': 'Model calls',
   'growth.tokens': 'tokens',
+  'growth.newTokens': 'new tokens',
   'growth.observedGrowth': 'Observed growth',
   'growth.noRuns': 'No verified execution records yet.',
   'growth.runMeta': '{runs} runs · {rated} verified',

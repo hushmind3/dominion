@@ -1229,4 +1229,15 @@ fn a_loop_that_spends_every_tool_round_still_answers_on_the_last_round() {
     drop(seen);
     let run = app.get("/api/executions")[0].clone();
     assert_eq!(run["status"], "completed", "{run}");
+    // A research-flavored request gets the longer allowance: 12 rounds, with
+    // the last one answer-only as well.
+    let research = app.post("/api/sessions", &json!({"title":"research rounds"}));
+    let stream = app.chat(&json!({"sessionId": research["id"], "interactionMode": "auto",
+        "input": "example.txt 파일을 확인해서 최신인지 알려줘", "autoLearning": false}));
+    assert!(stream.contains("FINAL-FROM-FINDINGS"), "{stream}");
+    let seen = requests.lock().unwrap();
+    assert_eq!(seen.len(), 8 + 12, "ordinary 8 rounds plus research 12 rounds");
+    let last = seen.last().unwrap();
+    assert!(last["tools"].is_null() || last["tools"].as_array().is_none_or(|list| list.is_empty()),
+        "the research final round must be answer-only: {}", last["tools"]);
 }

@@ -1734,12 +1734,31 @@ mod tests {
         assert_eq!(summary["totalTokens"], 165);
         assert_eq!(summary["promptTokens"], 10);
         assert_eq!(summary["completionTokens"], 5);
+        assert_eq!(summary["freshTokens"], 165);
+        assert_eq!(summary["cachedPromptTokens"], 0);
         assert_eq!(summary["estimatedCalls"], 2);
         let groups = summary["groups"].as_array().unwrap();
         assert_eq!(groups.len(), 2);
         assert_eq!(groups[0][crate::fields::identity::PROVIDER_ID], "p1");
         assert_eq!(groups[0]["calls"], 2);
         assert_eq!(groups[1]["estimatedCalls"], 0);
+    }
+
+    #[test]
+    fn usage_summary_separates_fresh_tokens_from_cache_reuse() {
+        let store = Store::open(std::path::Path::new(":memory:")).unwrap();
+        store.audit("model.usage", json!({"providerId":"p","model":"m","purpose":"chat",
+            "promptTokens":1000,"completionTokens":50,"totalTokens":1050,"cachedPromptTokens":800}));
+        store.audit("model.usage", json!({"providerId":"p","model":"m","purpose":"chat",
+            "promptTokens":500,"completionTokens":20,"totalTokens":520}));
+        let summary = store.usage_summary();
+        assert_eq!(summary["totalTokens"], 1570);
+        assert_eq!(summary["freshTokens"], 770);
+        assert_eq!(summary["cachedPromptTokens"], 800);
+        let group = &summary["groups"][0];
+        assert_eq!(group["freshTokens"], 770);
+        assert_eq!(group["cachedPromptTokens"], 800);
+        assert_eq!(group["totalTokens"], 1570);
     }
 
     #[test]

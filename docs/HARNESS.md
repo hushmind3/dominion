@@ -430,3 +430,7 @@ Claude Code의 [별도 서브에이전트 문맥과 요약 반환](https://code.
 ## 웹 조사 루프 최적화 (2026-12-30)
 
 모델 반복 한도의 마지막 회차는 도구 목록 없이 답변만 작성합니다. 앞선 회차를 모두 도구에 쓴 조사도 찾은 내용과 확인하지 못한 내용을 구분해 최종 답변을 남기며 "반복 제한 도달" 실패로 끝나지 않습니다. 명시적 수락 조건이 있는 작업은 마지막 회차를 작업에 남겨 둡니다. `http_fetch`의 기본 페이지 조각은 4000자로 줄였고(최대 16000자 유지), 같은 실행에서 같은 주소·같은 시작 위치를 다시 읽거나 같은 검색어를 다시 검색하면 이전 영수증을 안내만 하고 본문을 다시 보내지 않습니다. 검색 공급자가 모두 실패하면 같은 검색을 반복하지 말고 한 번만 다른 방법을 시도하거나 공식 주소를 직접 읽거나 없다고 답하도록 오류와 기본 지침에 안내를 넣었습니다. 회귀 검사는 `a_loop_that_spends_every_tool_round_still_answers_on_the_last_round`, `repeated_fetch_and_search_reuse_receipts_without_resending_content`에 있습니다.
+
+## 조사 회차·작업 예산과 사용량 표시 (2026-12-30)
+
+웹 조사 성격의 요청(웹·인터넷·검색·조사·최신·약관 등)은 기본 8회 대신 최소 12회의 모델 회차를 받고, 새 작업 허용량도 48,000토큰 늘어납니다. 알고리즘이 더 큰 회차를 고른 경우 그 값을 유지하며, SDK 누적 회차 제한은 그대로 우선합니다. 마지막 회차는 도구 없는 답변 전용이고, 명시적 수락 조건이 있는 작업은 예외입니다. 프론트의 사용량 숫자는 대화 머리·방 머리·운영 목록·실행 모니터·성장 화면 모두 새 입력+출력 기준으로 표시하고, 캐시 재사용은 따로 보여줍니다. 모델 사용량 요약(`/api/model-usage`)도 freshTokens·cachedPromptTokens를 함께 돌려줍니다. 회귀 검사는 `web_research::tests::research_turns_get_more_model_rounds_than_ordinary_work`, `db::tests::usage_summary_separates_fresh_tokens_from_cache_reuse`, `http_execution::a_loop_that_spends_every_tool_round_still_answers_on_the_last_round`에 있습니다.

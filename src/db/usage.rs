@@ -14,7 +14,7 @@ impl Store {
         };
         let rows = stmt.query_map([], |row| row.get::<_, String>(0));
         let Ok(rows) = rows else {
-            return json!({"calls":0,"promptTokens":0,"completionTokens":0,"totalTokens":0,"estimatedCalls":0,"groups":[]});
+            return json!({"calls":0,"promptTokens":0,"completionTokens":0,"totalTokens":0,"freshTokens":0,"cachedPromptTokens":0,"estimatedCalls":0,"groups":[]});
         };
         let mut groups: std::collections::HashMap<String, Value> =
             std::collections::HashMap::new();
@@ -22,6 +22,8 @@ impl Store {
         let mut prompt = 0u64;
         let mut completion = 0u64;
         let mut total = 0u64;
+        let mut fresh = 0u64;
+        let mut cached = 0u64;
         let mut estimated = 0u64;
         for row in rows.flatten() {
             let Ok(detail) = serde_json::from_str::<Value>(&row) else {
@@ -40,16 +42,29 @@ impl Store {
                     "promptTokens": 0,
                     "completionTokens": 0,
                     "totalTokens": 0,
+                    "freshTokens": 0,
+                    "cachedPromptTokens": 0,
                     "estimatedCalls": 0,
                 })
             });
             calls += 1;
+            let has_breakdown = detail.get("promptTokens").and_then(Value::as_u64).is_some();
             let prompt_tokens = detail["promptTokens"].as_u64().unwrap_or(0);
             let completion_tokens = detail["completionTokens"].as_u64().unwrap_or(0);
             let total_tokens = detail["totalTokens"].as_u64().unwrap_or(0);
+            let cached_tokens = detail["cachedPromptTokens"]
+                .as_u64().unwrap_or(0).min(prompt_tokens);
+            // Same accounting as session_usage: cache reuse is reported
+            // separately; a call without prompt/cache breakdown counts its
+            // whole total as fresh so nothing is hidden from the headline.
+            let fresh_tokens = if has_breakdown {
+                prompt_tokens.saturating_sub(cached_tokens).saturating_add(completion_tokens)
+            } else { total_tokens };
             prompt += prompt_tokens;
             completion += completion_tokens;
             total += total_tokens;
+            fresh += fresh_tokens;
+            cached += cached_tokens;
             entry["calls"] = json!(entry["calls"].as_u64().unwrap_or(0) + 1);
             entry["promptTokens"] =
                 json!(entry["promptTokens"].as_u64().unwrap_or(0) + prompt_tokens);
@@ -57,6 +72,10 @@ impl Store {
                 json!(entry["completionTokens"].as_u64().unwrap_or(0) + completion_tokens);
             entry["totalTokens"] =
                 json!(entry["totalTokens"].as_u64().unwrap_or(0) + total_tokens);
+            entry["freshTokens"] =
+                json!(entry["freshTokens"].as_u64().unwrap_or(0) + fresh_tokens);
+            entry["cachedPromptTokens"] =
+                json!(entry["cachedPromptTokens"].as_u64().unwrap_or(0) + cached_tokens);
             if detail["estimated"].as_bool() == Some(true) {
                 estimated += 1;
                 entry["estimatedCalls"] =
@@ -76,6 +95,8 @@ impl Store {
             "promptTokens": prompt,
             "completionTokens": completion,
             "totalTokens": total,
+            "freshTokens": fresh,
+            "cachedPromptTokens": cached,
             "estimatedCalls": estimated,
             "groups": groups,
         })

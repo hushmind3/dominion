@@ -594,8 +594,15 @@ async fn run_turn_body(
     let intelligence=crate::addons::runtime_hooks::strategy_port(
         state,session_id,request.agent_id.as_deref(),execution_id,
     );
+    // Research requests may explore several sources: more model rounds (the
+    // last stays answer-only) and a larger new-work allowance. Ordinary tasks
+    // keep the base limits.
+    let research_turn = request.tools_enabled && request.tools_execution_enabled
+        && super::web_research::research_topic(&request.input);
     let decision_limits=intelligence.execution_limits(MAX_ROUNDS,MAX_TOOL_CALLS);
-    let mut max_rounds=if request.direct_chat { 1 } else { decision_limits.max_rounds };
+    let mut max_rounds=if request.direct_chat { 1 } else {
+        super::web_research::research_rounds(decision_limits.max_rounds,&request.input)
+    };
     if let Some(limit)=session["nativeSdkMaxRounds"].as_u64(){
         let used=state.store.sdk_used_model_calls(session_id,execution_id)?;
         let remaining=limit.clamp(1,80).saturating_sub(used);
@@ -1083,10 +1090,13 @@ async fn run_turn_body(
         "strategies": typed_procedure.strategies,
         "note": "harness output is recorded as execution_operation evidence after this freeze",
     }));
+    // Four extra tool rounds cost roughly 12k new tokens each; research turns
+    // receive that allowance so the raised round limit is actually reachable
+    // before the work budget stops the loop.
     let max_tokens=initial_token_budget(
         super::room_context::input_estimate(&messages,&tool_definitions) as u64,
         provider.max_output_tokens,metrics.lock().unwrap().tokens,
-    );
+    ) + if research_turn { 48_000 } else { 0 };
     let model_config = json!({
         "providerId": provider.id,
         "providerName": provider.name,
