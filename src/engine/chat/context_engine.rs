@@ -101,6 +101,17 @@ pub(super) fn compile_private(
         if !system.dynamic_context.is_empty(){system.dynamic_context.push_str("\n\n");}
         system.dynamic_context.push_str(&shared);
     }
+    // Tell the model its own route's context limit so it can answer questions
+    // about it instead of guessing. The text is stable for one route and cache-friendly.
+    // An explicit owner system-prompt override stays exact and untouched.
+    if !system.override_active {
+        match provider_context_tokens {
+            Some(tokens) => system.prompt.push_str(&format!("\n현재 모델의 컨텍스트 한도는 {tokens}토큰입니다.")),
+            None => system.prompt.push_str(&format!(
+                "\n현재 모델의 컨텍스트 한도는 제공자 메타데이터에 없어 보수적 기준 {}토큰으로 동작합니다.",
+                crate::engine::compact::context_capacity(None))),
+        }
+    }
     // The discovery gateway replaces the direct tool list. Say so only when the
     // model can actually see it; a social or tool-less turn must not bill the
     // instruction.
@@ -280,6 +291,8 @@ mod tests {
         let unknown=compile_private(&state,&request,"private:compile",
             "continue",None,None,None,None,&[]).unwrap();
         assert_eq!(unknown.accounting["providerContextTokens"],Value::Null);
+        assert!(small.system.prompt.contains("4096"),"the model is told its declared route limit");
+        assert!(unknown.system.prompt.contains("32768"),"unknown routes disclose the conservative fallback");
         assert_eq!(unknown.accounting["contextCapacitySource"],"fallback");
         assert_eq!(unknown.accounting["requiredOverBudget"],true);
         assert_eq!(large.accounting["contextModelCalls"],0);
@@ -341,7 +354,7 @@ mod tests {
     fn private_snapshot_precedes_owners_latest_message() {
         let system=PromptContext{
             prompt:"static instructions".into(),dynamic_context:"remember A".into(),
-            items:Vec::new(),memory_watermark:"w".into()
+            items:Vec::new(),memory_watermark:"w".into(),override_active:false
         };
         let mut messages=vec![json!({"role":"system","content":system.prompt})];
         append_context(&mut messages,&system,vec![json!({"role":"user","content":"latest question"})],true);
@@ -362,7 +375,7 @@ mod tests {
     fn no_retrieval_does_not_create_a_fabricated_user_message() {
         let system=PromptContext{
             prompt:"stable".into(),dynamic_context:"".into(),
-            items:Vec::new(),memory_watermark:"w".into()
+            items:Vec::new(),memory_watermark:"w".into(),override_active:false
         };
         let mut messages=vec![json!({"role":"system","content":"stable"})];
         append_context(&mut messages,&system,vec![json!({"role":"user","content":"hello"})],true);

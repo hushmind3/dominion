@@ -450,3 +450,7 @@ DuckDuckGo가 캡차/이상 트래픽으로 막으면 10분 동안 그 두 경�
 ## 큰 한 턴의 대화 압축 (2026-12-30)
 
 요약 모델의 입력 창보다 한 턴이 큰 경우(긴 붙여넣기·웹페이지·도구 로그)에도 압축을 거부하지 않습니다. 앞선 턴들은 그대로 넣고, 한 턴만으로 창을 넘으면 그 턴의 모든 행을 유지한 채 긴 행만 앞·뒤를 남기고 줄여 요약 입력을 만듭니다. 원문과 실행 기록은 SQLite에 그대로 남습니다. 회귀 검사는 `oversized_turn_is_clipped_for_the_summary_instead_of_blocking_compaction`, `complete_turns_that_fit_are_not_clipped_by_the_summary_builder`에 있습니다.
+
+## 컨텍스트 한도 표시와 직접 설정 (2026-12-30)
+
+개인 대화의 시스템 프롬프트에 현재 모델의 컨텍스트 한도를 알려 줍니다. 한도가 제공자 정보에 없으면 보수적 기준 32,768토큰으로 동작한다고 알립니다. 제공자 편집 창에서 `컨텍스트 한도 (토큰)`과 `최대 출력 토큰`을 직접 넣거나 비워 자동값으로 되돌릴 수 있고, 직접 넣은 값은 선언된 기능 정보보다 우선해 압축 기준·출력 예약·모델 안내에 함께 쓰입니다. 입력 검증은 `owner_context_and_output_limits_are_validated_and_can_be_cleared`, 우선순위는 `explicit_owner_context_limit_overrides_capability_profiles`가 확인합니다.

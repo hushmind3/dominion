@@ -139,6 +139,7 @@ export function ModelHub(){
  }
  const [name,setName]=useState(''),[baseUrl,setBaseUrl]=useState(''),[kind,setKind]=useState('openai'),[apiKey,setApiKey]=useState(''),[local,setLocal]=useState(false),[modelId,setModelId]=useState(''),[defaultModel,setDefaultModel]=useState(''),[reflection,setReflection]=useState(false),[rpm,setRpm]=useState(''),[accountId,setAccountId]=useState(''),[testBusy,setTestBusy]=useState(false),[testResult,setTestResult]=useState<{ok:boolean;message:string}|null>(null)
  const [defaultEffort,setDefaultEffort]=useState('')
+ const [contextTokens,setContextTokens]=useState(''),[maxOutputTokens,setMaxOutputTokens]=useState('')
  const [vision,setVision]=useState(false)
  const [allowRemoteFallback,setAllowRemoteFallback]=useState(false)
  const [allowCredentialedFallback,setAllowCredentialedFallback]=useState(false)
@@ -148,8 +149,8 @@ export function ModelHub(){
   try{const list=await get<{id:string;catalogStale?:boolean;catalogSource?:string}[]>('/api/providers/'+p.id+'/models');setCounts(old=>({...old,[p.id]:{list:list.map(m=>m.id),error:list.some(m=>m.catalogStale)?'최근 저장된 목록입니다. 실시간 Codex 조회가 실패했습니다.':undefined,info:list.some(m=>m.catalogSource==='models.dev')?'API 키 없이 공개 목록을 조회했습니다. 실제 채팅 사용에는 인증이 필요할 수 있습니다.':undefined}}))}
   catch(e){setCounts(old=>({...old,[p.id]:{list:[],error:(e as Error).message}}))}
  }
- const open=(p?:Provider)=>{setEdit(p||null);setIntegration(p?.integration==='freellmapi'?'freellmapi':p?.integration==='opencode-go'?'opencode-go':undefined);setFreePreset(false);setPresetMode(false);setName(p?.name||'');setBaseUrl(p?(updatedProviderEndpoint(p)||p.baseUrl):'');setKind(p?.kind||'openai');setApiKey('');setLocal(Boolean(p?.local));setModelId(p?.reflectionModel||(p?.reflection??p?.learning?p?.model:'')||'');setDefaultModel(p?.model||'');setDefaultEffort(String(p?.reasoningEffort||''));setReflection(Boolean(p?.reflection ?? p?.learning));setRpm(p?.requestsPerMinute?String(p.requestsPerMinute):'');setAccountId(p?.accountId||'');setVision(p?.capabilities?.vision===true);setAllowRemoteFallback(p?.allowRemoteFallback===true);setAllowCredentialedFallback(p?.allowCredentialedFallback===true);setTestResult(null);setError('');setModal(true)}
- const openPreset=(preset:ProviderPreset)=>{setEdit(null);setIntegration(preset.integration);setFreePreset(Boolean(preset.free&&preset.auth==='none'));setPresetMode(true);setName(preset.name);setBaseUrl(preset.baseUrl);setKind(preset.kind);setLocal(preset.local);setApiKey('');setModelId('');setDefaultModel('');setDefaultEffort('');setReflection(false);setRpm(preset.requestsPerMinute?String(preset.requestsPerMinute):'');setAccountId('');setVision(false);setAllowRemoteFallback(false);setAllowCredentialedFallback(false);setTestResult(null);setError('');setModal(true)}
+ const open=(p?:Provider)=>{setEdit(p||null);setIntegration(p?.integration==='freellmapi'?'freellmapi':p?.integration==='opencode-go'?'opencode-go':undefined);setFreePreset(false);setPresetMode(false);setName(p?.name||'');setBaseUrl(p?(updatedProviderEndpoint(p)||p.baseUrl):'');setKind(p?.kind||'openai');setApiKey('');setLocal(Boolean(p?.local));setModelId(p?.reflectionModel||(p?.reflection??p?.learning?p?.model:'')||'');setDefaultModel(p?.model||'');setDefaultEffort(String(p?.reasoningEffort||''));setReflection(Boolean(p?.reflection ?? p?.learning));setRpm(p?.requestsPerMinute?String(p.requestsPerMinute):'');setContextTokens(p?.contextTokens?String(p.contextTokens):'');setMaxOutputTokens(p?.maxOutputTokens?String(p.maxOutputTokens):'');setAccountId(p?.accountId||'');setVision(p?.capabilities?.vision===true);setAllowRemoteFallback(p?.allowRemoteFallback===true);setAllowCredentialedFallback(p?.allowCredentialedFallback===true);setTestResult(null);setError('');setModal(true)}
+ const openPreset=(preset:ProviderPreset)=>{setEdit(null);setIntegration(preset.integration);setFreePreset(Boolean(preset.free&&preset.auth==='none'));setPresetMode(true);setName(preset.name);setBaseUrl(preset.baseUrl);setKind(preset.kind);setLocal(preset.local);setApiKey('');setModelId('');setDefaultModel('');setDefaultEffort('');setReflection(false);setRpm(preset.requestsPerMinute?String(preset.requestsPerMinute):'');setContextTokens('');setMaxOutputTokens('');setAccountId('');setVision(false);setAllowRemoteFallback(false);setAllowCredentialedFallback(false);setTestResult(null);setError('');setModal(true)}
  const goProvider=providers.value.find(p=>p.integration==='opencode-go'||p.baseUrl.includes('opencode.ai/zen/go')||p.baseUrl.includes('opencode.ai/inference/go'))
  const connectOpencodeGo=()=>{if(goProvider)open(goProvider);else openPreset(opencodeGoPreset)}
  const migratingHyperbolic=Boolean(edit&&edit.name==='Hyperbolic'&&updatedProviderEndpoint(edit)===baseUrl.trim())
@@ -174,6 +175,7 @@ export function ModelHub(){
    const saved=await post<Provider>('/api/providers',{
     ...edit,name:name.trim(),baseUrl:baseUrl.trim(),kind,apiKey:apiKey.trim()||undefined,local,integration,accountId:accountId.trim()||undefined,requestsPerMinute:Number(rpm)||0,
     toolMode:edit?.kind===kind?edit.toolMode:undefined,
+    contextTokens:Number(contextTokens)||0,maxOutputTokens:Number(maxOutputTokens)||0,
     capabilities:{...((edit?.capabilities as Record<string,unknown>|undefined)||{}),vision},
     allowRemoteFallback,allowCredentialedFallback,
     reasoningEffort:defaultEffort,enabled:edit?.enabled??true,model:defaultModel.trim()||edit?.model,reflection,reflectionModel:reflection?modelId.trim():undefined,
@@ -495,6 +497,10 @@ export function ModelHub(){
      </div>
     </FormField>}
     <FormField label={t('models.dlg.rpm')} hint={t('models.dlg.rpmHint')}><TextInput type="number" min={0} max={10000} value={rpm} onChange={e=>setRpm(e.target.value)} placeholder="0"/></FormField>
+    <div className="grid gap-3 sm:grid-cols-2">
+     <FormField label={t('models.dlg.contextTokens')} hint={t('models.dlg.contextTokensHint')}><TextInput type="number" min={0} max={10000000} value={contextTokens} onChange={e=>setContextTokens(e.target.value)} placeholder={edit?.effectiveContextTokens?String(edit.effectiveContextTokens):t('models.dlg.autoValue')}/></FormField>
+     <FormField label={t('models.dlg.maxOutputTokens')} hint={t('models.dlg.maxOutputTokensHint')}><TextInput type="number" min={0} max={1000000} value={maxOutputTokens} onChange={e=>setMaxOutputTokens(e.target.value)} placeholder={edit?.effectiveMaxOutputTokens?String(edit.effectiveMaxOutputTokens):t('models.dlg.autoValue')}/></FormField>
+    </div>
     {error&&<Notice message={error}/>}
     {testResult&&<div className={'rounded-xl border px-3 py-2 text-ui-xs '+(testResult.ok?'border-feature-positive-border bg-feature-positive-surface text-feature-positive':'border-divider-strong bg-surface-soft text-brand-warm')}>{testResult.message}</div>}
    </div>

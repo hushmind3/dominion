@@ -228,10 +228,12 @@ pub fn route_from_provider(
         })
         .unwrap_or_default();
     let local = is_local_provider(provider);
-    let context_tokens = route_caps.context_window
-        .or_else(||provider["contextTokens"].as_u64());
-    let max_output_tokens = route_caps.max_output_tokens
-        .or_else(||provider["maxOutputTokens"].as_u64());
+    // An explicit provider-level declaration is the owner's current setting
+    // and wins; capability profiles are fallbacks when it is absent.
+    let context_tokens = provider["contextTokens"].as_u64().filter(|value| *value > 0)
+        .or(route_caps.context_window);
+    let max_output_tokens = provider["maxOutputTokens"].as_u64().filter(|value| *value > 0)
+        .or(route_caps.max_output_tokens);
     Ok(Route {
         name: provider["name"]
             .as_str()
@@ -632,6 +634,23 @@ mod tests {
         let store = Store::open(&config.db_path()).unwrap();
         let vault = Vault::open(&config.key_path());
         AppState::new(config, store, vault)
+    }
+
+    #[test]
+    fn explicit_owner_context_limit_overrides_capability_profiles() {
+        let state = state();
+        let provider = json!({
+            "id":"p","name":"p","baseUrl":"http://127.0.0.1:9/v1","model":"m","enabled":true,
+            "contextTokens":131072,"maxOutputTokens":8192,
+            "capabilities":{"contextTokens":32768,"maxOutputTokens":2048}
+        });
+        let route = route_from_provider(&state, &provider, None).unwrap();
+        assert_eq!(route.context_tokens, Some(131072));
+        assert_eq!(route.max_output_tokens, Some(8192));
+        let declared = json!({"id":"p","name":"p","baseUrl":"http://127.0.0.1:9/v1","model":"m",
+            "enabled":true,"capabilities":{"contextTokens":32768}});
+        let route = route_from_provider(&state, &declared, None).unwrap();
+        assert_eq!(route.context_tokens, Some(32768));
     }
 
     #[test]

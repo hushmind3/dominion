@@ -69,6 +69,9 @@ pub(crate) struct PromptContext {
     pub dynamic_context: String,
     pub items: Vec<Value>,
     pub memory_watermark: String,
+    /// Exact owner override replaces every built-in system text, so runtime
+    /// notices must not be appended to it.
+    pub override_active: bool,
 }
 
 /// Builds the prompt from the execution's frozen strategy snapshot instead of
@@ -254,6 +257,7 @@ pub(super) fn system_prompt_with_manifest_at(
         dynamic_context: dynamic,
         items,
         memory_watermark: watermark,
+        override_active: custom_prompt.is_some(),
     }
 }
 

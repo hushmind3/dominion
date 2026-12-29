@@ -1193,6 +1193,13 @@ fn public_provider(state: &AppState, mut provider: Value) -> Value {
         .and_then(|value| value.as_str())
         .unwrap_or_default()
         .to_string();
+    let model = provider["model"].as_str().map(str::to_string);
+    let caps = model.as_deref().map(|model|
+        crate::engine::gateway::ModelCapabilities::for_route(&provider, model));
+    let effective_context = provider["contextTokens"].as_u64().filter(|value| *value > 0)
+        .or_else(|| caps.as_ref().and_then(|caps| caps.context_window));
+    let effective_output = provider["maxOutputTokens"].as_u64().filter(|value| *value > 0)
+        .or_else(|| caps.as_ref().and_then(|caps| caps.max_output_tokens));
     if let Value::Object(ref mut map) = provider {
         let reflection = map
             .get("reflection")
@@ -1205,8 +1212,42 @@ fn public_provider(state: &AppState, mut provider: Value) -> Value {
             "hasKey".into(),
             json!(state.store.has_secret(&format!("provider:{id}"))),
         );
+        if model.is_some() {
+            map.insert("effectiveContextTokens".into(), json!(effective_context));
+            map.insert("effectiveMaxOutputTokens".into(), json!(effective_output));
+        }
     }
     provider
+}
+
+/// Validate the owner's token-limit fields. `0` or null clears the override so
+/// the provider's declared capabilities (or the conservative fallback) apply.
+fn normalize_token_limits(record: &mut Value) -> Result<(), String> {
+    for (field, minimum, maximum, label) in [
+        ("contextTokens", 1024u64, 10_000_000u64, "컨텍스트 한도"),
+        ("maxOutputTokens", 1u64, 1_000_000u64, "최대 출력 토큰"),
+    ] {
+        let Some(value) = record.get(field).cloned() else { continue; };
+        let Some(map) = record.as_object_mut() else { break; };
+        if value.is_null() {
+            map.remove(field);
+            continue;
+        }
+        let Some(number) = value.as_u64() else {
+            return Err(format!("{label}는 숫자여야 합니다."));
+        };
+        if number == 0 {
+            map.remove(field);
+            if field == "contextTokens" { map.remove("contextWindow"); }
+            continue;
+        }
+        if !(minimum..=maximum).contains(&number) {
+            return Err(format!("{label}는 {minimum}~{maximum} 사이의 정수 토큰 수여야 합니다."));
+        }
+        map.insert(field.into(), json!(number));
+        if field == "contextTokens" { map.remove("contextWindow"); }
+    }
+    Ok(())
 }
 
 pub async fn save_provider(State(state): State<AppState>, Json(body): Json<Value>) -> Response {
@@ -1288,6 +1329,9 @@ pub async fn save_provider(State(state): State<AppState>, Json(body): Json<Value
         return error(StatusCode::BAD_REQUEST, "Account ID가 너무 깁니다.");
     }
     let mut record = body.clone();
+    if let Err(message) = normalize_token_limits(&mut record) {
+        return error(StatusCode::BAD_REQUEST, &message);
+    }
     record["id"] = json!(id);
     record["name"] = json!(name);
     record["baseUrl"] = json!(parsed.to_string().trim_end_matches('/'));
@@ -2524,5 +2568,21 @@ mod tests {
         assert!(payload.get("modelMatch").is_none());
         assert!(payload.get("modelMismatch").is_none());
         assert!(payload.get("message").is_none());
+    }
+
+    #[test]
+    fn owner_context_and_output_limits_are_validated_and_can_be_cleared() {
+        let mut record = json!({"contextTokens":131072,"maxOutputTokens":8192});
+        assert!(normalize_token_limits(&mut record).is_ok());
+        assert_eq!(record["contextTokens"], 131072);
+        assert_eq!(record["maxOutputTokens"], 8192);
+        let mut cleared = json!({"contextTokens":0,"maxOutputTokens":0,"contextWindow":32768});
+        assert!(normalize_token_limits(&mut cleared).is_ok());
+        assert!(cleared.get("contextTokens").is_none());
+        assert!(cleared.get("maxOutputTokens").is_none());
+        assert!(cleared.get("contextWindow").is_none(), "clearing the override drops its alias");
+        assert!(normalize_token_limits(&mut json!({"contextTokens":128})).is_err());
+        assert!(normalize_token_limits(&mut json!({"maxOutputTokens":2_000_000})).is_err());
+        assert!(normalize_token_limits(&mut json!({"contextTokens":"big"})).is_err());
     }
 }

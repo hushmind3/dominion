@@ -740,6 +740,7 @@ pub(crate) async fn compile(
             dynamic_context: String::new(),
             items,
             memory_watermark: watermark,
+            override_active: false,
         },
         history,
         accounting,
