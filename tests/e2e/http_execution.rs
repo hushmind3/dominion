@@ -1202,3 +1202,31 @@ fn team_execute_runs_parallel_side_chats_with_shared_parent_context() {
         .map(|m| m["content"].as_str().unwrap_or("")).collect::<String>();
     assert!(tool_text.contains("alpha-report") && tool_text.contains("beta-report"), "{tool_text}");
 }
+
+#[test]
+fn a_loop_that_spends_every_tool_round_still_answers_on_the_last_round() {
+    let _serial = serial();
+    let (port, requests) = scripted_provider(|body| {
+        let tools = body["tools"].as_array().is_some_and(|list| !list.is_empty());
+        if !tools {
+            return vec![json!({"choices":[{"delta":{"content":"FINAL-FROM-FINDINGS"},"finish_reason":"stop"}]})];
+        }
+        let arguments = json!({"path":"example.txt"}).to_string();
+        vec![json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"read-1","type":"function","function":{"name":"workspace_read","arguments":arguments}}]},"finish_reason":"tool_calls"}]})]
+    });
+    let app = TestApp::new(port, "native");
+    std::fs::write(app._root.join("example.txt"), "fixture text").unwrap();
+    let session = app.post("/api/sessions", &json!({"title":"round cap"}));
+    let stream = app.chat(&json!({"sessionId": session["id"], "interactionMode": "auto",
+        "input": "이 폴더 파일을 읽어서 확인해줘", "autoLearning": false}));
+    assert!(stream.contains("assistant_saved"), "{stream}");
+    assert!(stream.contains("FINAL-FROM-FINDINGS"), "{stream}");
+    let seen = requests.lock().unwrap();
+    assert_eq!(seen.len(), 8, "the loop should use the full round budget before answering");
+    let last = seen.last().unwrap();
+    assert!(last["tools"].is_null() || last["tools"].as_array().is_none_or(|list| list.is_empty()),
+        "the last round must be answer-only: {}", last["tools"]);
+    drop(seen);
+    let run = app.get("/api/executions")[0].clone();
+    assert_eq!(run["status"], "completed", "{run}");
+}

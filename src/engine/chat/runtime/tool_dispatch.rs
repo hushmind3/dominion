@@ -53,6 +53,54 @@ async fn deterministic_tool(
     Ok((result,operation))
 }
 
+/// Exact repeats inside one execution are answered from the earlier receipt.
+/// Asking again for the same page or search query only burns context and
+/// network, and a blocked search must not turn into an identical retry loop.
+/// A different page slice (startChar) still fetches normally.
+fn repeated_web_tool(state: &AppState, execution_id: &str, name: &str, arguments: &Value) -> Option<Value> {
+    let operations = state.store.execution_operations(execution_id).ok()?;
+    let prior = operations.iter().rev().find(|operation| {
+        if operation["tool"] != name || operation["status"] == "running" { return false; }
+        match name {
+            "http_fetch" => operation["arguments"]["url"].as_str() == arguments["url"].as_str()
+                && operation["arguments"]["startChar"].as_u64().unwrap_or(0)
+                    == arguments["startChar"].as_u64().unwrap_or(0)
+                && operation["result"]["text"].is_string(),
+            "web_search" => operation["arguments"]["query"].as_str().map(str::trim)
+                == arguments["query"].as_str().map(str::trim)
+                && operation["status"].is_string(),
+            _ => false,
+        }
+    })?;
+    let result = &prior["result"];
+    match name {
+        "http_fetch" => Some(json!({
+            "status": result["status"],
+            "contentType": result["contentType"],
+            "url": arguments["url"],
+            "startChar": arguments["startChar"].as_u64().unwrap_or(0),
+            "nextStartChar": result["nextStartChar"],
+            "alreadyFetched": true,
+            "previousChars": result["text"].as_str().map(|text| text.chars().count()).unwrap_or(0),
+            "note": "이미 이번 실행에서 같은 주소의 같은 구간을 읽었습니다. 앞서 받은 내용을 그대로 쓰고 다시 요청하지 마십시오.",
+        })),
+        "web_search" if prior["status"] == "completed" => Some(json!({
+            "query": arguments["query"],
+            "alreadySearched": true,
+            "previousFound": result["results"].as_array().map(Vec::len).unwrap_or(0),
+            "provider": result["provider"],
+            "note": "이미 같은 검색어로 검색했습니다. 앞서 받은 검색 결과를 사용하고 다시 검색하지 마십시오.",
+        })),
+        "web_search" => Some(json!({
+            "query": arguments["query"],
+            "alreadySearched": true,
+            "previousError": result["error"].clone(),
+            "note": "이미 같은 검색어로 검색을 시도했지만 결과를 얻지 못했습니다. 같은 검색을 반복하지 말고, 다른 검색어를 한 번만 시도하거나 공식 주소를 직접 읽은 뒤 결과를 보고하십시오.",
+        })),
+        _ => None,
+    }
+}
+
 /// An explicit owner-directed public web search is a required observable
 /// action, not a suggestion to the language model. Execute it exactly once
 /// through the same approval/effect/receipt gateway as other tools before
@@ -511,6 +559,11 @@ pub(super) async fn dispatch_tool_call(
             Err("위임 역할에 허용되지 않는 도구 또는 명령입니다.".into())
         } else if session["readOnly"]==true&&!tools::observational(&call.name){
             Err("읽기 전용 위임 작업에는 이 도구를 실행할 권한이 없습니다.".into())
+        } else if matches!(call.name.as_str(), "http_fetch" | "web_search") {
+            match repeated_web_tool(state, execution_id, &call.name, &arguments) {
+                Some(note) => Ok(note),
+                None => tools::execute(&context, &call.name, &arguments, execution_id).await,
+            }
         } else if call.name.starts_with("mcp__") {
             crate::engine::extensions::tools::invoke_mcp(
                 state,session_id,request.agent_id.as_deref(),&call.name,&arguments).await
@@ -699,3 +752,53 @@ pub(super) fn record_soft_tool_error(
     }
 }
 
+
+#[cfg(test)]
+mod repeated_web_tests {
+    use super::*;
+    use crate::{config::Config,db::Store,state::AppState,vault::Vault};
+
+    fn state() -> (AppState,std::path::PathBuf) {
+        let dir=std::env::temp_dir().join(format!("dominion-web-dedupe-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(config.clone(),
+            Store::open(&config.db_path()).unwrap(),Vault::open(&config.key_path()));
+        (state,dir)
+    }
+
+    #[test]
+    fn repeated_fetch_and_search_reuse_receipts_without_resending_content() {
+        let (state,dir)=state();
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({
+            "id":"run:0:1:call-1","runId":"run","sessionId":"s","tool":"http_fetch",
+            "arguments":{"url":"https://example.com/page","startChar":0},
+            "result":{"status":200,"contentType":"text/html","text":"hello page","nextStartChar":null},
+            "status":"completed","opSeq":1
+        })).unwrap();
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({
+            "id":"run:0:2:call-2","runId":"run","sessionId":"s","tool":"web_search",
+            "arguments":{"query":"dominion"},
+            "result":{"count":0,"results":[],"error":"DuckDuckGo가 자동화 요청을 차단했습니다."},
+            "status":"failed","opSeq":2
+        })).unwrap();
+        // The current call is already recorded as running before execution.
+        // It must never match itself as a prior receipt.
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({
+            "id":"run:0:3:call-3","runId":"run","sessionId":"s","tool":"web_search",
+            "arguments":{"query":"dominion"},"status":"running","opSeq":3
+        })).unwrap();
+        let fetch=repeated_web_tool(&state,"run","http_fetch",
+            &json!({"url":"https://example.com/page","startChar":0})).unwrap();
+        assert_eq!(fetch["alreadyFetched"],true);
+        assert!(fetch.get("text").is_none(),"a repeated fetch must not resend the page body");
+        assert!(repeated_web_tool(&state,"run","http_fetch",
+            &json!({"url":"https://example.com/page","startChar":4000})).is_none(),
+            "paging a new slice still fetches normally");
+        let search=repeated_web_tool(&state,"run","web_search",&json!({"query":" dominion "})).unwrap();
+        assert_eq!(search["alreadySearched"],true);
+        assert!(search["note"].as_str().unwrap().contains("반복하지 말고"));
+        drop(state);
+        let _=std::fs::remove_dir_all(dir);
+    }
+}

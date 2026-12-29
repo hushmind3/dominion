@@ -25,7 +25,10 @@ pub(super) async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<
         }
         "http_fetch" => {
             let url = required_arg(args, "url")?;
-            http_fetch_range(&url,args["startChar"].as_u64().unwrap_or(0) as usize,args["maxChars"].as_u64().unwrap_or(8000) as usize).await
+            // A page slice defaults to 4000 characters: enough for an answer
+            // and four times cheaper than the old 8000-character default when
+            // several pages accumulate in a research loop.
+            http_fetch_range(&url,args["startChar"].as_u64().unwrap_or(0) as usize,args["maxChars"].as_u64().unwrap_or(4000) as usize).await
         }
         "memory_store"|"memory_search"|"skill_view"|"skill_propose"|"skill_manage" =>
             crate::engine::extensions::knowledge_tools::execute(ctx,name,args).await,

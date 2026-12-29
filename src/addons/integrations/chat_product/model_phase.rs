@@ -28,12 +28,26 @@ fn novel_model_input(messages: &[Value], tools: &[Value], previous: &[String], p
 
 pub(super) fn prepare_model<'a>(
         turn: &'a mut MainTurn<'_>,
-        _ctx: &'a mut Context<'_>,
+        ctx: &'a mut Context<'_>,
     ) -> BoxFuture<'a, Result<Vec<Value>, String>> {
         Box::pin(async move {
             turn.apply_owner_directives().await?;
             let metrics = turn.metrics;
             let max_tools = turn.max_tools;
+            // The last allowed round is reserved for the answer. A research
+            // loop that spent its earlier rounds on tools still reports what it
+            // actually found instead of ending at the hard cap with no reply.
+            // Tasks with an explicit acceptance contract keep their last round
+            // for the work itself; verified reconciliation can close those.
+            if ctx.round + 1 >= turn.max_rounds && turn.max_rounds > 1
+                && !turn.force_final && turn.acceptance.is_none() {
+                turn.force_final = true;
+                turn.messages.push(json!({
+                    "role": "system",
+                    "content": crate::engine::chat::harness_prompts::render(
+                        turn.state, "agent.rounds_final", &[]),
+                }));
+            }
             if turn.operating_tokens>=turn.max_tokens{return Err(format!("이번 실행의 신규 작업량 한도({})에 도달했습니다. 대화와 작업 상태는 같은 세션에 보존했습니다.",turn.max_tokens));}
 
             if turn.budget.expired() {

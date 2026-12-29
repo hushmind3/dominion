@@ -718,7 +718,7 @@ pub(super) async fn web_search(query: &str) -> Result<Value, String> {
                 ))
                 .collect::<Vec<_>>()
                 .join(" / ");
-            return Err(format!("공개 웹 검색 결과를 확보하지 못했습니다. {reasons}"));
+            return Err(format!("공개 웹 검색 결과를 확보하지 못했습니다. {reasons} 같은 검색을 반복하지 말고, 다른 검색어는 한 번만 시도하거나 공식 주소를 직접 읽거나, 결과가 없으면 없다고 답하십시오."));
         }
         let used = vec![instant];
         return Ok(search_payload(query, &used));
