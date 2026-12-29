@@ -1704,6 +1704,11 @@ mod tests {
         assert_eq!(partial["cacheUnknownCalls"],1);
         assert_eq!(partial["cachedPromptTokens"],Value::Null,
             "missing provider cache telemetry must never appear as zero");
+        assert_eq!(partial["freshTokens"],970,
+            "unreported cache calls count their prompt as new instead of hiding the total");
+        assert_eq!(partial["freshTokensExact"],false);
+        assert_eq!(known["freshTokens"],450);
+        assert_eq!(known["freshTokensExact"],true);
         let empty=store.session_usage("other-session");
         assert_eq!(empty["cachedPromptTokens"],Value::Null);
     }

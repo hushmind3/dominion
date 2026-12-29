@@ -128,6 +128,11 @@ impl Store {
                     "reportedCacheCreationTokens":cache_writes.max(0),
                     "cachedPromptTokens":known.then_some(cached.max(0)),
                     "uncachedPromptTokens":known.then_some(prompt.max(0).saturating_sub(cached.max(0))),
+                    // Upper bound of newly sent tokens: calls that did not
+                    // report cache usage count their whole prompt as new, so
+                    // one unreported helper call never hides the real total.
+                    "freshTokens":prompt.max(0).saturating_sub(cached.max(0)).saturating_add(completion.max(0)),
+                    "freshTokensExact":known,
                     "cacheCreationTokens":(write_reported>0).then_some(cache_writes.max(0)),
                 })
             },
@@ -136,6 +141,7 @@ impl Store {
                 "estimatedCalls":0,"cacheReportedCalls":0,"cacheUnknownCalls":0,
                 "reportedCachedPromptTokens":0,"reportedCacheCreationTokens":0,
                 "cachedPromptTokens":null,"uncachedPromptTokens":null,
+                "freshTokens":0,"freshTokensExact":false,
                 "cacheCreationTokens":null,
             }),
         }

@@ -1,5 +1,6 @@
 export type UsageLike={
  promptTokens?:number|null;cachedPromptTokens?:number|null;uncachedPromptTokens?:number|null;
+ reportedCachedPromptTokens?:number|null;freshTokens?:number|null;freshTokensExact?:boolean;
  completionTokens?:number|null;totalTokens?:number|null;estimated?:boolean;
 }
 export type SessionUsageLike=UsageLike&{calls?:number;estimatedCalls?:number}
@@ -12,7 +13,9 @@ export type ExecutionUsageLike={
  * Tokens a turn really added: new prompt input plus output. Cached prefix
  * reuse is re-read on every tool round, so summing it into the headline made
  * one short web search look like hundreds of thousands of new tokens.
- * Returns undefined when the provider did not report exact cache usage.
+ * When some calls did not report cache usage, `freshTokens` is the upper bound
+ * (unreported calls count their whole prompt as new). Returns undefined when
+ * neither an exact nor a bounded provider figure exists.
  */
 export function freshUsage(usage?:UsageLike|null):number|undefined{
  if(!usage||usage.estimated)return undefined
@@ -24,6 +27,7 @@ export function freshUsage(usage?:UsageLike|null):number|undefined{
  if(typeof prompt==='number'&&typeof cache==='number'&&cache>=0&&cache<=prompt){
   return prompt-cache+completion
  }
+ if(typeof usage.freshTokens==='number')return usage.freshTokens
  return undefined
 }
 

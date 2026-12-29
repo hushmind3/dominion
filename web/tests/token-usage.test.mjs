@@ -13,6 +13,10 @@ test('missing or estimated cache stays on the raw provider total',()=>{
  assert.equal(freshUsage({promptTokens:100,cachedPromptTokens:50,completionTokens:10,totalTokens:160,estimated:true}),undefined)
  assert.equal(sessionFreshTokens({promptTokens:900,cachedPromptTokens:700,uncachedPromptTokens:200,completionTokens:30,totalTokens:930,estimatedCalls:0}),230)
  assert.equal(sessionFreshTokens({promptTokens:900,cachedPromptTokens:700,uncachedPromptTokens:200,completionTokens:30,totalTokens:930,estimatedCalls:1}),undefined)
+ // One unreported helper call must not hide the bounded fresh total.
+ assert.equal(sessionFreshTokens({promptTokens:913203,cachedPromptTokens:null,uncachedPromptTokens:null,reportedCachedPromptTokens:803840,freshTokens:121835,completionTokens:12472,totalTokens:925675,calls:24,estimatedCalls:0}),121835)
+ // Without any cache or fresh figure the raw provider total stays visible.
+ assert.equal(sessionFreshTokens({promptTokens:1500,cachedPromptTokens:null,uncachedPromptTokens:null,completionTokens:70,totalTokens:1570,calls:2,estimatedCalls:0}),undefined)
 })
 
 test('execution records show fresh prompt and output tokens when measured',()=>{
