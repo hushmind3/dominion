@@ -3,6 +3,7 @@ import {CheckCircle2,Copy,ExternalLink,Github,Link2,RefreshCcw,Settings2,Unlink}
 import {del,get,openOAuth,post} from '../api'
 import {Action,Notice,Panel,StateTag,useRemote} from './UI'
 import {t} from '../i18n'
+import {copyText} from '../utils/clipboard'
 
 type Provider={id:string;name:string;configured:boolean;connected:boolean;account?:string|null;scope?:string;callback?:string;credentialSource?:'application'|'local'|'github-cli'|'missing'}
 type Account={provider:string;displayName:string;hasToken:boolean;scopes:string}
@@ -89,8 +90,9 @@ export function ConnectedAccounts(){
      <code className="mt-2 block select-all break-all text-xl font-bold tracking-widest text-ink">{githubCli.userCode}</code>
     </div>
     <Action variant="secondary" onClick={()=>{
-     void navigator.clipboard.writeText(githubCli.userCode||'').then(()=>
-      setNotice(t('conn.quick.githubCliCode')+' ✓')).catch(e=>setError((e as Error).message))
+     void copyText(githubCli.userCode||'').then(copied=>{
+      if(copied)setNotice(t('conn.quick.githubCliCode')+' ✓');else setError(t('chat.copyFailed'))
+     })
     }}><Copy size={15}/>{t('conn.quick.githubCliCode')}</Action>
    </div>}
    {githubCli.status!=='completed'&&githubCli.status!=='failed'&&githubCli.status!=='cancelled'&&<div className="mt-4 flex flex-wrap gap-2">

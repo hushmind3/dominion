@@ -491,7 +491,12 @@ test('interrupted assistant output remains readable and copyable',()=>{
  assert.match(chat,/중단된 응답 · 미저장/)
  assert.match(chat,/!busy&&!savedMessageId&&live&&<Button/)
  assert.match(chat,/aria-label="중단된 답변 복사"/)
- assert.match(chat,/navigator\.clipboard\.writeText\(live\)/)
+ assert.match(chat,/copyText\(live\)/)
+ const view=source('src/components/chat/ChatMessageView.tsx')
+ assert.match(view,/copyText\(content\)/)
+ assert.match(view,/chat\.copyFailed/)
+ const helper=source('src/utils/clipboard.ts')
+ assert.match(helper,/execCommand\('copy'\)/)
 })
 
 test('idempotency also protects real agent write tools, not only model-only chat',()=>{

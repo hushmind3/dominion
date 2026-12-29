@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {BrainCircuit,ChevronRight,Copy,Sparkles} from 'lucide-react'
+import {BrainCircuit,Check,ChevronRight,Copy,Sparkles} from 'lucide-react'
 import type {Attachment,ChatMessage} from '../../api'
 import {ChatRichText} from '../ChatRichText'
 import {ExecutionInsights,ToolActivity} from '../ExecutionInsights'
@@ -7,10 +7,12 @@ import {SpeakButton} from '../SpeakButton'
 import {Button} from '../Primitives'
 import {t} from '../../i18n'
 import {chatTurnText} from '../../utils/chatTurns'
+import {copyText} from '../../utils/clipboard'
 
 type ChatMessageViewProps={message:ChatMessage;agentName?:string;showReasoning?:boolean;active?:boolean;steps?:ChatMessage[]}
 export function ChatMessageView({message,agentName,showReasoning,steps}:ChatMessageViewProps){
  const [open,setOpen]=useState(false)
+ const [copyState,setCopyState]=useState<'idle'|'ok'|'fail'>('idle')
  const human=message.role==='user'
  const calls=steps?.flatMap(step=>step.tool_calls||[])||message.tool_calls||[]
  const content=chatTurnText(message,steps)
@@ -32,7 +34,9 @@ export function ChatMessageView({message,agentName,showReasoning,steps}:ChatMess
     :<a key={item.id} href={item.url} target="_blank" rel="noreferrer" className="rounded-lg border border-divider bg-surface px-2 py-1 text-ui-tiny text-ink-muted hover:bg-surface-soft">{item.name}</a>)}</div>}
    {!human&&<div className="mt-3 flex flex-wrap items-center gap-1">
     {content&&<SpeakButton text={content}/>}
-    {content&&<Button variant="ghost" size="icon" className="text-muted" aria-label={t('chat.copy')} onClick={()=>void navigator.clipboard.writeText(content)} title={t('chat.copy')}><Copy size={14}/></Button>}
+    {content&&<Button variant="ghost" size="icon" className={copyState==='ok'?'text-emerald-600':copyState==='fail'?'text-rose-600':'text-muted'} aria-label={copyState==='ok'?t('chat.copied'):copyState==='fail'?t('chat.copyFailed'):t('chat.copy')} onClick={()=>void (async()=>{const copied=await copyText(content);setCopyState(copied?'ok':'fail');window.setTimeout(()=>setCopyState('idle'),1600)})()} title={copyState==='ok'?t('chat.copied'):copyState==='fail'?t('chat.copyFailed'):t('chat.copy')}>{copyState==='ok'?<Check size={14}/>:<Copy size={14}/>}</Button>}
+    {copyState==='ok'&&<span role="status" className="text-ui-tiny font-medium text-emerald-700">{t('chat.copied')}</span>}
+    {copyState==='fail'&&<span role="alert" className="text-ui-tiny font-medium text-rose-700">{t('chat.copyFailed')}</span>}
     {executionId&&<ExecutionInsights executionId={executionId} compact/>}
    </div>}
   </div>

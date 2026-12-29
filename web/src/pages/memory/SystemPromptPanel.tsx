@@ -4,6 +4,7 @@ import {get,post,type Agent,type ChatSession,koreanReasoningEnabled} from '../..
 import {Button,TextArea,TextInput,SelectInput} from '../../components/Primitives'
 import {FormField,Notice,Panel,Subheading,useRemote} from '../../components/UI'
 import {useLocale} from '../../i18n'
+import {copyText} from '../../utils/clipboard'
 
 type OwnerSettings={id:string;instructions:string;enabled:boolean}
 type PromptPreview={
@@ -126,8 +127,8 @@ export function SystemPromptPanel(){
  }
  const copyPrompt=async()=>{
   if(!preview)return
-  try{await navigator.clipboard.writeText(fullDraft);setFullNotice(tr('편집 중인 시스템 프롬프트를 복사했습니다.','Draft system prompt copied.',en))}
-  catch(error){setLoadError((error as Error).message)}
+  if(await copyText(fullDraft))setFullNotice(tr('편집 중인 시스템 프롬프트를 복사했습니다.','Draft system prompt copied.',en))
+  else setLoadError(tr('클립보드에 복사하지 못했습니다.','Could not copy to the clipboard.',en))
  }
  return (
   <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">

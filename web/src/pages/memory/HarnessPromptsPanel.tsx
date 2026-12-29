@@ -3,6 +3,7 @@ import {Check,Copy,RotateCcw,Save,Search} from 'lucide-react'
 import {get,post,ApiError} from '../../api'
 import {Button,TextArea} from '../../components/Primitives'
 import {Notice,Panel} from '../../components/UI'
+import {copyText} from '../../utils/clipboard'
 
 type Template={id:string;title:string;category:string;location:string;default:string;text:string;revision:string;customized:boolean;legacy?:boolean;required:string[]}
 type Catalog={items:Template[];scope:string;runtimeGuardsEditable:boolean}
@@ -54,7 +55,7 @@ export function HarnessPromptsPanel(){
  }
  const discard=()=>{if(current)adopt(current)}
  const rebase=()=>{if(current){setBaseline(current.text);setBaseRevision(current.revision);setConflict(false);setError('')}}
- const copy=async()=>{try{await navigator.clipboard.writeText(draft);setNotice('수정 중인 내용을 복사했습니다.')}catch(e){setError((e as Error).message)}}
+ const copy=async()=>{if(await copyText(draft))setNotice('수정 중인 내용을 복사했습니다.');else setError('클립보드에 복사하지 못했습니다.')}
  if(loading)return <Panel className="p-6 text-sm text-muted">실행 지침을 불러오는 중입니다.</Panel>
  return <div className="space-y-4">
   <div className="flex flex-wrap items-start justify-between gap-3">

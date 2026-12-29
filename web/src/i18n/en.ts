@@ -528,6 +528,8 @@ const en: Record<LocaleKey, string> = {
   'chat.stopped': 'The model run was stopped. You can continue this conversation.',
   'chat.stopPending': 'The server has not yet confirmed that the turn stopped. Try Stop again.',
   'chat.copy': 'Copy',
+  'chat.copied': 'Copied',
+  'chat.copyFailed': 'Copy failed',
   'chat.manage': 'Manage connection',
   'rooms.groupSettings': 'Group settings',
   'rooms.listTitle': 'Group',

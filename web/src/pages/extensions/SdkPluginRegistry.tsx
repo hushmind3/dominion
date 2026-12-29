@@ -4,6 +4,7 @@ import {Button,SelectInput,TextInput} from '../../components/Primitives'
 import {Notice,StateTag,useRemote} from '../../components/UI'
 import {post} from '../../api'
 import {useLocale} from '../../i18n'
+import {copyText} from '../../utils/clipboard'
 import {sdkPluginPresence} from '../../utils/sdkPluginPresence'
 
 type Plugin={id:string;name:string;agentId:string;status:'enabled'|'disabled';lastSeenAt?:string|null;registeredAt:string;maxRounds:number;tokenBudget:number;dailyLimit:number}
@@ -36,8 +37,8 @@ export function SdkPluginRegistry({onSelect}:{onSelect:(id:string)=>void}){
   setSecret(receipt);setId('');setName('');setShow(false)
  })
  const copy=async(value:string)=>{
-  try{await navigator.clipboard.writeText(value);setMessage(tr('복사했습니다.','Copied.'));setError('')}
-  catch(e){setError((e as Error).message)}
+  if(await copyText(value)){setMessage(tr('복사했습니다.','Copied.'));setError('')}
+  else setError(tr('클립보드에 복사하지 못했습니다.','Could not copy to the clipboard.'))
  }
  const apiBase=window.location.origin
  const valid=/^[A-Za-z0-9_.-]{1,96}$/.test(id.trim())&&id.trim()!=='.'&&id.trim()!=='..'

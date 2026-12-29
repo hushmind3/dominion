@@ -4,6 +4,7 @@ import {Button,SelectInput,TextArea} from '../../components/Primitives'
 import {Panel,Notice,StateTag,useRemote} from '../../components/UI'
 import {post} from '../../api'
 import {useLocale} from '../../i18n'
+import {copyText} from '../../utils/clipboard'
 import {SdkPluginRegistry} from './SdkPluginRegistry'
 import {SdkSteering} from '../../components/SdkSteering'
 import {ExecutionInsights} from '../../components/ExecutionInsights'
@@ -54,8 +55,8 @@ export function SdkIntegrationPanel(){
   finally{setBusy(false)}
  }
  const copy=async(value:string)=>{
-  try{await navigator.clipboard.writeText(value);setNotice(tr('복사했습니다.','Copied.'));setError('')}
-  catch(e){setError((e as Error).message)}
+  if(await copyText(value)){setNotice(tr('복사했습니다.','Copied.'));setError('')}
+  else setError(tr('클립보드에 복사하지 못했습니다.','Could not copy to the clipboard.'))
  }
  const base=window.location.origin
  const sample=JSON.stringify({instruction:tr('확인할 작업을 입력하세요','Enter a task'),source:{kind:'plugin',id:'my-plugin'},idempotencyKey:'replace-with-unique-task-id'},null,2)

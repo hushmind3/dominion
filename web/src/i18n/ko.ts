@@ -527,6 +527,8 @@ const ko = {
   'chat.stopped': '모델 실행이 중단됐습니다. 이 대화에서 계속 입력할 수 있습니다.',
   'chat.stopPending': '서버가 아직 실행 종료를 확인하지 못했습니다. 다시 중단을 누르세요.',
   'chat.copy': '복사',
+  'chat.copied': '복사됨',
+  'chat.copyFailed': '복사 실패',
   'chat.manage': '연결 관리',
   'rooms.groupSettings': '그룹 설정',
   'rooms.listTitle': '그룹',

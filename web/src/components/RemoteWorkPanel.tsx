@@ -3,6 +3,7 @@ import {Check,ChevronDown,ChevronRight,Cloud,Copy,FileDiff,KeyRound,LoaderCircle
 import {get,post} from '../api'
 import {useLocale} from '../i18n'
 import {Panel,useRemote} from './UI'
+import {copyText} from '../utils/clipboard'
 
 type Worker={id:string;status:string;capabilities?:string[];lastSeenAt?:string|null;registeredAt?:string}
 type RemoteJob={id:string;status:string;instruction?:string;verifyCommand?:string;createdAt?:string;
@@ -179,7 +180,7 @@ export function RemoteWorkPanel(){
     <p className="mt-1 text-ui-micro text-amber-800">{en?'Copy now and provision it on the worker. It will not be shown again.':'지금 복사해 워커 장치에 설정하세요. 이 키는 다시 조회할 수 없습니다.'}</p>
     <div className="mt-2 flex flex-wrap gap-2">
      <code className="min-w-0 flex-1 select-all break-all rounded-lg bg-white p-2 text-ui-tiny">{secret.token}</code>
-     <button type="button" onClick={()=>void navigator.clipboard.writeText(secret.token).catch(e=>setError(String(e)))}
+     <button type="button" onClick={()=>void copyText(secret.token).then(copied=>{if(!copied)setError(en?'Copy failed.':'복사하지 못했습니다.')})}
       className="flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-3 py-2 text-ui-tiny"><Copy size={12}/>{en?'Copy':'복사'}</button>
      <button type="button" onClick={()=>setSecret(null)}
       className="rounded-lg border border-amber-300 px-3 py-2 text-ui-tiny">{en?'Dismiss':'확인·닫기'}</button>
