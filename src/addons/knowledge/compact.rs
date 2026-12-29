@@ -110,6 +110,73 @@ fn is_protected_row(row: &Value) -> bool {
         || row["metadata"]["immutable"].as_bool() == Some(true)
 }
 
+/// Clip one long row to a character budget, keeping its start and end. Since a
+/// character costs at most one estimated token, a character budget also bounds
+/// the estimated token cost.
+fn clip_summary_line(line: &str, char_budget: usize) -> String {
+    let total = line.chars().count();
+    if total <= char_budget { return line.to_string(); }
+    let head = char_budget.saturating_mul(7) / 10;
+    let tail = char_budget.saturating_sub(head).saturating_sub(1);
+    let mut clipped: String = line.chars().take(head).collect();
+    clipped.push('…');
+    if tail > 0 { clipped.extend(line.chars().skip(total - tail)); }
+    clipped
+}
+
+/// Build the summary input lines for `rows[..eligible]`. Complete turns that
+/// fit keep full text. When one turn alone is larger than the summary model's
+/// input window (a huge paste, search page or tool log), summarize a clipped
+/// representation of that whole turn instead of refusing to compact. The full
+/// originals stay untouched in SQLite. Returns (lines, represented, used_tokens).
+fn summary_lines(rows: &[Value], eligible: usize, base_used: usize, input_limit: usize) -> (Vec<String>, usize, usize) {
+    let mut lines = Vec::new();
+    let mut used = base_used;
+    let mut represented = 0usize;
+    for row in &rows[..eligible] {
+        let line = row_text(row);
+        let tokens = crate::engine::chat::estimate_context(&line) + 8;
+        if used.saturating_add(tokens) > input_limit { break; }
+        used += tokens;
+        lines.push(line);
+        represented += 1;
+    }
+    if represented == eligible { return (lines, represented, used); }
+    // A checkpoint must never split an assistant/tool exchange or a user turn.
+    let boundary = (0..=represented).rev()
+        .find(|index| rows.get(*index).is_some_and(|row| row["role"] == "user"))
+        .unwrap_or(0);
+    if boundary > 0 {
+        lines.truncate(boundary);
+        let used = base_used + lines.iter()
+            .map(|line| crate::engine::chat::estimate_context(line) + 8).sum::<usize>();
+        return (lines, boundary, used);
+    }
+    // The first complete turn exceeds the window by itself.
+    let budget = input_limit.saturating_sub(base_used);
+    if budget < 64 { return (Vec::new(), 0, base_used); }
+    let first_turn_end = rows[..eligible].iter().skip(1)
+        .position(|row| row["role"] == "user").map(|offset| offset + 1)
+        .unwrap_or(eligible);
+    let max_rows = (budget / 24).max(1);
+    let mut chosen = first_turn_end;
+    if eligible <= max_rows {
+        chosen = eligible;
+    } else if eligible > first_turn_end {
+        if let Some(cut) = (first_turn_end..=eligible.min(max_rows)).rev()
+            .find(|index| rows.get(*index).is_some_and(|row| row["role"] == "user")) {
+            chosen = cut;
+        }
+    }
+    chosen = chosen.min(eligible).max(1);
+    let text_budget = budget.saturating_sub(240).max(chosen);
+    let share = (text_budget / chosen).max(8);
+    let lines: Vec<String> = rows[..chosen].iter()
+        .map(|row| clip_summary_line(&row_text(row), share)).collect();
+    let used = base_used + crate::engine::chat::estimate_context(&lines.join("\n")) + 64;
+    (lines, chosen, used.min(input_limit))
+}
+
 /// First index of a protected row, if any. Compaction stops before it:
 /// summarizing across a protected row would drop its content from the active
 /// context (the checkpoint hides it) without ever representing it in the
@@ -148,27 +215,8 @@ pub async fn run(
         .min(route.max_output_tokens.unwrap_or(SUMMARY_OUTPUT));
     let input_limit = context_capacity(route.context_tokens)
         .saturating_sub(summary_output.saturating_add(512)) as usize;
-    let mut used = crate::engine::chat::estimate_context(&prior) + 200;
-    let mut lines = Vec::new();
-    let mut represented = 0;
-    for row in &rows[..cut] {
-        let line = row_text(row);
-        let tokens = crate::engine::chat::estimate_context(&line) + 8;
-        if used.saturating_add(tokens) > input_limit {
-            break;
-        }
-        used += tokens;
-        lines.push(line);
-        represented += 1;
-    }
-    // A checkpoint must never split an assistant/tool exchange or a user turn.
-    if represented < cut {
-        represented = (0..=represented)
-            .rev()
-            .find(|index| rows.get(*index).is_some_and(|row| row["role"] == "user"))
-            .unwrap_or(0);
-        lines.truncate(represented);
-    }
+    let used = crate::engine::chat::estimate_context(&prior) + 200;
+    let (lines, represented, used) = summary_lines(&rows[..cut], cut, used, input_limit);
     cut = represented;
     if cut == 0 {
         return Err(
@@ -347,6 +395,37 @@ mod tests {
         assert!(!is_protected_row(&json!({"role":"user","metadata":{"authorKind":"owner"}})));
         assert!(!is_protected_row(&json!({"role":"user"})));
     }
+    #[test]
+    fn oversized_turn_is_clipped_for_the_summary_instead_of_blocking_compaction() {
+        let rows = vec![
+            json!({"role":"user","content":"가".repeat(4000)}),
+            json!({"role":"assistant","content":"알겠습니다"}),
+        ];
+        let (lines, represented, used) = summary_lines(&rows, 2, 300, 600);
+        assert_eq!(represented, 2, "the whole first turn stays together");
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0].contains('…'), "the huge row is clipped with a visible ellipsis");
+        assert!(lines[1].contains("알겠습니다"));
+        assert!(used <= 600, "the clipped request fits the summary window: {used}");
+        let tiny = vec![json!({"role":"user","content":"x".repeat(100)})];
+        let (empty, count, _) = summary_lines(&tiny, 1, 140, 150);
+        assert!(empty.is_empty() && count == 0, "a tiny unusable window still refuses honestly");
+    }
+
+    #[test]
+    fn complete_turns_that_fit_are_not_clipped_by_the_summary_builder() {
+        let rows = vec![
+            json!({"role":"user","content":"질문"}),
+            json!({"role":"assistant","content":"답변"}),
+            json!({"role":"user","content":"아주 긴 질문 ".repeat(100)}),
+            json!({"role":"assistant","content":"답변2"}),
+        ];
+        let (lines, represented, _used) = summary_lines(&rows, 4, 0, 200);
+        assert_eq!(represented, 2, "only the complete first turn is summarized");
+        assert_eq!(lines.len(), 2);
+        assert!(!lines.iter().any(|line| line.contains('…')));
+    }
+
     #[test]
     fn protected_row_before_first_user_turn_blocks_compaction_entirely() {
         // A protected row at index 0 means nothing can be compacted: the

@@ -446,3 +446,7 @@ Claude Code의 [별도 서브에이전트 문맥과 요약 반환](https://code.
 ## 검색 차단 회피·예산 마무리·배포 주기 (2026-12-30)
 
 DuckDuckGo가 캡차/이상 트래픽으로 막으면 10분 동안 그 두 경로를 건너뛰고 바로 Bing으로 갑니다(차단 사실은 응답의 시도 내역에 남습니다). 작업량 예산이 다음 도구 회차를 감당하지 못하면 실패 대신 마지막 회차를 도구 없는 답변 전용으로 바꾸고, 답변에 필요한 입력과 출력 한도만 그 회차에 추가로 허용합니다. 수락 조건이 있는 작업은 기존처럼 예산 오류로 끝납니다. 감시 데몬 기본 확인 주기는 120초에서 60초로 줄였습니다. 회귀 검사는 `blocked_duckduckgo_is_skipped_during_cooldown`, `forced_final_round_gets_a_bounded_answer_allowance_after_budget_runs_out`에 있습니다.
+
+## 큰 한 턴의 대화 압축 (2026-12-30)
+
+요약 모델의 입력 창보다 한 턴이 큰 경우(긴 붙여넣기·웹페이지·도구 로그)에도 압축을 거부하지 않습니다. 앞선 턴들은 그대로 넣고, 한 턴만으로 창을 넘으면 그 턴의 모든 행을 유지한 채 긴 행만 앞·뒤를 남기고 줄여 요약 입력을 만듭니다. 원문과 실행 기록은 SQLite에 그대로 남습니다. 회귀 검사는 `oversized_turn_is_clipped_for_the_summary_instead_of_blocking_compaction`, `complete_turns_that_fit_are_not_clipped_by_the_summary_builder`에 있습니다.
