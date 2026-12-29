@@ -90,6 +90,13 @@ pub(super) fn compile_private(
     if tools.is_empty(){context_request.tools_enabled=false;context_request.tools_execution_enabled=false;}
     let mut system=context::system_prompt_with_manifest_at(
         state,&context_request,session_id,query,improvements,execution_id);
+    // Parallel side chats inherit the conversation that spawned them. The
+    // child already shares workspace, memory store and tools; this adds the
+    // parent transcript excerpt so "that thing" needs no re-explaining.
+    if let Some(shared)=crate::addons::side_chat::for_session(state,session_id) {
+        if !system.dynamic_context.is_empty(){system.dynamic_context.push_str("\n\n");}
+        system.dynamic_context.push_str(&shared);
+    }
     // The discovery gateway replaces the direct tool list. Say so only when the
     // model can actually see it; a social or tool-less turn must not bill the
     // instruction.
@@ -352,5 +359,38 @@ mod tests {
         append_context(&mut messages,&system,vec![json!({"role":"user","content":"hello"})],true);
         assert_eq!(messages.len(),2);
         assert_eq!(messages[1]["content"],"hello");
+    }
+
+    #[test]
+    fn side_chat_compiles_with_the_parent_conversation_excerpt() {
+        use crate::{config::Config,db::Store,vault::Vault};
+        let dir=std::env::temp_dir().join(format!(
+            "dominion-side-chat-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(config.clone(),
+            Store::open(&config.db_path()).unwrap(),Vault::open(&config.key_path()));
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"owner-chat"})).unwrap();
+        state.store.write_message(&json!({"session_id":"owner-chat","role":"user",
+            "content":"그 자료 세 갈래로 나눠서 조사해줘","metadata":{"authorKind":"owner"}})).unwrap();
+        state.store.write_message(&json!({"session_id":"owner-chat","role":"assistant",
+            "content":"세 갈래로 나눠 맡길게요.","metadata":{}})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"side-chat","delegated":true,
+            "parentSessionId":"owner-chat","title":"Team research"})).unwrap();
+        state.store.write_message(&json!({"session_id":"side-chat","role":"user",
+            "content":"Lead goal: 자료 조사","metadata":{"authorKind":"owner"}})).unwrap();
+        let delegated=TurnRequest::from_value(&json!({"input":"Lead goal: 자료 조사",
+            "sessionId":"side-chat"})).unwrap();
+        let compiled=compile_private(&state,&delegated,"side-chat","Lead goal: 자료 조사",
+            None,None,Some(65_536),Some(4_096),&[]).unwrap();
+        assert!(compiled.system.dynamic_context.contains("그 자료 세 갈래로 나눠서 조사해줘"));
+        assert!(compiled.system.dynamic_context.contains("[DOMINION] 세 갈래로 나눠 맡길게요."));
+        // The owner chat itself must never receive its own transcript as quoted context.
+        let owner_request=TurnRequest::from_value(&json!({"input":"진행 상황 알려줘"})).unwrap();
+        let owner=compile_private(&state,&owner_request,"owner-chat","진행 상황 알려줘",
+            None,None,Some(65_536),Some(4_096),&[]).unwrap();
+        assert!(!owner.system.dynamic_context.contains("[공유 대화 맥락"));
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

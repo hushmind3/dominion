@@ -1125,3 +1125,80 @@ fn benchmark_identity_reports_the_isolated_roots() {
     );
 }
 
+
+#[test]
+fn team_execute_runs_parallel_side_chats_with_shared_parent_context() {
+    let _serial = serial();
+    use std::sync::{Arc, Mutex};
+    let workers: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+    let seen_workers = workers.clone();
+    let ids: Arc<Mutex<(String, String)>> = Arc::new(Mutex::new((String::new(), String::new())));
+    let agent_ids = ids.clone();
+    let stop = |text: &str| vec![json!({"choices":[{"delta":{"content":text},"finish_reason":"stop"}]})];
+    let (port, requests) = scripted_provider(move |request| {
+        let messages = request["messages"].as_array().cloned().unwrap_or_default();
+        let system = messages.first().and_then(|m| m["content"].as_str()).unwrap_or("").to_string();
+        if system.contains("ALPHA-WORKER") {
+            seen_workers.lock().unwrap().push(json!({"worker":"alpha","messages":messages}));
+            return stop("alpha-report");
+        }
+        if system.contains("BETA-WORKER") {
+            seen_workers.lock().unwrap().push(json!({"worker":"beta","messages":messages}));
+            return stop("beta-report");
+        }
+        let saw_tool = messages.iter().any(|m| m["role"] == "tool");
+        if saw_tool {
+            return stop("MERGED: alpha-report / beta-report");
+        }
+        let (alpha, beta) = agent_ids.lock().unwrap().clone();
+        let arguments = json!({
+            "goal": "README와 Cargo.toml을 각각 병렬로 확인",
+            "steps": [
+                {"id":"alpha","agentId":alpha,"profile":"general","prompt":"README.md의 첫 줄을 알려줘"},
+                {"id":"beta","agentId":beta,"profile":"general","prompt":"Cargo.toml의 패키지 이름을 알려줘"}
+            ],
+            "wait": true,
+            "maxParallel": 2
+        })
+        .to_string();
+        vec![json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"team-1","type":"function","function":{"name":"team_execute","arguments":arguments}}]},"finish_reason":"tool_calls"}]})]
+    });
+    let app = TestApp::new(port, "native");
+    let provider = app.get("/api/providers")[0]["id"].as_str().unwrap().to_string();
+    let _lead = app.post("/api/agents", &json!({"name":"Lead","systemPrompt":"LEAD-ASSISTANT","providerId":provider,"model":"mock"}));
+    let alpha = app.post("/api/agents", &json!({"name":"Alpha","systemPrompt":"ALPHA-WORKER","providerId":provider,"model":"mock"}))["id"].as_str().unwrap().to_string();
+    let beta = app.post("/api/agents", &json!({"name":"Beta","systemPrompt":"BETA-WORKER","providerId":provider,"model":"mock"}))["id"].as_str().unwrap().to_string();
+    *ids.lock().unwrap() = (alpha, beta);
+    std::fs::write(app._root.join("README.md"), "DOMINION side chat fixture").unwrap();
+    std::fs::write(app._root.join("Cargo.toml"), "[package]\nname = \"fixture\"\nversion = \"0.4.7\"\n").unwrap();
+    let session = app.post("/api/sessions", &json!({"title":"assistant side chats"}));
+    let owner_input = "README.md와 Cargo.toml 파일을 병렬로 확인해서 각 결과를 알려줘";
+    let stream = app.chat(&json!({"sessionId": session["id"], "interactionMode": "auto", "input": owner_input, "autoLearning": false}));
+    assert!(stream.contains("assistant_saved"), "{stream}");
+    assert!(stream.contains("MERGED: alpha-report / beta-report"), "{stream}");
+    let seen = workers.lock().unwrap();
+    assert_eq!(seen.len(), 2, "both parallel side chats must reach the model");
+    for worker in seen.iter() {
+        let text = worker["messages"].to_string();
+        assert!(text.contains(owner_input),
+            "{} side chat must share the parent conversation context: {text}", worker["worker"]);
+    }
+    drop(seen);
+    assert!(requests.lock().unwrap().len() >= 4, "main turn, two workers, final answer");
+    let jobs = app.get("/api/jobs");
+    let rows = jobs.as_array().unwrap();
+    assert!(rows.iter().any(|j| j["kind"] == "team" && j["status"] == "completed"), "{jobs}");
+    let worker_jobs: Vec<&Value> = rows.iter().filter(|j| j["input"]["teamJobId"].is_string()).collect();
+    assert_eq!(worker_jobs.len(), 2, "two side-chat jobs");
+    assert!(worker_jobs.iter().all(|j| j["status"] == "completed"), "{jobs}");
+    let sessions = app.get("/api/sessions");
+    let side_chats: Vec<&Value> = sessions.as_array().unwrap().iter()
+        .filter(|s| s["parentSessionId"] == session["id"]).collect();
+    assert_eq!(side_chats.len(), 2, "each worker is its own side chat linked to the owner chat");
+    assert!(side_chats.iter().all(|s| s["delegated"] == true));
+    let messages = app.get(&format!("/api/sessions/{}/messages", session["id"].as_str().unwrap()));
+    let tool_text = messages.as_array().unwrap().iter()
+        .filter(|m| m["role"] == "tool")
+        .map(|m| m["content"].as_str().unwrap_or("")).collect::<String>();
+    assert!(tool_text.contains("alpha-report") && tool_text.contains("beta-report"), "{tool_text}");
+}

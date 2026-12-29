@@ -7,6 +7,8 @@ pub mod runtime_hooks;
 pub mod team_dag;
 #[path = "operations/team_orchestrator.rs"]
 pub mod team_orchestrator;
+#[path = "operations/side_chat.rs"]
+pub mod side_chat;
 #[path = "integrations/room_board.rs"]
 pub mod room_board;
 #[path = "integrations/delegation_plan.rs"]

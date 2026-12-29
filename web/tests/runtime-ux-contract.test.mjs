@@ -640,3 +640,17 @@ test('Activity work queue uses SQL-backed bounded overview instead of decoding e
  assert.match(backend,/job_dashboard_overview\(limit\)/)
  assert.match(backend,/query\.get\("overview"\)/)
 })
+
+test('private chat surfaces parallel side chats and shares the parent conversation',()=>{
+ const chat=source('src/pages/Chat.tsx')
+ const team=source('src/components/TeamWorkflowPanel.tsx')
+ const sideChat=readFileSync(base+'../src/addons/operations/side_chat.rs','utf8')
+ const context=readFileSync(base+'../src/engine/chat/context_engine.rs','utf8')
+ assert.match(chat,/TeamWorkflowPanel filterSessionId=\{current\} quietEmpty/)
+ assert.match(team,/quietEmpty\?:boolean/)
+ assert.match(team,/parallel side chats/)
+ assert.match(team,/사이드 채팅/)
+ assert.match(sideChat,/pub fn for_session/)
+ assert.match(sideChat,/공유 대화 맥락/)
+ assert.match(context,/side_chat::for_session\(state,session_id\)/)
+})

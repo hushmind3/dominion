@@ -108,7 +108,7 @@ function WorkerStep({step,job,ids,onCreated,index=0,agentNames}:{step:Step;job?:
   </button>}
   {job?.input?.sessionId&&<a href={'#/chat?session='+encodeURIComponent(job.input.sessionId)}
    className="ml-2 mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-divider px-3 py-1 text-ui-xs font-medium text-ink-muted hover:bg-surface-soft focus-visible:outline-2 focus-visible:outline-offset-2">
-   <MessageSquare size={16}/>{en?'Open agent conversation':'담당 AI 대화 보기'}
+   <MessageSquare size={16}/>{en?'Open side chat':'담당 AI 대화 보기 (사이드 채팅)'}
   </a>}
   {showResult&&job?.result&&<pre aria-label={en?'Raw native job receipt':'원본 작업 영수증'} className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface-soft p-3 text-ui-xs leading-5">{JSON.stringify(job.result,null,2)}</pre>}
   {job&&<details className="mt-2 text-ui-tiny text-muted"><summary className="cursor-pointer py-1 focus-visible:outline-2">{en?'Technical job ID':'기술 정보'}</summary><code className="break-all text-ui-tiny">{job.id}</code></details>}
@@ -140,7 +140,7 @@ function TeamCard({team,summary,onCreated,initiallyOpen=false,agentNames}:{team:
  return <div className="rounded-xl border border-divider bg-surface-muted p-4">
   <button type="button" aria-expanded={open} onClick={()=>setOpen(v=>!v)} className="flex w-full min-w-0 justify-between gap-2 text-left">
    <span className="min-w-0"><strong className="block break-words text-ui-base leading-6">{team.input?.goal||team.id}</strong>
-    <span className="mt-1 block text-ui-xs text-muted">{en?'Steps finished':'완료된 단계'} {complete}/{plan.length}
+    <span className="mt-1 block text-ui-xs text-muted">{en?'Steps finished':'완료된 단계'} {complete}/{plan.length} · {plan.length}{en?' parallel side chats':'개 병렬 사이드 채팅'}
      {unknown>0&&<> · {en?'Checking':'확인 중'} {unknown}</>}</span></span>
    <span className={'shrink-0 self-start rounded-lg border px-3 py-1.5 text-ui-xs font-semibold '+stateClass(team.status)}>{humanStatus(team.status,en)}</span>
   </button>
@@ -203,7 +203,7 @@ function TeamCard({team,summary,onCreated,initiallyOpen=false,agentNames}:{team:
 }
 /** Reads existing team job plan and the child job journal. No new planner,
  * no second DAG state and no mutation of the engine's dependency graph. */
-export function TeamWorkflowPanel({jobs,filterSessionId,agentNames}:{jobs?:Job[];filterSessionId?:string;agentNames?:Record<string,string>}){
+export function TeamWorkflowPanel({jobs,filterSessionId,agentNames,quietEmpty}:{jobs?:Job[];filterSessionId?:string;agentNames?:Record<string,string>;quietEmpty?:boolean}){
  const en=useLocale()==='en'
  const [expanded,setExpanded]=useState(Boolean(filterSessionId))
  // Room panels own the job subscription when no parent supplies one.
@@ -229,6 +229,7 @@ export function TeamWorkflowPanel({jobs,filterSessionId,agentNames}:{jobs?:Job[]
   const timer=setInterval(()=>{if(!document.hidden)void remote.reload()},5000)
   return()=>clearInterval(timer)
  },[filterSessionId,jobs,hasActiveTeam,remote.reload])
+ if(quietEmpty&&!parentTeams.length&&!standaloneExternal.length&&!dependentJobs.length)return null
  if(!parentTeams.length&&!standaloneExternal.length&&!dependentJobs.length&&!remote.loading){
   return filterSessionId?<div className="mt-4 rounded-xl border border-dashed border-divider-warm bg-surface-soft p-5 text-center">
    <p className="text-ui-sm font-semibold text-ink-muted">{en?'No collaboration runs yet':'아직 실행한 협업 작업이 없습니다'}</p>
