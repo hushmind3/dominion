@@ -14,11 +14,17 @@ type TossPayment={requestPayment:(args:{method:string;amount:{currency:string;va
 declare global {interface Window {TossPayments?:(key:string)=>{payment:(args:{customerKey:string})=>TossPayment}}}
 type GoogleIdentity={accounts:{id:{initialize:(config:{client_id:string;callback:(response:GoogleResponse)=>void})=>void;renderButton:(element:HTMLElement,options:Record<string,unknown>)=>void;disableAutoSelect?:()=>void}}}
 declare global {interface Window {google?:GoogleIdentity}}
-type Model={id:string;name?:string;free:boolean;provider?:string;input_micro_krw?:number;output_micro_krw?:number}
+type Model={id:string;name?:string;free:boolean;provider?:string;input_micro_krw?:number;output_micro_krw?:number;context?:number;context_length?:number;context_window?:number;max_model_len?:number;n_ctx?:number;limit?:{context?:number;input?:number}}
 type CatalogProvider={id:string;name:string;api:string;models:number;doc?:string}
 type RemoteModel={id:string;name?:string;context?:number|null;reasoning?:boolean|null;toolCall?:boolean|null}
 const catalogProviderKind=(provider:CatalogProvider):'anthropic'|'openai'=>/anthropic/i.test(provider.id+' '+provider.api)?'anthropic':'openai'
 const cloudUrl=(import.meta.env.VITE_DOMINION_CLOUD_URL||'').replace(/\/$/,'')
+// Device models may publish the context window the other machine honors.
+// Register it as the provider's initial limit; the owner can edit it later.
+function publishedModelContext(model?:Model){
+ const value=model?.context??model?.context_length??model?.context_window??model?.max_model_len??model?.n_ctx??model?.limit?.context??model?.limit?.input
+ return typeof value==='number'&&Number.isFinite(value)&&value>=1024?Math.round(value):undefined
+}
 const clientId=import.meta.env.VITE_DOMINION_GOOGLE_CLIENT_ID||''
 // The Cloud session lives in localStorage: closing or reopening the window must
 // not sign the user out. sessionStorage is still read once to migrate a session
@@ -409,18 +415,20 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
   setBusy(true);setMessage('')
   // The relay publishes a readable name next to the routing id; keep the id
   // for requests and use the name only for what the owner sees.
-  const label=models.find(model=>model.id===selected)?.name||selected
+  const selectedModel=models.find(model=>model.id===selected)
+  const label=selectedModel?.name||selected
+  const publishedContext=publishedModelContext(selectedModel)
   try{
-   const existing=await get<Array<{id:string;baseUrl:string;model:string}>>('/api/providers')
+   const existing=await get<Array<{id:string;baseUrl:string;model:string;contextTokens?:number;maxOutputTokens?:number}>>('/api/providers')
    const match=existing.find(p=>p.baseUrl.replace(/\/$/,'')===cloudUrl+'/v1'&&p.model===selected)
    if(match){
-    await post('/api/providers',{id:match.id,name:'DOMINION Cloud · '+label,baseUrl:cloudUrl+'/v1',kind:'openai',apiKey:token,model:selected,enabled:true,local:false,toolMode:'compat'})
+    await post('/api/providers',{id:match.id,name:'DOMINION Cloud · '+label,baseUrl:cloudUrl+'/v1',kind:'openai',apiKey:token,model:selected,enabled:true,local:false,toolMode:'compat',contextTokens:publishedContext??match.contextTokens,maxOutputTokens:match.maxOutputTokens})
     setRegistered({providerId:match.id,model:selected,source:'cloud'})
     await onProviderAdded()
     setMessage('기존 모델의 로그인 세션을 갱신했습니다.')
     return
    }
-   const saved=await post<{id:string}>('/api/providers',{name:'DOMINION Cloud · '+label,baseUrl:cloudUrl+'/v1',kind:'openai',apiKey:token,model:selected,enabled:true,local:false,toolMode:'compat'})
+   const saved=await post<{id:string}>('/api/providers',{name:'DOMINION Cloud · '+label,baseUrl:cloudUrl+'/v1',kind:'openai',apiKey:token,model:selected,enabled:true,local:false,toolMode:'compat',...(publishedContext?{contextTokens:publishedContext}:{})})
    setRegistered({providerId:saved.id,model:selected,source:'cloud'})
    await onProviderAdded()
    setMessage('모델이 등록됐습니다. 채팅에서 선택해 사용하세요.')

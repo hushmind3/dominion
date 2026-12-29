@@ -1909,7 +1909,7 @@ async fn codex_models_live(
 
 /// Prefer the server's loaded window over architectural maximum metadata.
 fn published_context_limit(item:&Value)->Option<u64>{
-    for key in ["n_ctx","max_model_len","context_length","context_window","max_context_length"] {
+    for key in ["n_ctx","max_model_len","context_length","context_window","max_context_length","context","contextTokens"] {
         if let Some(value)=item[key].as_u64().filter(|value|*value>0){return Some(value);}
     }
     let input=item.pointer("/limit/input").and_then(Value::as_u64).filter(|value|*value>0);
@@ -2568,6 +2568,15 @@ mod tests {
         assert!(payload.get("modelMatch").is_none());
         assert!(payload.get("modelMismatch").is_none());
         assert!(payload.get("message").is_none());
+    }
+
+    #[test]
+    fn relay_model_context_fields_are_read_as_published_limits() {
+        assert_eq!(published_context_limit(&json!({"context":262144})), Some(262144));
+        assert_eq!(published_context_limit(&json!({"contextTokens":131072})), Some(131072));
+        assert_eq!(published_context_limit(&json!({"limit":{"context":65536}})), Some(65536));
+        assert_eq!(published_context_limit(&json!({"context":0})), None);
+        assert_eq!(published_context_limit(&json!({"name":"no limits"})), None);
     }
 
     #[test]

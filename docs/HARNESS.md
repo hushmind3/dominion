@@ -454,3 +454,7 @@ DuckDuckGo가 캡차/이상 트래픽으로 막으면 10분 동안 그 두 경�
 ## 컨텍스트 한도 표시와 직접 설정 (2026-12-30)
 
 개인 대화의 시스템 프롬프트에 현재 모델의 컨텍스트 한도를 알려 줍니다. 한도가 제공자 정보에 없으면 보수적 기준 32,768토큰으로 동작한다고 알립니다. 제공자 편집 창에서 `컨텍스트 한도 (토큰)`과 `최대 출력 토큰`을 직접 넣거나 비워 자동값으로 되돌릴 수 있고, 직접 넣은 값은 선언된 기능 정보보다 우선해 압축 기준·출력 예약·모델 안내에 함께 쓰입니다. 입력 검증은 `owner_context_and_output_limits_are_validated_and_can_be_cleared`, 우선순위는 `explicit_owner_context_limit_overrides_capability_profiles`가 확인합니다.
+
+## 기기 모델 컨텍스트 공유와 자동 압축 실패 시 계속 (2026-12-30)
+
+다른 기기로 공유하는 로컬 모델은 이제 실제로 적용 중인 컨텍스트 한도(사용자 직접 설정 → 선언된 기능 → 실행기 요청·관측 순)를 함께 등록합니다. 값이 바뀌면 모델 목록이 같아도 다시 등록합니다. 받은 기기는 기기 목록에 실린 컨텍스트 값을 해당 `device/…` 제공자의 관측 한도로 반영하되, 사용자가 직접 넣은 한도가 항상 우선합니다. 클라우드 모델 목록이 `context` 계열 값을 주면 모델 등록 시 한도로 함께 저장합니다. 한편 자동 대화 압축이 빈 요약·시간 초과·재시도 대기 등으로 실패해도 사용자 요청을 버리지 않고, 원문을 보존한 채 이번 턴을 이어갑니다. 건너뛴 이유는 실행 기록의 `contextCompactionError`에 남고 화면에는 정리 상태 안내가 표시됩니다. 회귀 검사는 `shared_models_report_the_context_this_machine_actually_honors`, `registration_is_resent_when_a_shared_model_context_changes`, `device_context_updates_observed_capability_without_overriding_the_owner`, `relay_model_context_fields_are_read_as_published_limits`, `failed_auto_compaction_keeps_the_owners_turn_alive_without_losing_originals`에 있습니다.

@@ -786,14 +786,23 @@ async fn run_turn_body(
             Some(&strategy_candidates),Some(execution_id),
             provider.context_tokens,provider.max_output_tokens,&tool_definitions,
         )?;
+        let mut compaction_error=None;
         if !social_private && !super::context_engine::is_generic_capabilities_turn(&request.input) {
-            crate::engine::compact::before_turn(state,session_id,&provider.id,&provider.model,
+            let outcome=crate::engine::compact::before_turn(state,session_id,&provider.id,&provider.model,
                 provider.context_tokens,provider.max_output_tokens,
                 compiled.accounting["fixedTokens"].as_u64().unwrap_or(0) as usize,
                 |completed,usage|{
                     if completed {compaction_calls+=1;let mut m=metrics.lock().unwrap();m.auxiliary_calls+=1;m.tokens=m.tokens.saturating_add(usage);}
                     let _=tx.send(json!({"type":"context_compaction","message":if completed{"이전 대화를 정리했습니다. 같은 세션에서 이어갑니다."}else{"이전 대화의 지시와 작업 상태를 정리하고 있습니다."}}));
-                }).await?;
+                }).await;
+            if let Err(error)=outcome {
+                // Auto-compaction is best-effort continuity work; the history
+                // compiler already fits this turn into the route window and
+                // the originals stay in SQLite. A slow or empty summary must
+                // not discard the owner's message.
+                compaction_error=Some(error);
+                let _=tx.send(json!({"type":"context_compaction","message":"이전 대화 정리를 마치지 못해 원문을 보존한 채 이번 요청을 이어갑니다."}));
+            }
             if compaction_calls>0 {
                 compiled=super::context_engine::compile_private(
                     state,request,session_id,task_input(&session,&request.input),
@@ -805,6 +814,9 @@ async fn run_turn_body(
         if let Some(mut execution)=state.store.get(crate::kinds::execution::EXECUTION,execution_id) {
             execution["inputContext"]=compiled.accounting;
             execution["inputContext"]["contextModelCalls"]=json!(compaction_calls);
+            if let Some(error)=compaction_error {
+                execution["inputContext"]["contextCompactionError"]=json!(error);
+            }
             state.store.put(crate::kinds::execution::EXECUTION,&execution);
         }
         (compiled.system,compiled.history)

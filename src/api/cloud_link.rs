@@ -199,6 +199,18 @@ fn provider_model(provider: &Value) -> String {
         .to_string()
 }
 
+/// Context size this machine will actually honor for a model it shares: owner
+/// override or declared capabilities first, then the legacy `context` field,
+/// then the runtime's requested/observed window.
+fn shared_model_context(provider: &Value, model: &str) -> Option<u64> {
+    let positive = |value: Option<u64>| value.filter(|tokens| *tokens > 0);
+    positive(provider["contextTokens"].as_u64())
+        .or_else(|| positive(crate::engine::gateway::ModelCapabilities::for_route(provider, model).context_window))
+        .or_else(|| positive(provider["context"].as_u64()))
+        .or_else(|| positive(provider.pointer("/runtimeContext/requestedTokens").and_then(Value::as_u64)))
+        .or_else(|| positive(provider.pointer("/runtimeContext/loadedTokens").and_then(Value::as_u64)))
+}
+
 /// Every provider that runs on this machine and can be reached without the
 /// cloud: a provider marked `local` or whose base URL is a loopback address.
 /// Only these are shared; remote APIs the user pays for are never relayed.
@@ -244,7 +256,7 @@ async fn discover_local_models(state: &AppState, client: &reqwest::Client) -> Ve
             }
         }
         for model in models {
-            let context = provider["context"].as_u64();
+            let context = shared_model_context(&provider, &model);
             out.push(LocalModel {
                 name: format!("{provider_label} · {model}"),
                 id: model,
@@ -266,7 +278,10 @@ async fn discover_local_models(state: &AppState, client: &reqwest::Client) -> Ve
                         out.push(LocalModel {
                             name: format!("Strata · {id}"),
                             id: id.to_string(),
-                            context: entry["context_length"].as_u64().or_else(|| entry["context"].as_u64()),
+                            context: entry["context_length"].as_u64()
+                                .or_else(|| entry["context"].as_u64())
+                                .or_else(|| entry["context_window"].as_u64())
+                                .or_else(|| entry["n_ctx"].as_u64()),
                             base_url: STRATA_BASE.to_string(),
                             api_key: None,
                         });
@@ -276,6 +291,51 @@ async fn discover_local_models(state: &AppState, client: &reqwest::Client) -> Ve
         }
     }
     out
+}
+
+/// A changed model name or context size must be re-registered, not only a
+/// changed model id: another device sizes its history window from this value.
+fn registration_changed(previous: &[Value], models: &[LocalModel]) -> bool {
+    previous.len() != models.len()
+        || models.iter().any(|model| {
+            !previous.iter().any(|value| {
+                value["id"].as_str() == Some(model.id.as_str())
+                    && value["name"].as_str() == Some(model.name.as_str())
+                    && value.get("context").and_then(Value::as_u64) == model.context
+            })
+        })
+}
+
+/// Device lists from Cloud may carry each model's context size. Copy it onto
+/// the matching `device/...` provider as an observed capability; an explicit
+/// owner limit still wins because declared fields outrank observed entries.
+fn apply_device_model_context(state: &AppState, devices: &[Value]) -> usize {
+    let mut updated = 0;
+    for device in devices {
+        let Some(device_id) = device["device_id"].as_str().filter(|value| !value.is_empty()) else { continue };
+        for model in device["models"].as_array().into_iter().flatten() {
+            let Some(model_id) = model["id"].as_str().filter(|value| !value.is_empty()) else { continue };
+            let Some(context) = model["context"].as_u64().filter(|value| *value > 0) else { continue };
+            let routing = format!("device/{device_id}/{model_id}");
+            for provider in state.store.all(crate::kinds::provider::PROVIDER) {
+                if provider["model"].as_str() != Some(routing.as_str()) { continue; }
+                let Some(id) = provider["id"].as_str().map(str::to_string) else { continue };
+                let current = provider["observedModelCapabilities"][model_id]["contextTokens"].as_u64();
+                if current == Some(context) { continue; }
+                if let Ok(saved) = state.store.mutate_record(
+                    crate::kinds::provider::PROVIDER, &id, provider.clone(), |row| {
+                        row["observedModelCapabilities"][model_id]["contextTokens"] = json!(context);
+                        row["observedModelCapabilities"][model_id]["source"] = json!("cloud-relay");
+                        Ok(Vec::new())
+                    },
+                ) {
+                    state.bus.record(crate::kinds::provider::PROVIDER, &saved);
+                    updated += 1;
+                }
+            }
+        }
+    }
+    updated
 }
 
 async fn register(client: &reqwest::Client, session: &str, link: &mut LinkState, models: &[LocalModel]) -> Result<(), String> {
@@ -606,9 +666,7 @@ pub fn start(state: AppState) {
                 tokio::time::sleep(Duration::from_secs(15)).await;
                 continue;
             }
-            let ids: Vec<String> = models.iter().map(|model| model.id.clone()).collect();
-            let changed = link.shared_models.len() != ids.len()
-                || ids.iter().any(|id| !link.shared_models.iter().any(|value| value["id"] == json!(id)));
+            let changed = registration_changed(&link.shared_models, &models);
             if changed || now() - registered_at > 25 {
                 match register(&client, &session, &mut link, &models).await {
                     Ok(()) => {
@@ -624,7 +682,9 @@ pub fn start(state: AppState) {
                 }
             }
             if now() - refreshed_at > 30 {
-                let _ = refresh_devices(&client, &session, &mut link).await;
+                if refresh_devices(&client, &session, &mut link).await.is_ok() {
+                    apply_device_model_context(&relay_state, &link.devices);
+                }
                 refreshed_at = now();
             }
             save(&relay_state, &link);
@@ -929,5 +989,68 @@ mod tests {
         assert!(records >= 1 && messages == 1);
         assert_eq!(other.store.get("session", "s1").unwrap()["title"], "기기 간 대화");
         assert_eq!(other.store.messages("s1").len(), 1);
+    }
+
+    #[test]
+    fn shared_models_report_the_context_this_machine_actually_honors() {
+        let owner = json!({"model":"m","contextTokens":262144,"capabilities":{"contextTokens":32768}});
+        assert_eq!(shared_model_context(&owner, "m"), Some(262144), "explicit owner limit wins");
+        let observed = json!({"model":"m","observedModelCapabilities":{"m":{"contextTokens":131072}}});
+        assert_eq!(shared_model_context(&observed, "m"), Some(131072));
+        let runtime = json!({"model":"m","runtimeContext":{"requestedTokens":8192,"loadedTokens":65536}});
+        assert_eq!(shared_model_context(&runtime, "m"), Some(8192));
+        let loaded = json!({"model":"m","runtimeContext":{"loadedTokens":65536}});
+        assert_eq!(shared_model_context(&loaded, "m"), Some(65536));
+        let legacy = json!({"model":"m","context":4096});
+        assert_eq!(shared_model_context(&legacy, "m"), Some(4096));
+        assert_eq!(shared_model_context(&json!({"model":"m"}), "m"), None);
+    }
+
+    #[test]
+    fn registration_is_resent_when_a_shared_model_context_changes() {
+        let model = |context: Option<u64>| LocalModel {
+            id: "qwen".into(), name: "Local · qwen".into(), context,
+            base_url: "http://127.0.0.1:8080/v1".into(), api_key: None,
+        };
+        let previous = vec![json!({"id":"qwen","name":"Local · qwen","context":8192})];
+        assert!(!registration_changed(&previous, &[model(Some(8192))]));
+        assert!(registration_changed(&previous, &[model(Some(262144))]),
+            "raising the context must re-register so other devices see it");
+        assert!(registration_changed(&[], &[model(None)]));
+        let unnamed = vec![json!({"id":"qwen","name":"Local · qwen"})];
+        assert!(!registration_changed(&unnamed, &[model(None)]));
+        assert!(registration_changed(&unnamed, &[model(Some(65536))]));
+    }
+
+    #[tokio::test]
+    async fn device_context_updates_observed_capability_without_overriding_the_owner() {
+        let state = temp_state("device-context");
+        let device = "20f557d124784ee98a4fdaf2dcbcad0d";
+        let routing = format!("device/{device}/qwen");
+        for (id, extra) in [("auto", json!({})), ("owner", json!({"contextTokens":32768}))] {
+            let mut provider = json!({
+                "id": id, "name": id, "baseUrl": format!("{CLOUD}/v1"),
+                "model": routing, "enabled": true
+            });
+            if let Some(map) = provider.as_object_mut() {
+                if let Some(extra) = extra.as_object() { map.extend(extra.clone()); }
+            }
+            state.store.put(crate::kinds::provider::PROVIDER, &provider).unwrap();
+        }
+        let devices = vec![json!({
+            "device_id": device, "name": "뫼비우스 · windows",
+            "models": [{"id":"qwen","name":"Strata · qwen","context":262144}]
+        })];
+        assert_eq!(apply_device_model_context(&state, &devices), 2);
+        assert_eq!(apply_device_model_context(&state, &devices), 0, "unchanged context is not rewritten");
+        let auto = state.store.get(crate::kinds::provider::PROVIDER, "auto").unwrap();
+        assert_eq!(auto["observedModelCapabilities"]["qwen"]["contextTokens"], 262144);
+        let owner = state.store.get(crate::kinds::provider::PROVIDER, "owner").unwrap();
+        assert_eq!(owner["observedModelCapabilities"]["qwen"]["contextTokens"], 262144);
+        assert_eq!(
+            shared_model_context(&owner, &routing),
+            Some(32768),
+            "the owner's explicit limit still outranks the reported value"
+        );
     }
 }

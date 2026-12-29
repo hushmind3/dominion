@@ -232,6 +232,51 @@ fn private_chat_hundred_turn_wire_budget_regression() {
     private_chat_wire_budget_probe(100);
 }
 
+#[test]
+fn failed_auto_compaction_keeps_the_owners_turn_alive_without_losing_originals() {
+    let _serial=serial();
+    let (port,requests)=scripted_provider(|body|{
+        if is_compaction(body) {
+            // An empty summary used to abort the whole owner turn.
+            return vec![json!({
+                "choices":[{"delta":{"content":""},"finish_reason":"stop"}],
+                "usage":{"prompt_tokens":64,"completion_tokens":0,"total_tokens":64}
+            })];
+        }
+        vec![json!({
+            "choices":[{"delta":{"content":"graceful-ack"},"finish_reason":"stop"}],
+            "usage":{"prompt_tokens":128,"completion_tokens":2,"total_tokens":130}
+        })]
+    });
+    let app=TestApp::new(port,"native");
+    let agent=app.post("/api/agents",&json!({"name":"graceful agent","systemPrompt":"persona"}));
+    let session=app.post("/api/sessions",&json!({
+        "title":"graceful compaction","agentId":agent["id"]
+    }));
+    let session_id=session["id"].as_str().unwrap();
+    let mut stream=String::new();
+    for i in 0..24 {
+        let message=format!("GRACEFUL_TURN_{i:03}_{}","Q".repeat(4_000));
+        stream=app.chat(&json!({"sessionId":session_id,"agentId":agent["id"],
+            "input":message,"toolsEnabled":false,"autoLearning":false,"thinking":false}));
+        assert!(stream.contains("graceful-ack"),"turn {i} must still answer: {stream}");
+    }
+    assert!(stream.contains("context_compaction"),"the owner is told compaction was skipped");
+    let seen=requests.lock().unwrap();
+    assert!(seen.iter().any(is_compaction),"the long history really attempted auto-compaction");
+    drop(seen);
+    let messages=app.get(&format!("/api/sessions/{session_id}/messages"));
+    let stored=messages.as_array().into_iter().flatten().filter(|message|
+        message["content"].as_str().is_some_and(|text|text.contains("GRACEFUL_TURN_"))
+    ).count();
+    assert_eq!(stored,24,"every owner message stays in SQLite even when the summary failed");
+    let executions=app.get("/api/executions");
+    let latest=executions.as_array().unwrap().iter().find(|run|run["sessionId"]==session_id).unwrap();
+    let execution=app.get(&format!("/api/executions/{}",latest["id"].as_str().unwrap()));
+    let failure=execution["inputContext"]["contextCompactionError"].as_str().unwrap_or_default();
+    assert!(failure.contains("보존"),"the skipped summary reason is recorded: {failure}");
+}
+
 fn local_search_page(results:bool)->(u16,Arc<Mutex<usize>>){
     let listener=TcpListener::bind("127.0.0.1:0").unwrap();
     let port=listener.local_addr().unwrap().port();
