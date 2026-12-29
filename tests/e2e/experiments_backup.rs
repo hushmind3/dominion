@@ -888,7 +888,7 @@ fn secret_key_rotation_preserves_provider_secrets_and_restores() {
     assert_eq!(early.status(), reqwest::StatusCode::CONFLICT);
 
     let key_path = app._root.join("runtime/secret.key");
-    let before = std::fs::read(&key_path).unwrap();
+    let before = std::fs::read(&key_path).ok();
     app.post("/api/system/maintenance", &json!({"enabled":true}));
     let response = app
         .client
@@ -907,8 +907,14 @@ fn secret_key_rotation_preserves_provider_secrets_and_restores() {
     );
     assert_eq!(rotated["previousKeys"], 0, "{rotated}");
     assert_eq!(rotated["oldKeyRetained"], false, "{rotated}");
-    let after = std::fs::read(&key_path).unwrap();
-    assert_ne!(before, after, "secret.key was not replaced");
+    let after = std::fs::read(&key_path).ok();
+    match (&before, &after) {
+        (Some(before), Some(after)) => assert_ne!(before, after, "secret.key was not replaced"),
+        (None, None) => {}
+        _ => panic!("secret.key must stay file-backed only when the file store was used"),
+    }
+    assert!(before.is_some() || after.is_none(),
+        "an OS-keychain vault must not leave a plaintext key file behind");
     let status = app.get("/api/system/secret-key");
     assert_eq!(status["previousKeys"], 0, "{status}");
     assert!(status["oldKeyFiles"].as_array().unwrap().is_empty(), "{status}");

@@ -93,17 +93,32 @@ pub fn rotate(state: &AppState, keep_old: bool) -> Result<RotationReport, String
         .config
         .data_dir
         .join(format!("secret.key.old-{stamp}"));
-    std::fs::copy(&old_key_path, &old_backup).map_err(|error| error.to_string())?;
+    if std::fs::copy(&old_key_path, &old_backup).is_err() {
+        // New installs keep the master key in the OS secure store only; keep
+        // the old key as a 0600 transitional backup for rotation recovery.
+        state
+            .vault
+            .write_key_file(&old_backup)
+            .map_err(|error| error.to_string())?;
+    }
 
     let mut new_key = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut new_key);
+    rand::rngs::OsRng.fill_bytes(&mut new_key);
     state.vault.install_primary(new_key);
-    let temp = old_key_path.with_extension("key.new");
-    state
-        .vault
-        .write_key_file(&temp)
-        .map_err(|error| error.to_string())?;
-    std::fs::rename(&temp, &old_key_path).map_err(|error| error.to_string())?;
+    if state.vault.os_backed() {
+        state
+            .vault
+            .sync_primary_store()
+            .map_err(|error| error.to_string())?;
+        let _ = std::fs::remove_file(&old_key_path);
+    } else {
+        let temp = old_key_path.with_extension("key.new");
+        state
+            .vault
+            .write_key_file(&temp)
+            .map_err(|error| error.to_string())?;
+        std::fs::rename(&temp, &old_key_path).map_err(|error| error.to_string())?;
+    }
 
     for (name, plain) in &plaintexts {
         let sealed = state.vault.seal(plain);

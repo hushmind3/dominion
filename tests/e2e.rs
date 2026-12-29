@@ -100,8 +100,40 @@ fn scripted_provider(
 struct TestApp {
     _child: ChildGuard,
     _root: PathBuf,
+    keychain_service: String,
     base: String,
     client: reqwest::blocking::Client,
+}
+
+impl Drop for TestApp {
+    fn drop(&mut self) {
+        // The OS-keychain vault store is per-test so a test run can never
+        // overwrite the owner's real master key or share it across fixtures.
+        #[cfg(target_os = "macos")]
+        {
+            let _ = std::process::Command::new("security")
+                .args(["delete-generic-password", "-a", "master-key", "-s", &self.keychain_service])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::ffi::OsStrExt;
+            let target = format!("{}/master-key", self.keychain_service);
+            let wide: Vec<u16> = std::ffi::OsStr::new(&target)
+                .encode_wide()
+                .chain(std::iter::once(0))
+                .collect();
+            unsafe {
+                windows_sys::Win32::Security::Credentials::CredDeleteW(
+                    wide.as_ptr(),
+                    windows_sys::Win32::Security::Credentials::CRED_TYPE_GENERIC,
+                    0,
+                );
+            }
+        }
+    }
 }
 
 impl TestApp {
@@ -118,12 +150,21 @@ impl TestApp {
         extra: &[(&str, &str)],
     ) -> Self {
         let port = free_port();
+        let keychain_service = format!(
+            "kr.dominion.desktop.e2e.{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|value| value.as_nanos())
+                .unwrap_or(0)
+        );
         let mut command = Command::new(env!("CARGO_BIN_EXE_dominion"));
         command
             .env("DOMINION_PORT", port.to_string())
             .env("DOMINION_DATA", root.join("runtime"))
             .env("DOMINION_WEB", root.join("web"))
             .env("DOMINION_WORKSPACE", &root)
+            .env("DOMINION_KEYCHAIN_SERVICE", &keychain_service)
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         for (key, value) in extra {
@@ -133,6 +174,7 @@ impl TestApp {
         let app = Self {
             _child: ChildGuard(child),
             _root: root,
+            keychain_service,
             base: format!("http://127.0.0.1:{port}"),
             client: reqwest::blocking::Client::new(),
         };

@@ -462,6 +462,7 @@ dependencies = [
  "tokio-tungstenite",
  "tower-http 0.5.2",
  "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

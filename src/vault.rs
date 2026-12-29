@@ -10,6 +10,128 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 const KEY_LEN: usize = 32;
+const KEY_ACCOUNT: &str = "master-key";
+
+/// Keychain/key service namespace. Overridable for isolated tests or managed
+/// deployments; production uses one stable entry per user.
+fn key_service() -> String {
+    std::env::var("DOMINION_KEYCHAIN_SERVICE")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| "kr.dominion.desktop.vault".to_string())
+}
+
+#[cfg(target_os = "macos")]
+mod os_store {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use std::process::Command;
+
+    fn security(args: &[&str]) -> Option<String> {
+        let output = Command::new("security").args(args).output().ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        Some(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    }
+
+    pub fn get(service: &str, account: &str) -> Option<Vec<u8>> {
+        let encoded = security(&["find-generic-password", "-a", account, "-s", service, "-w"])?;
+        STANDARD.decode(encoded).ok()
+    }
+
+    pub fn set(service: &str, account: &str, key: &[u8]) -> bool {
+        let encoded = STANDARD.encode(key);
+        security(&["add-generic-password", "-U", "-a", account, "-s", service, "-w", &encoded])
+            .is_some()
+    }
+
+    #[allow(dead_code)]
+    pub fn delete(service: &str, account: &str) {
+        let _ = security(&["delete-generic-password", "-a", account, "-s", service]);
+    }
+}
+
+#[cfg(target_os = "windows")]
+mod os_store {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Security::Credentials::{
+        CredDeleteW, CredFree, CredReadW, CredWriteW, CREDENTIALW, CRED_TYPE_GENERIC,
+        CRED_PERSIST_LOCAL_MACHINE,
+    };
+
+    fn wide(value: &str) -> Vec<u16> {
+        OsStr::new(value).encode_wide().chain(std::iter::once(0)).collect()
+    }
+
+    fn target_name(service: &str, account: &str) -> String {
+        format!("{service}/{account}")
+    }
+
+    pub fn get(service: &str, account: &str) -> Option<Vec<u8>> {
+        let target = wide(&target_name(service, account));
+        let mut credential: *mut CREDENTIALW = std::ptr::null_mut();
+        let ok = unsafe { CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut credential) };
+        if ok == 0 || credential.is_null() {
+            return None;
+        }
+        let result = unsafe {
+            let cred = &*credential;
+            if cred.CredentialBlob.is_null() || cred.CredentialBlobSize == 0 {
+                None
+            } else {
+                Some(
+                    std::slice::from_raw_parts(
+                        cred.CredentialBlob,
+                        cred.CredentialBlobSize as usize,
+                    )
+                    .to_vec(),
+                )
+            }
+        };
+        unsafe { CredFree(credential as *const core::ffi::c_void) };
+        result
+    }
+
+    pub fn set(service: &str, account: &str, key: &[u8]) -> bool {
+        let target = wide(&target_name(service, account));
+        let user = wide(account);
+        let mut blob = key.to_vec();
+        let credential = CREDENTIALW {
+            Flags: 0,
+            Type: CRED_TYPE_GENERIC,
+            TargetName: target.as_ptr() as *mut u16,
+            Comment: std::ptr::null_mut(),
+            LastWritten: unsafe { std::mem::zeroed() },
+            CredentialBlobSize: blob.len() as u32,
+            CredentialBlob: blob.as_mut_ptr(),
+            Persist: CRED_PERSIST_LOCAL_MACHINE,
+            AttributeCount: 0,
+            Attributes: std::ptr::null_mut(),
+            TargetAlias: std::ptr::null_mut(),
+            UserName: user.as_ptr() as *mut u16,
+        };
+        unsafe { CredWriteW(&credential, 0) != 0 }
+    }
+
+    #[allow(dead_code)]
+    pub fn delete(service: &str, account: &str) {
+        let target = wide(&target_name(service, account));
+        unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) };
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+mod os_store {
+    pub fn get(_service: &str, _account: &str) -> Option<Vec<u8>> {
+        None
+    }
+    pub fn set(_service: &str, _account: &str, _key: &[u8]) -> bool {
+        false
+    }
+    #[allow(dead_code)]
+    pub fn delete(_service: &str, _account: &str) {}
+}
 
 struct Keys {
     primary: [u8; KEY_LEN],
@@ -25,6 +147,9 @@ struct Keys {
 pub struct Vault {
     keys: Mutex<Keys>,
     key_path: PathBuf,
+    /// True when the primary key lives in the OS secure store (Keychain /
+    /// Windows Credential Manager) instead of the legacy 0600 file.
+    os_backed: bool,
 }
 
 fn read_key(path: &Path) -> Option<[u8; KEY_LEN]> {
@@ -48,9 +173,12 @@ fn write_key(path: &Path, key: &[u8; KEY_LEN]) -> std::io::Result<()> {
     Ok(())
 }
 
-impl Vault {
-    pub fn open(key_path: &Path) -> Self {
-        let primary = match read_key(key_path) {
+fn read_or_create_primary(key_path: &Path) -> ([u8; KEY_LEN], bool) {
+    #[cfg(test)]
+    {
+        // Unit tests use isolated temporary paths and must never read or
+        // write the developer's real OS keychain.
+        let key = match read_key(key_path) {
             Some(key) => key,
             None => {
                 let mut key = [0u8; KEY_LEN];
@@ -62,6 +190,44 @@ impl Vault {
                 key
             }
         };
+        return (key, false);
+    }
+    #[cfg(not(test))]
+    {
+        let service = key_service();
+        if let Some(bytes) = os_store::get(&service, KEY_ACCOUNT) {
+            if bytes.len() == KEY_LEN {
+                let mut key = [0u8; KEY_LEN];
+                key.copy_from_slice(&bytes);
+                return (key, true);
+            }
+        }
+        // Migration: import an existing plaintext key file into the OS store
+        // once, then remove the file so it is no longer kept in plaintext.
+        if let Some(key) = read_key(key_path) {
+            if os_store::set(&service, KEY_ACCOUNT, &key) {
+                let _ = fs::remove_file(key_path);
+                return (key, true);
+            }
+            // OS store unavailable: retain the legacy file fallback.
+            return (key, false);
+        }
+        let mut key = [0u8; KEY_LEN];
+        rand::rngs::OsRng.fill_bytes(&mut key);
+        if os_store::set(&service, KEY_ACCOUNT, &key) {
+            return (key, true);
+        }
+        if let Some(parent) = key_path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let _ = write_key(key_path, &key);
+        (key, false)
+    }
+}
+
+impl Vault {
+    pub fn open(key_path: &Path) -> Self {
+        let (primary, os_backed) = read_or_create_primary(key_path);
         // Old key files left by a rotation are trusted fallbacks on restart so
         // a crash during migration cannot make every secret unreadable.
         let mut previous = Vec::new();
@@ -80,6 +246,25 @@ impl Vault {
         Self {
             keys: Mutex::new(Keys { primary, previous }),
             key_path: key_path.to_path_buf(),
+            os_backed,
+        }
+    }
+
+    pub fn os_backed(&self) -> bool {
+        self.os_backed
+    }
+
+    /// Persists the current primary key to the OS secure store. Rotations call
+    /// this after installing a new key so restarts read the new key first.
+    pub fn sync_primary_store(&self) -> std::io::Result<()> {
+        if !self.os_backed {
+            return Ok(());
+        }
+        let key = self.primary_key();
+        if os_store::set(&key_service(), KEY_ACCOUNT, &key) {
+            Ok(())
+        } else {
+            Err(std::io::Error::other("OS key store write failed"))
         }
     }
 
@@ -156,6 +341,9 @@ impl Vault {
     /// Restores a key from a backup container: writes it atomically and makes
     /// it the only primary/previous key, so restored secrets match exactly.
     pub fn restore_primary(&self, key: [u8; KEY_LEN]) -> std::io::Result<()> {
+        if self.os_backed && !os_store::set(&key_service(), KEY_ACCOUNT, &key) {
+            return Err(std::io::Error::other("OS key store write failed"));
+        }
         let temp = self.key_path.with_extension("key.restore");
         write_key(&temp, &key)?;
         fs::rename(&temp, &self.key_path)?;
@@ -259,6 +447,17 @@ mod tests {
         let reopened = Vault::open(&path);
         assert!(reopened.open_secret(&old).is_none());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn os_key_store_round_trip_uses_random_service_and_cleans_up() {
+        let service = format!("kr.dominion.desktop.test.{}", uuid::Uuid::new_v4());
+        let key = [7u8; KEY_LEN];
+        assert!(os_store::set(&service, KEY_ACCOUNT, &key));
+        assert_eq!(os_store::get(&service, KEY_ACCOUNT).as_deref(), Some(key.as_slice()));
+        os_store::delete(&service, KEY_ACCOUNT);
+        assert!(os_store::get(&service, KEY_ACCOUNT).is_none());
     }
 
     #[test]

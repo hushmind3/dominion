@@ -146,6 +146,8 @@ fn llama_release_suffix() -> &'static str {
         ("macos", "x86_64") => "bin-macos-x64.zip",
         ("linux", "x86_64") => "bin-ubuntu-x64.zip",
         ("linux", "aarch64") => "bin-ubuntu-arm64.zip",
+        ("windows", "x86_64") => "bin-win-cpu-x64.zip",
+        ("windows", "aarch64") => "bin-win-cpu-arm64.zip",
         _ => "",
     }
 }
@@ -207,47 +209,125 @@ pub(crate) fn install_progress(
     })
 }
 
-async fn install_from_release(state: &AppState) -> Result<(PathBuf, String), String> {
-    let suffix = llama_release_suffix();
-    if suffix.is_empty() {
-        return Err("이 플랫폼의 llama.cpp 자동 설치 자산이 없습니다.".into());
+/// Windows llama.cpp release assets. CUDA builds need the matching cudart
+/// runtime archive extracted beside llama-server.exe; CPU builds are
+/// self-contained. `cudart` is optional and only used when the release ships it.
+#[derive(Debug, PartialEq, Eq)]
+struct WindowsLlamaAssets {
+    primary: String,
+    cudart: Option<String>,
+}
+
+fn choose_windows_assets(names: &[String], has_nvidia: bool, arm64: bool) -> Option<WindowsLlamaAssets> {
+    let find = |predicate: &dyn Fn(&str) -> bool| names.iter().find(|name| predicate(name)).cloned();
+    if has_nvidia && !arm64 {
+        if let Some(primary) = find(&|name| {
+            name.starts_with("llama-") && name.contains("-bin-win-cuda-") && name.ends_with("-x64.zip")
+        }) {
+            let cudart = find(&|name| {
+                name.starts_with("cudart-llama-") && name.contains("-bin-win-cuda-") && name.ends_with("-x64.zip")
+            });
+            return Some(WindowsLlamaAssets { primary, cudart });
+        }
     }
-    let client = reqwest::Client::new();
-    let release = client
-        .get("https://api.github.com/repos/ggml-org/llama.cpp/releases/latest")
-        .header("User-Agent", "dominion")
-        .timeout(Duration::from_secs(30))
-        .send()
-        .await
-        .map_err(|error| format!("llama.cpp 릴리스 조회 실패: {error}"))?
-        .error_for_status()
-        .map_err(|error| format!("llama.cpp 릴리스 HTTP 오류: {error}"))?
-        .json::<Value>()
-        .await
-        .map_err(|error| format!("llama.cpp 릴리스 응답 오류: {error}"))?;
-    let asset = release["assets"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|asset| {
-            asset["name"]
-                .as_str()
-                .is_some_and(|name| name.ends_with(suffix))
+    let cpu = if arm64 {
+        find(&|name| name.starts_with("llama-") && name.ends_with("-bin-win-cpu-arm64.zip"))
+    } else {
+        find(&|name| name.starts_with("llama-") && name.ends_with("-bin-win-cpu-x64.zip"))
+    }?;
+    Some(WindowsLlamaAssets { primary: cpu, cudart: None })
+}
+
+#[cfg(target_os = "windows")]
+fn detect_nvidia_gpu() -> bool {
+    std::process::Command::new("nvidia-smi")
+        .args(["--query-gpu=name", "--format=csv,noheader"])
+        .output()
+        .map(|output| {
+            output.status.success() && !String::from_utf8_lossy(&output.stdout).trim().is_empty()
         })
-        .ok_or_else(|| format!("llama.cpp 릴리스에 {suffix} 자산이 없습니다."))?;
-    let asset_name = asset["name"]
-        .as_str()
-        .unwrap_or("llama.cpp")
-        .to_string();
-    let url = asset["browser_download_url"]
-        .as_str()
-        .ok_or("llama.cpp 다운로드 주소가 없습니다.")?;
-    let temp = state
-        .config
-        .data_dir
-        .join(format!("llama-install-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&temp).map_err(|error| error.to_string())?;
-    let archive = temp.join("llama.zip");
+        .unwrap_or(false)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn detect_nvidia_gpu() -> bool {
+    false
+}
+
+fn powershell_single_quote(path: &Path) -> String {
+    path.to_string_lossy().replace('\'', "''")
+}
+
+fn extract_llama_archive(archive: &Path, extracted: &Path) -> Result<(), String> {
+    if cfg!(target_os = "macos") {
+        let output = std::process::Command::new("ditto")
+            .args(["-x", "-k"])
+            .arg(archive)
+            .arg(extracted)
+            .output()
+            .map_err(|error| format!("llama.cpp 압축 해제 실행 실패: {error}"))?;
+        if output.status.success() {
+            return Ok(());
+        }
+        return Err(format!(
+            "llama.cpp 압축 해제 실패: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    if cfg!(target_os = "windows") {
+        // Windows 10+ ships bsdtar, which extracts zip archives without extra
+        // tooling. Fall back to PowerShell Expand-Archive if tar is missing.
+        if let Ok(output) = std::process::Command::new("tar")
+            .args(["-xf"])
+            .arg(archive)
+            .arg("-C")
+            .arg(extracted)
+            .output()
+        {
+            if output.status.success() {
+                return Ok(());
+            }
+        }
+        let script = format!(
+            "Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",
+            powershell_single_quote(archive),
+            powershell_single_quote(extracted)
+        );
+        let output = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .output()
+            .map_err(|error| format!("llama.cpp 압축 해제 실행 실패: {error}"))?;
+        if output.status.success() {
+            return Ok(());
+        }
+        return Err(format!(
+            "llama.cpp 압축 해제 실패: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    let output = std::process::Command::new("unzip")
+        .arg("-q")
+        .arg(archive)
+        .arg("-d")
+        .arg(extracted)
+        .output()
+        .map_err(|error| format!("llama.cpp 압축 해제 실행 실패: {error}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "llama.cpp 압축 해제 실패: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))
+    }
+}
+
+async fn download_llama_archive(
+    client: &reqwest::Client,
+    url: &str,
+    asset_name: &str,
+    destination: &Path,
+) -> Result<(), String> {
     let mut response = client
         .get(url)
         .header("User-Agent", "dominion")
@@ -261,10 +341,10 @@ async fn install_from_release(state: &AppState) -> Result<(PathBuf, String), Str
     set_install(install_progress(
         "downloading",
         "release",
-        &asset_name,
+        asset_name,
         0,
         total,
-        &asset_name,
+        asset_name,
     ));
     let mut bytes = Vec::new();
     while let Some(chunk) = response
@@ -276,60 +356,146 @@ async fn install_from_release(state: &AppState) -> Result<(PathBuf, String), Str
         set_install(install_progress(
             "downloading",
             "release",
-            &asset_name,
+            asset_name,
             bytes.len() as u64,
             total,
-            &asset_name,
+            asset_name,
         ));
     }
-    std::fs::write(&archive, &bytes).map_err(|error| error.to_string())?;
+    std::fs::write(destination, &bytes).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+async fn install_from_release(state: &AppState) -> Result<(PathBuf, String), String> {
+    let suffix = llama_release_suffix();
+    if suffix.is_empty() {
+        return Err("이 플랫폼의 llama.cpp 자동 설치 자산이 없습니다.".into());
+    }
+    let client = reqwest::Client::new();
+    // The newest tag can be an asset-less meta release, so scan the latest
+    // few releases for one that actually ships this platform's binary.
+    let releases: Vec<Value> = client
+        .get("https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=10")
+        .header("User-Agent", "dominion")
+        .timeout(Duration::from_secs(30))
+        .send()
+        .await
+        .map_err(|error| format!("llama.cpp 릴리스 조회 실패: {error}"))?
+        .error_for_status()
+        .map_err(|error| format!("llama.cpp 릴리스 HTTP 오류: {error}"))?
+        .json::<Vec<Value>>()
+        .await
+        .map_err(|error| format!("llama.cpp 릴리스 응답 오류: {error}"))?;
+    let windows = cfg!(windows);
+    let has_nvidia = detect_nvidia_gpu();
+    let arm64 = cfg!(target_arch = "aarch64");
+    let mut chosen: Option<(String, String, Option<(String, String)>)> = None;
+    for release in &releases {
+        let Some(assets) = release["assets"].as_array() else { continue };
+        let url_of = |name: &str| {
+            assets
+                .iter()
+                .find(|asset| asset["name"].as_str() == Some(name))
+                .and_then(|asset| asset["browser_download_url"].as_str())
+                .map(str::to_string)
+        };
+        if windows {
+            let names: Vec<String> = assets
+                .iter()
+                .filter_map(|asset| asset["name"].as_str().map(str::to_string))
+                .collect();
+            if let Some(pick) = choose_windows_assets(&names, has_nvidia, arm64) {
+                let Some(primary_url) = url_of(&pick.primary) else { continue };
+                let cudart = pick
+                    .cudart
+                    .and_then(|name| url_of(&name).map(|url| (name, url)));
+                chosen = Some((pick.primary, primary_url, cudart));
+                break;
+            }
+        } else if let Some(asset) = assets.iter().find(|asset| {
+            asset["name"]
+                .as_str()
+                .is_some_and(|name| name.ends_with(suffix))
+        }) {
+            let name = asset["name"].as_str().unwrap_or("llama.cpp").to_string();
+            let Some(url) = asset["browser_download_url"].as_str() else { continue };
+            chosen = Some((name, url.to_string(), None));
+            break;
+        }
+    }
+    let Some((asset_name, url, cudart)) = chosen else {
+        return Err(format!("llama.cpp 릴리스에 이 플랫폼용 자산이 없습니다 ({suffix})."));
+    };
+    let temp = state
+        .config
+        .data_dir
+        .join(format!("llama-install-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&temp).map_err(|error| error.to_string())?;
+    let archive = temp.join("llama.zip");
+    download_llama_archive(&client, &url, &asset_name, &archive).await?;
+    let extracted = temp.join("extracted");
+    std::fs::create_dir_all(&extracted).map_err(|error| error.to_string())?;
     set_install(install_progress(
         "extracting",
         "release",
         &asset_name,
-        bytes.len() as u64,
-        total,
+        0,
+        0,
         &asset_name,
     ));
-    let extracted = temp.join("extracted");
-    std::fs::create_dir_all(&extracted).map_err(|error| error.to_string())?;
-    let output = if cfg!(target_os = "macos") {
-        std::process::Command::new("ditto")
-            .args(["-x", "-k"])
-            .arg(&archive)
-            .arg(&extracted)
-            .output()
-    } else {
-        std::process::Command::new("unzip")
-            .arg("-q")
-            .arg(&archive)
-            .arg("-d")
-            .arg(&extracted)
-            .output()
-    }
-    .map_err(|error| format!("llama.cpp 압축 해제 실행 실패: {error}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "llama.cpp 압축 해제 실패: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
+    extract_llama_archive(&archive, &extracted)?;
+    if let Some((cudart_name, cudart_url)) = cudart {
+        let cudart_archive = temp.join("cudart.zip");
+        download_llama_archive(&client, &cudart_url, &cudart_name, &cudart_archive).await?;
+        set_install(install_progress(
+            "extracting",
+            "release",
+            &asset_name,
+            0,
+            0,
+            &cudart_name,
         ));
+        extract_llama_archive(&cudart_archive, &extracted)?;
     }
     let mut found = Vec::new();
     walk(&extracted, 0, &mut found);
     let binary = found
-        .into_iter()
+        .iter()
         .find(|path| {
             path.file_name().and_then(|name| name.to_str()) == Some("llama-server")
                 || path.file_name().and_then(|name| name.to_str()) == Some("llama-server.exe")
         })
+        .cloned()
         .ok_or("다운로드한 llama.cpp에 llama-server가 없습니다.")?;
     let source_dir = binary.parent().ok_or("llama-server 경로가 올바르지 않습니다.")?;
     let bin_dir = state.config.data_dir.join("bin");
     std::fs::create_dir_all(&bin_dir).map_err(|error| error.to_string())?;
-    for entry in std::fs::read_dir(source_dir).map_err(|error| error.to_string())?.flatten() {
-        let source = entry.path();
-        if source.is_file() {
-            let target = bin_dir.join(entry.file_name());
+    let mut files_to_copy: Vec<PathBuf> = std::fs::read_dir(source_dir)
+        .map_err(|error| error.to_string())?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file())
+        .collect();
+    if windows {
+        // CUDA/cudart archives keep their DLLs in another directory; flatten
+        // every runtime binary beside llama-server.exe so it can find them.
+        for path in &found {
+            let is_runtime_binary = path.is_file()
+                && path
+                    .extension()
+                    .and_then(|extension| extension.to_str())
+                    .is_some_and(|extension| {
+                        extension.eq_ignore_ascii_case("dll")
+                            || extension.eq_ignore_ascii_case("exe")
+                    });
+            if is_runtime_binary && !files_to_copy.contains(path) {
+                files_to_copy.push(path.clone());
+            }
+        }
+    }
+    for source in files_to_copy {
+        if let Some(file_name) = source.file_name() {
+            let target = bin_dir.join(file_name);
             std::fs::copy(&source, &target)
                 .map_err(|error| format!("llama.cpp 파일 복사 실패: {error}"))?;
             #[cfg(unix)]
@@ -897,3 +1063,52 @@ pub(crate) async fn install_piper(state: AppState) -> Result<Value, String> {
     Ok(json!({"status": "installing", "engine": "piper", "setup": install_snapshot()}))
 }
 
+
+#[cfg(test)]
+mod windows_install_tests {
+    use super::*;
+
+    fn release_assets() -> Vec<String> {
+        [
+            "cudart-llama-bin-win-cuda-12.4-x64.zip",
+            "cudart-llama-bin-win-cuda-13.5-x64.zip",
+            "llama-b13805-bin-win-cpu-x64.zip",
+            "llama-b13805-bin-win-cpu-arm64.zip",
+            "llama-b13805-bin-win-cuda-12.4-x64.zip",
+            "llama-b13805-bin-win-cuda-13.5-x64.zip",
+            "llama-b13805-bin-win-vulkan-x64.zip",
+        ]
+        .into_iter()
+        .map(str::to_string)
+        .collect()
+    }
+
+    #[test]
+    fn windows_x64_prefers_cuda_with_matching_cudart_when_nvidia_is_present() {
+        let choice = choose_windows_assets(&release_assets(), true, false).unwrap();
+        assert_eq!(choice.primary, "llama-b13805-bin-win-cuda-12.4-x64.zip");
+        assert_eq!(
+            choice.cudart.as_deref(),
+            Some("cudart-llama-bin-win-cuda-12.4-x64.zip")
+        );
+        assert!(llama_release_suffix().contains("win") || !cfg!(windows));
+    }
+
+    #[test]
+    fn windows_x64_falls_back_to_cpu_without_gpu_or_cuda_asset() {
+        let cpu = choose_windows_assets(&release_assets(), false, false).unwrap();
+        assert_eq!(cpu.primary, "llama-b13805-bin-win-cpu-x64.zip");
+        assert_eq!(cpu.cudart, None);
+        let no_cuda: Vec<String> = vec!["llama-b1-bin-win-cpu-x64.zip".into()];
+        let fallback = choose_windows_assets(&no_cuda, true, false).unwrap();
+        assert_eq!(fallback.primary, "llama-b1-bin-win-cpu-x64.zip");
+        assert_eq!(fallback.cudart, None);
+    }
+
+    #[test]
+    fn windows_arm64_uses_arm64_cpu_asset() {
+        let choice = choose_windows_assets(&release_assets(), true, true).unwrap();
+        assert_eq!(choice.primary, "llama-b13805-bin-win-cpu-arm64.zip");
+        assert_eq!(choice.cudart, None);
+    }
+}
