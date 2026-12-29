@@ -11,6 +11,10 @@ use super::{context::{self, PromptContext}, room_context, TurnRequest};
 use crate::state::AppState;
 use serde_json::{json, Value};
 
+/// Provider-facing allowance for tool observations in one private history
+/// (~10k tokens). Older read results beyond this are compacted head/tail.
+const HISTORY_TOOL_OUTPUT_CHARS: usize = 40_000;
+
 /// Only unequivocally social one-liners bypass expensive optional retrieval
 /// and tool discovery. A follow-up ("continue", "yes", etc.) is not social:
 /// it must retain enough work context to resume a real task.
@@ -131,7 +135,7 @@ pub(super) fn compile_private(
     let history_byte_budget=history_target_tokens.saturating_mul(4);
     let selected=context::history(state,session_id,request.agent_id.as_deref(),
         Some(history_byte_budget))?;
-    let history=if is_social_turn(query) || is_generic_capabilities_turn(query) {
+    let mut history=if is_social_turn(query) || is_generic_capabilities_turn(query) {
         // "Hello" after a 100-turn coding task must not rebill the whole
         // coding transcript. This is an explicit fresh context epoch; the
         // preceding assistant/tool frames remain durable in SQLite.
@@ -139,6 +143,11 @@ pub(super) fn compile_private(
             .find(|frame|frame["role"]=="user")
             .into_iter().collect::<Vec<_>>()
     } else {selected};
+    // A huge model window is not a reason to replay every old web page or
+    // file read on every turn. Recent tool results stay verbatim; older read
+    // results are compacted once, which keeps the working set (and fresh
+    // input tokens) bounded while durable messages remain exact.
+    super::provider::compact_old_reads_to(&mut history, HISTORY_TOOL_OUTPUT_CHARS);
     let history_tokens=room_context::estimate(&json!(history).to_string());
     let accounted_input=fixed_tokens.saturating_add(history_tokens);
     let accounting=json!({
@@ -390,6 +399,54 @@ mod tests {
         let owner=compile_private(&state,&owner_request,"owner-chat","진행 상황 알려줘",
             None,None,Some(65_536),Some(4_096),&[]).unwrap();
         assert!(!owner.system.dynamic_context.contains("[공유 대화 맥락"));
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn long_private_history_compacts_only_old_large_tool_reads() {
+        use crate::{config::Config,db::Store,vault::Vault};
+        let dir=std::env::temp_dir().join(format!(
+            "dominion-tool-history-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(config.clone(),
+            Store::open(&config.db_path()).unwrap(),Vault::open(&config.key_path()));
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"private:tool-history"})).unwrap();
+        state.store.write_message(&json!({"session_id":"private:tool-history","role":"user",
+            "content":"약관을 찾아서 알려줘","metadata":{"authorKind":"owner"}})).unwrap();
+        for round in 0..5 {
+            state.store.write_message(&json!({"session_id":"private:tool-history","role":"assistant",
+                "content":"","tool_calls":[{"id":format!("call-{round}"),"type":"function",
+                    "function":{"name":"http_fetch","arguments":"{}"}}],"metadata":{}})).unwrap();
+            let page=serde_json::to_string(&json!({"status":200,"contentType":"text/html",
+                "text":format!("page-{round} {}", "x".repeat(11_000))})).unwrap();
+            state.store.write_message(&json!({"session_id":"private:tool-history","role":"tool",
+                "tool_call_id":format!("call-{round}"),"content":page,"metadata":{}})).unwrap();
+        }
+        let request=TurnRequest::from_value(&json!({
+            "input":"그럼 결론은?","sessionId":"private:tool-history"})).unwrap();
+        let compiled=compile_private(&state,&request,"private:tool-history","그럼 결론은?",
+            None,None,Some(1_000_000),Some(8_192),&[]).unwrap();
+        let tools: Vec<&Value>=compiled.history.iter()
+            .filter(|row|row["role"]=="tool").collect();
+        assert_eq!(tools.len(),5);
+        assert!(tools[0]["content"].as_str().unwrap().contains("compacted"),
+            "the oldest read is compacted");
+        assert!(tools[1]["content"].as_str().unwrap().contains("compacted"),
+            "the second oldest read is compacted");
+        for row in &tools[2..] {
+            let content=row["content"].as_str().unwrap();
+            assert!(content.contains("page-") && !content.contains("compacted"),
+                "the newest three tool results stay verbatim");
+        }
+        assert!(compiled.history.iter().filter(|row|row["role"]=="tool")
+            .map(|row|row["content"].as_str().unwrap().chars().count()).sum::<usize>()
+            <= HISTORY_TOOL_OUTPUT_CHARS);
+        // Durable history still holds every full observation.
+        let stored=state.store.messages("private:tool-history");
+        assert!(stored.iter().any(|m|m["role"]=="tool"
+            && m["content"].as_str().unwrap().chars().count() > 11_000));
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
     }

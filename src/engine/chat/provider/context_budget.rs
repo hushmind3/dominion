@@ -278,17 +278,9 @@ fn plain_compaction(tool: &str, call_id: &str, content: &str) -> String {
     )
 }
 
-pub(super) fn edit_stale_read_context(messages: &mut [Value], capacity: usize, schema_chars: usize) -> usize {
-    if capacity < 4096 { return 0; }
-    let mut total = fixed_prompt_chars(messages)
-        .saturating_add(schema_chars)
-        .saturating_add(512);
-    total = total.saturating_add(messages.iter()
-        .filter(|row| row["role"] == "tool")
-        .filter_map(|row| row["content"].as_str())
-        .map(escaped_content_chars).sum::<usize>());
-    if total <= capacity.saturating_mul(3) / 4 { return 0; }
-
+/// Tool-result candidates for read compaction, newest first. The most recent
+/// three tool results stay verbatim so the current task still has them.
+fn read_compaction_candidates(messages: &[Value]) -> Vec<(usize, String, usize)> {
     // IDs are only unique within their assistant tool batch. Providers may
     // reuse an ID in a later turn: never reclassify an older WRITE as a READ.
     let mut pending = std::collections::HashMap::<String, String>::new();
@@ -339,6 +331,46 @@ pub(super) fn edit_stale_read_context(messages: &mut [Value], capacity: usize, s
         let saving = size.saturating_sub(escaped_content_chars(&compact));
         if saving > 1000 { candidates.push((index, compact, saving)); }
     }
+    candidates
+}
+
+/// Keep a long private conversation's tool output inside a comfortable working
+/// set even when the model window is huge. Older read observations are
+/// compacted once, oldest first, while the newest three stay verbatim. The
+/// compacted text is deterministic, so once a message is compacted it stays
+/// that way and the provider prefix up to that message remains reusable.
+/// Only the provider-facing copy changes; durable messages stay exact.
+pub(crate) fn compact_old_reads_to(messages: &mut [Value], target_chars: usize) -> usize {
+    let mut total = messages.iter()
+        .filter(|row| row["role"] == "tool")
+        .filter_map(|row| row["content"].as_str())
+        .map(escaped_content_chars)
+        .sum::<usize>();
+    if total <= target_chars { return 0; }
+    let mut candidates = read_compaction_candidates(messages);
+    candidates.reverse();
+    let mut cleared = 0usize;
+    for (index, compact, saving) in candidates {
+        if total <= target_chars { break; }
+        messages[index]["content"] = json!(compact);
+        total = total.saturating_sub(saving);
+        cleared = cleared.saturating_add(saving);
+    }
+    cleared
+}
+
+pub(super) fn edit_stale_read_context(messages: &mut [Value], capacity: usize, schema_chars: usize) -> usize {
+    if capacity < 4096 { return 0; }
+    let mut total = fixed_prompt_chars(messages)
+        .saturating_add(schema_chars)
+        .saturating_add(512);
+    total = total.saturating_add(messages.iter()
+        .filter(|row| row["role"] == "tool")
+        .filter_map(|row| row["content"].as_str())
+        .map(escaped_content_chars).sum::<usize>());
+    if total <= capacity.saturating_mul(3) / 4 { return 0; }
+
+    let mut candidates = read_compaction_candidates(messages);
     let minimum = (capacity / 12).clamp(8_000, 24_000);
     if candidates.iter().map(|(_, _, saving)| saving).sum::<usize>() < minimum {
         return 0;

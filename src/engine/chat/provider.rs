@@ -18,6 +18,7 @@ use context_budget::{input_char_capacity, fixed_prompt_chars, normalize_assistan
 #[cfg(test)]
 use context_budget::{clip_tool_for_provider, edit_stale_read_context};
 pub(super) use context_budget::cached_prompt_tokens;
+pub(super) use context_budget::compact_old_reads_to;
 use compat::stream_completion_once_body;
 #[cfg(test)]
 use compat::compat_messages;

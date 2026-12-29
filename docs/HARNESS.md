@@ -434,3 +434,7 @@ Claude Code의 [별도 서브에이전트 문맥과 요약 반환](https://code.
 ## 조사 회차·작업 예산과 사용량 표시 (2026-12-30)
 
 웹 조사 성격의 요청(웹·인터넷·검색·조사·최신·약관 등)은 기본 8회 대신 최소 12회의 모델 회차를 받고, 새 작업 허용량도 48,000토큰 늘어납니다. 알고리즘이 더 큰 회차를 고른 경우 그 값을 유지하며, SDK 누적 회차 제한은 그대로 우선합니다. 마지막 회차는 도구 없는 답변 전용이고, 명시적 수락 조건이 있는 작업은 예외입니다. 프론트의 사용량 숫자는 대화 머리·방 머리·운영 목록·실행 모니터·성장 화면 모두 새 입력+출력 기준으로 표시하고, 캐시 재사용은 따로 보여줍니다. 모델 사용량 요약(`/api/model-usage`)도 freshTokens·cachedPromptTokens를 함께 돌려줍니다. 회귀 검사는 `web_research::tests::research_turns_get_more_model_rounds_than_ordinary_work`, `db::tests::usage_summary_separates_fresh_tokens_from_cache_reuse`, `http_execution::a_loop_that_spends_every_tool_round_still_answers_on_the_last_round`에 있습니다.
+
+## 긴 대화 도구 기록 정리 (2026-12-30)
+
+개인 대화 기록에서 도구 출력 합계가 40,000자를 넘으면 최근 도구 결과 3개는 그대로 두고 오래된 읽기 결과(웹 검색·페이지 읽기·파일 읽기 등)만 머리·꼬리 또는 구조 보존 축약으로 한 번 접습니다. 이미 접힌 결과는 다시 펼치지 않아 변경 지점 앞의 캐시는 유지되고, SQLite 원문과 실행 기록은 바뀌지 않습니다. 큰 컨텍스트 창(1M) 모델에서도 이전 조사 페이지 전체가 매 턴 재전송되던 문제를 막습니다. 회귀 검사는 `long_private_history_compacts_only_old_large_tool_reads`와 기존 `context_budget` 검사에 있습니다.
