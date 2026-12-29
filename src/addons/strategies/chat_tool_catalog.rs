@@ -185,6 +185,21 @@ pub(super) fn progressive_tools(definitions: Vec<Value>, query: &str, _pending_a
             if let Some(item)=definitions.iter().find(|item|tool_name(item)==name){selected.push(item.clone());}
         }
     }
+    let mail=["메일","이메일","mail","imap","smtp","초안"].iter().any(|term|q.contains(term));
+    let vault=["사이트 로그인","비밀번호","금고","fill_secret","totp","2단계"].iter().any(|term|q.contains(term));
+    let contextual: &[&str]=if mail {&["mail_search","mail_read","mail_draft","mail_send"]} else {&[]};
+    for name in contextual {
+        if let Some(item)=definitions.iter().find(|item|tool_name(item)==*name){
+            if seen.insert(*name){selected.push(item.clone());}
+        }
+    }
+    if vault {
+        for name in ["browser_control","fill_secret"] {
+            if let Some(item)=definitions.iter().find(|item|tool_name(item)==name){
+                if seen.insert(name){selected.push(item.clone());}
+            }
+        }
+    }
     for item in &definitions {
         let name=tool_name(item);
         if !name.is_empty()&&q.contains(name)&&seen.insert(name){selected.push(item.clone());}

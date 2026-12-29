@@ -1270,3 +1270,53 @@ fn unoffered_tool_call_gets_one_correction_round_before_failing() {
     assert_eq!(app.get("/api/executions")[0]["status"], "failed");
     assert_eq!(requests.lock().unwrap().len(), 4, "repeated unoffered calls still fail the turn");
 }
+
+#[test]
+fn site_login_and_email_settings_never_return_plaintext_secrets() {
+    let _serial = serial();
+    let (port, _) = scripted_provider(|_| {
+        vec![json!({"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]})]
+    });
+    let app = TestApp::new(port, "native");
+    let saved_site = app.post("/api/settings/site-logins", &json!({
+        "site":"https://Bank.Example/login", "username":"owner",
+        "password":"E2E-SITE-PASSWORD-PLAINTEXT", "totpSecret":"JBSWY3DPEHPK3PXP"
+    }));
+    assert_eq!(saved_site["ok"], true);
+    assert_eq!(saved_site["login"]["site"], "bank.example");
+    let site_list = app.client.get(format!("{}/api/settings/site-logins", app.base))
+        .send().unwrap().text().unwrap();
+    assert!(site_list.contains("bank.example"));
+    assert!(site_list.contains("\"hasPassword\":true"));
+    assert!(!site_list.contains("E2E-SITE-PASSWORD-PLAINTEXT"), "{site_list}");
+    assert!(!site_list.contains("JBSWY3DPEHPK3PXP"), "{site_list}");
+
+    let saved_mail = app.post("/api/settings/email-accounts", &json!({
+        "provider":"gmail", "email":"owner@gmail.com",
+        "password":"E2E-GMAIL-APP-PASSWORD"
+    }));
+    assert_eq!(saved_mail["ok"], true);
+    assert_eq!(saved_mail["account"]["hasPassword"], true);
+    let mail_list = app.client.get(format!("{}/api/settings/email-accounts", app.base))
+        .send().unwrap().text().unwrap();
+    assert!(mail_list.contains("owner@gmail.com"));
+    assert!(!mail_list.contains("E2E-GMAIL-APP-PASSWORD"), "{mail_list}");
+
+    let (status, bad_provider) = app.post_status("/api/settings/email-accounts/test", &json!({
+        "provider":"unknown", "email":"owner@example.com", "password":"x"
+    }));
+    assert_eq!(status, 400);
+    assert!(bad_provider.to_string().contains("Gmail"), "{bad_provider}");
+    let (status, bad_site) = app.post_status("/api/settings/site-logins", &json!({
+        "site":"not a host", "username":"owner", "password":"x"
+    }));
+    assert_eq!(status, 400);
+    assert_eq!(bad_site["error"], "사이트 주소 형식이 올바르지 않습니다.");
+
+    let login_id = saved_site["login"]["id"].as_str().unwrap();
+    let account_id = saved_mail["account"]["id"].as_str().unwrap();
+    app.delete(&format!("/api/settings/site-logins/{login_id}"));
+    app.delete(&format!("/api/settings/email-accounts/{account_id}"));
+    assert_eq!(app.get("/api/settings/site-logins").as_array().unwrap().len(), 0);
+    assert_eq!(app.get("/api/settings/email-accounts").as_array().unwrap().len(), 0);
+}

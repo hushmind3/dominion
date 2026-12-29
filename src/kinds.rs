@@ -127,6 +127,12 @@ pub mod personal {
     pub const TRANSACTION: &str = "transaction";
     /// Local inbox notices (mobile /v1/inbox); pending approvals are merged in.
     pub const NOTIFICATION: &str = "notification";
+    /// Site login credentials; password and TOTP secret are sealed by Vault.
+    pub const SITE_CREDENTIAL: &str = "site_credential";
+    /// IMAP/SMTP mailbox connection; the app password is sealed by Vault.
+    pub const EMAIL_ACCOUNT: &str = "email_account";
+    /// Locally composed mail drafts waiting for explicit owner-approved send.
+    pub const EMAIL_DRAFT: &str = "email_draft";
 }
 
 pub mod learning {
@@ -211,6 +217,7 @@ pub const ALL: &[&str] = &[
     channel::TELEGRAM_CURSOR, channel::BRIDGE_CURSOR,
     budget::BUDGET_BINDING, budget::BUDGET_TREE,
     personal::VAULT_ITEM, personal::TRANSACTION, personal::NOTIFICATION,
+    personal::SITE_CREDENTIAL, personal::EMAIL_ACCOUNT, personal::EMAIL_DRAFT,
     learning::LEARNING_CASE, learning::LEARNING_CHECKPOINT, learning::LEARNING_FEEDBACK,
     learning::LEARNING_REVIEW_STATE, learning::DISTILL_CHECKPOINT,
     learning::SUCCESS_EXPERIENCE_MARKER, learning::SEARCH_EPISODE,

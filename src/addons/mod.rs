@@ -119,6 +119,10 @@ pub mod rooms;
 pub mod telegram;
 #[path = "integrations/owner_relay.rs"]
 pub mod owner_relay;
+#[path = "integrations/site_vault.rs"]
+pub mod site_vault;
+#[path = "integrations/email.rs"]
+pub mod email;
 
 #[path = "integrations/delegation_worktree.rs"]
 pub mod delegation_worktree;

@@ -19,6 +19,34 @@ pub(super) async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<
             )
             .await
         }
+        "fill_secret" => {
+            let site = crate::engine::site_vault::normalize_site(&required_arg(args, "site")?)?;
+            let field = required_arg(args, "field")?;
+            let selector = required_arg(args, "selector")?;
+            let owner_id = format!("{}:{}", ctx.agent_id.unwrap_or("user"), ctx.session_id);
+            let state = ctx.state.clone();
+            let resolve_site = site.clone();
+            let data_dir = ctx.state.config.data_dir.clone();
+            crate::engine::browser::fill_secret_for_owner(
+                &site,
+                &selector,
+                &data_dir,
+                &owner_id,
+                move |page_url| {
+                    crate::engine::site_vault::secret_for_page(
+                        &state,
+                        &resolve_site,
+                        &field,
+                        page_url,
+                    )
+                },
+            )
+            .await
+        }
+        "mail_search" => crate::engine::email::tool_mail_search(ctx.state, args).await,
+        "mail_read" => crate::engine::email::tool_mail_read(ctx.state, args).await,
+        "mail_draft" => crate::engine::email::tool_mail_draft(ctx.state, args),
+        "mail_send" => crate::engine::email::tool_mail_send(ctx.state, args).await,
         "web_search" => {
             let query = required_arg(args, "query")?;
             web_search(&query).await

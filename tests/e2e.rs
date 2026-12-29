@@ -267,6 +267,15 @@ impl TestApp {
 static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn serial() -> std::sync::MutexGuard<'static, ()> {
+    // Spawned-binary tests (benchmark workers, direct HTTP fixtures) inherit
+    // the test process environment. Keep them off the owner's real OS keychain
+    // service so a test run can never overwrite the production master key.
+    static ISOLATE_KEYCHAIN: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    ISOLATE_KEYCHAIN.get_or_init(|| {
+        if std::env::var_os("DOMINION_KEYCHAIN_SERVICE").is_none() {
+            std::env::set_var("DOMINION_KEYCHAIN_SERVICE", "kr.dominion.desktop.e2e.harness");
+        }
+    });
     TEST_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 

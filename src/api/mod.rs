@@ -7,6 +7,8 @@ mod tests;
 pub mod algorithms;
 pub mod translation;
 pub mod settings;
+pub mod site_vault;
+pub mod email;
 pub mod improvements;
 pub mod executions;
 pub mod tasks;
@@ -86,6 +88,17 @@ pub fn router(state: AppState) -> Router {
             "/api/settings/assistant",
             get(settings::assistant_settings).post(settings::save_assistant_settings),
         )
+        .route(
+            "/api/settings/site-logins",
+            get(site_vault::list).post(site_vault::save),
+        )
+        .route("/api/settings/site-logins/:id", axum::routing::delete(site_vault::remove))
+        .route(
+            "/api/settings/email-accounts",
+            get(email::list).post(email::save),
+        )
+        .route("/api/settings/email-accounts/test", post(email::test))
+        .route("/api/settings/email-accounts/:id", axum::routing::delete(email::remove))
         .route("/api/settings/system-prompt/preview",get(settings::system_prompt_preview))
         .route("/api/settings/system-prompt/override",post(settings::save_system_prompt_override))
         .route("/api/settings/harness-prompts",get(settings::harness_prompts).post(settings::save_harness_prompt))

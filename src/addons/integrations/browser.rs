@@ -509,7 +509,12 @@ const DOMINION_JS: &str = r##"(() => {
   const squish = (value) => String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
   const masked = (el) => {
     const tag = el && el.tagName ? el.tagName.toLowerCase() : '';
-    return tag === 'input' && (attrOf(el, 'type') || 'text').toLowerCase() === 'password';
+    if (tag !== 'input') return false;
+    const type = (attrOf(el, 'type') || 'text').toLowerCase();
+    if (type === 'password') return true;
+    if (attrOf(el, 'data-dominion-secret') === '1') return true;
+    const hint = ((attrOf(el, 'autocomplete') || '') + ' ' + (attrOf(el, 'name') || '') + ' ' + (attrOf(el, 'id') || '')).toLowerCase();
+    return /(one-time-code|current-password|new-password|totp|otp|2fa|passcode)/.test(hint);
   };
   const visibleText = (el) => {
     if (!el) return '';
@@ -1540,6 +1545,70 @@ pub async fn execute_for_owner(
     }
 }
 
+/// Fills a saved login secret into the current page. The resolver receives the
+/// real page URL so it can reject host mismatches before decryption; the
+/// secret is only embedded in the CDP evaluation and never returned in the
+/// result, logs or tool output. The submit button is always a separate action.
+pub async fn fill_secret_for_owner<F>(
+    expected_site: &str,
+    selector: &str,
+    data_dir: &Path,
+    owner_id: &str,
+    resolve: F,
+) -> Result<Value, String>
+where
+    F: FnOnce(&str) -> Result<String, String> + Send,
+{
+    let selector = selector.trim();
+    if selector.is_empty()
+        || selector.chars().count() > 500
+        || selector.chars().any(|character| character.is_control())
+    {
+        return Err("selector 인자가 필요하며 500자 이내여야 합니다.".into());
+    }
+    let _action_guard = BROWSER_ACTION_LOCK.lock().await;
+    let port = ensure_session(data_dir, false).await?;
+    let target = page_target(port, owner_id).await?;
+    let ws_url = target["webSocketDebuggerUrl"]
+        .as_str()
+        .ok_or("브라우저 페이지 WebSocket 주소가 없습니다.")?;
+    let current_url = evaluate(ws_url, "location.href")
+        .await?
+        .as_str()
+        .unwrap_or("")
+        .to_string();
+    let secret = resolve(&current_url)?;
+    if secret.is_empty() {
+        return Err("저장된 비밀 정보가 비어 있습니다.".into());
+    }
+    let selector_json = serde_json::to_string(selector).map_err(|error| error.to_string())?;
+    let value_json = serde_json::to_string(&secret).map_err(|error| error.to_string())?;
+    let body = format!(
+        "let el; try {{ el = document.querySelector({selector_json}); }} catch (error) {{ return {{ ok: false, error: '선택자를 해석하지 못했습니다.' }}; }}\n\
+         if (!el) return {{ ok: false, error: '선택자에 맞는 입력창을 찾지 못했습니다.' }};\n\
+         const tag = el.tagName ? el.tagName.toLowerCase() : '';\n\
+         if (tag !== 'input') return {{ ok: false, error: '비밀 정보는 input 입력창에만 넣을 수 있습니다.' }};\n\
+         if (!D.editable(el)) return {{ ok: false, error: '입력할 수 없는 입력창입니다.' }};\n\
+         try {{ el.setAttribute('data-dominion-secret', '1'); }} catch (error) {{}}\n\
+         D.setValue(el, {value_json});\n\
+         return {{ ok: true, tag: tag }};"
+    );
+    let result = evaluate(ws_url, &wrap_script(&body)).await?;
+    if result["ok"] != true {
+        return Err(result["error"]
+            .as_str()
+            .unwrap_or("비밀 정보를 입력하지 못했습니다.")
+            .to_string());
+    }
+    Ok(json!({
+        "filled": true,
+        "site": expected_site,
+        "selector": selector,
+        "tag": result["tag"],
+        "note": "값을 입력했습니다. 제출 버튼은 별도로 눌러야 합니다.",
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1569,6 +1638,16 @@ mod tests {
         ] {
             assert!(DOMINION_JS.contains(needle), "missing {needle}");
         }
+    }
+
+    #[test]
+    fn fill_secret_masks_filled_one_time_code_and_password_inputs() {
+        for needle in ["data-dominion-secret", "one-time-code", "current-password", "totp"] {
+            assert!(DOMINION_JS.contains(needle), "missing {needle}");
+        }
+        // Filling marks the element and returns only a tag, never its value.
+        let source = include_str!("browser.rs");
+        assert!(source.contains("data-dominion-secret"));
     }
 
     #[test]

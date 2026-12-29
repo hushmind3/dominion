@@ -43,7 +43,8 @@ const fixture=createServer(async(req,res)=>{
 })
 fixture.listen(0,'127.0.0.1');await once(fixture,'listening')
 const env={...process.env,DOMINION_HOME:scratch,DOMINION_PORT:'0',DOMINION_DATA:data,
- DOMINION_WORKSPACE:workspace,DOMINION_WEB:resolve(root,'web/dist'),DOMINION_NO_REEXEC:'1',DOMINION_WEB_SEARCH_TEST_ENDPOINT:'http://127.0.0.1:'+fixture.address().port+'/search'}
+ DOMINION_WORKSPACE:workspace,DOMINION_WEB:resolve(root,'web/dist'),DOMINION_NO_REEXEC:'1',DOMINION_WEB_SEARCH_TEST_ENDPOINT:'http://127.0.0.1:'+fixture.address().port+'/search',
+ DOMINION_KEYCHAIN_SERVICE:'kr.dominion.desktop.e2e.source-install'}
 for(const key of ['DOMINION_ADMIN_TOKEN','DOMINION_DESKTOP_PARENT','DOMINION_SHELL_SANDBOX'])delete env[key]
 const binary=resolve(root,'target/debug/dominion'+(process.platform==='win32'?'.exe':''))
 let child,base='',logs='',browser,page

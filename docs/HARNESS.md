@@ -458,3 +458,11 @@ DuckDuckGo가 캡차/이상 트래픽으로 막으면 10분 동안 그 두 경�
 ## 기기 모델 컨텍스트 공유와 자동 압축 실패 시 계속 (2026-12-30)
 
 다른 기기로 공유하는 로컬 모델은 이제 실제로 적용 중인 컨텍스트 한도(사용자 직접 설정 → 선언된 기능 → 실행기 요청·관측 순)를 함께 등록합니다. 값이 바뀌면 모델 목록이 같아도 다시 등록합니다. 받은 기기는 기기 목록에 실린 컨텍스트 값을 해당 `device/…` 제공자의 관측 한도로 반영하되, 사용자가 직접 넣은 한도가 항상 우선합니다. 클라우드 모델 목록이 `context` 계열 값을 주면 모델 등록 시 한도로 함께 저장합니다. 한편 자동 대화 압축이 빈 요약·시간 초과·재시도 대기 등으로 실패해도 사용자 요청을 버리지 않고, 원문을 보존한 채 이번 턴을 이어갑니다. 건너뛴 이유는 실행 기록의 `contextCompactionError`에 남고 화면에는 정리 상태 안내가 표시됩니다. 회귀 검사는 `shared_models_report_the_context_this_machine_actually_honors`, `registration_is_resent_when_a_shared_model_context_changes`, `device_context_updates_observed_capability_without_overriding_the_owner`, `relay_model_context_fields_are_read_as_published_limits`, `failed_auto_compaction_keeps_the_owners_turn_alive_without_losing_originals`에 있습니다.
+
+## 사이트 로그인 금고·안전 입력·이메일 IMAP/SMTP (2026-12-30)
+
+- **사이트 로그인 금고**: `/api/settings/site-logins`에서 사이트(호스트 정규화)·아이디·비밀번호·선택 TOTP 비밀키를 관리합니다. 비밀번호와 TOTP 비밀키는 기존 Vault(ChaCha20-Poly1305, OS 키체인 키)에 봉인 저장하고 목록·저장 응답·감사 기록에는 존재 여부만 노출합니다.
+- **`fill_secret` 도구**: 입력은 `site`, `field`(password|totp), `selector`뿐입니다. 브라우저의 실제 페이지 URL을 먼저 확인해 저장된 사이트 호스트와 다르면 복호화 전에 거부하고, 같을 때만 복호화한 값(TOTP는 현재 6자리)을 페이지 입력창에 직접 채웁니다. 도구 결과·로그·모델 문맥에는 비밀 값을 넣지 않으며 제출 버튼은 별도 동작입니다. `fill_secret`은 승인 경계가 있고 격리 위임에서는 실행할 수 없습니다.
+- **이메일 IMAP/SMTP**: `/api/settings/email-accounts`에서 Gmail·네이버·Outlook 계정을 연결하고 앱 비밀번호는 Vault에 암호화 저장합니다. `/test`는 IMAP 로그인·INBOX 선택과 SMTP EHLO/인증까지 실제로 확인하고 실패 사유를 쉬운 한국어로 돌려줍니다. 도구는 `mail_search`·`mail_read`(읽기 전용), `mail_draft`(로컬 초안 저장), `mail_send`(실제 발송, 항상 주인 확인을 거치는 Payment 위험 등급)입니다.
+- **설정 화면**: 설정 > 일반 설정에 사이트 로그인 금고와 이메일 연결 패널을 추가했습니다. 비밀번호 입력은 마스킹되며 저장 후에는 다시 표시하지 않습니다.
+- **회귀 검사**: `fill_secret_host_mismatch_is_blocked_before_decryption`, `public_views_and_records_never_contain_plaintext_secrets`, `vault_reopen_decrypts_saved_login_after_restart`, `totp_matches_rfc6238_vector`, `account_api_never_exposes_the_app_password`, `draft_is_created_locally_and_send_requires_recipient_validation`, `composed_mail_encodes_unicode_subject_and_stuffs_dots`, `mime_reader_decodes_multipart_encoded_words_and_charsets`, `personal_secret_and_mail_tools_enforce_confirmation_boundaries`, `site_login_and_email_settings_never_return_plaintext_secrets`.
