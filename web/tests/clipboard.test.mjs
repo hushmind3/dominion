@@ -4,9 +4,10 @@ import {copyText} from '../src/utils/clipboard.ts'
 
 function setup({write, exec=true}) {
   const created = []
+  let writeCalls = 0
   const define = (name, value) => Object.defineProperty(globalThis, name, {value, configurable: true, writable: true})
   define('window', {isSecureContext: true})
-  define('navigator', write ? {clipboard: {writeText: write}} : {})
+  define('navigator', write ? {clipboard: {writeText: async value => { writeCalls += 1; return write(value) }}} : {})
   define('document', {
     activeElement: null,
     createElement() {
@@ -17,24 +18,26 @@ function setup({write, exec=true}) {
     body: {appendChild() {}},
     execCommand(cmd) { return cmd === 'copy' && exec },
   })
-  return created
+  return {created, writeCalls: () => writeCalls}
 }
 
-test('uses the async clipboard when the browser allows it', async () => {
-  let written = ''
-  setup({write: async value => { written = value }})
+test('copies synchronously while the click user activation is still alive', async () => {
+  const env = setup({write: async () => { throw new Error('must not wait for a denied clipboard API first') }})
   assert.equal(await copyText('answer text'), true)
-  assert.equal(written, 'answer text')
+  assert.equal(env.created.length, 1)
+  assert.equal(env.created[0].value, 'answer text')
+  assert.equal(env.writeCalls(), 0)
 })
 
-test('falls back to the copy command when clipboard permission is denied', async () => {
-  const created = setup({write: async () => { throw new Error('NotAllowedError') }})
-  assert.equal(await copyText('denied but copied'), true)
-  assert.equal(created.length, 1)
-  assert.equal(created[0].value, 'denied but copied')
+test('uses the async clipboard when the copy command is unavailable', async () => {
+  let written = ''
+  const env = setup({exec: false, write: value => { written = value }})
+  assert.equal(await copyText('answer text'), true)
+  assert.equal(written, 'answer text')
+  assert.equal(env.writeCalls(), 1)
 })
 
 test('reports failure instead of pretending the copy succeeded', async () => {
-  setup({write: async () => { throw new Error('NotAllowedError') }, exec: false})
+  setup({exec: false, write: async () => { throw new Error('NotAllowedError') }})
   assert.equal(await copyText('cannot copy'), false)
 })
