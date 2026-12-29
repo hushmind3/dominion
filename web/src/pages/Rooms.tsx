@@ -12,6 +12,7 @@ import {TeamWorkflowPanel} from '../components/TeamWorkflowPanel'
 import {RoomTeamLauncher} from '../components/RoomTeamLauncher'
 import {RunEventTimeline} from '../components/RunEventTimeline'
 import {formatRunEventDetail} from '../runEventPresentation'
+import {sessionFreshTokens} from '../utils/tokenUsage'
 import {ExecutionInsights,ToolActivity} from '../components/ExecutionInsights'
 import {RoomConflictSummary} from '../components/RoomConflictSummary'
 import {useOwnerProfile} from '../components/OwnerProfile'
@@ -38,7 +39,7 @@ type Job={id:string;kind:string;status:string;stepIndex?:number;stepTotal?:numbe
 type Execution={id:string;status:string;agentId?:string;sessionId?:string;toolCalls?:number;tokens?:number;reason?:string}
 type Operation={id:string;runId?:string;tool?:string;toolName?:string;name?:string;status?:string;result?:unknown;error?:string;arguments?:unknown}
 type Approval={id:string;tool:string;args?:unknown;status:string}
-type TokenUsage={promptTokens?:number;completionTokens?:number;totalTokens?:number;calls?:number;estimatedCalls?:number}
+type TokenUsage={promptTokens?:number;completionTokens?:number;totalTokens?:number;cachedPromptTokens?:number|null;uncachedPromptTokens?:number|null;calls?:number;estimatedCalls?:number}
 type FeedState={room?:RoomConfig;sessionId?:string;jobs:Job[];executions:Execution[];learningJobs:Job[];operations:Operation[];approvals:Approval[];activeAgentId?:string;status?:string;queueDepth?:number;usage?:TokenUsage}
 type LiveDraft={turnId:string;agentId:string;text:string;reasoning:string;tool:string;error:string;done:boolean;messageId?:string}
 type RoomEvent={roomId:string;agentId:string;turnId?:string;event:{type:string;text?:string;name?:string;message?:string;messageId?:string;terminal?:boolean;memories?:number;skill?:boolean;inserted?:number;updated?:number;promoted?:number}}
@@ -212,7 +213,7 @@ function RoomConversation({room,agents,providers,openList,showList,openSession,o
  useLocale()
  const [messages,setMessages]=useState<ChatMessage[]>([]),[feed,setFeed]=useState<FeedState>(initialFeed)
  const messageUsageTotal=useMemo(()=>messages.reduce((sum,message)=>sum+(Number(message.metadata?.usage?.totalTokens)||0),0),[messages])
- const usageTotal=feed.usage?.totalTokens||messageUsageTotal
+ const usageTotal=sessionFreshTokens(feed.usage)??(feed.usage?.totalTokens||messageUsageTotal)
  const [loading,setLoading]=useState(true),[loadError,setLoadError]=useState(''),[error,setError]=useState('')
  const [showSettings,setShowSettings]=useState(false),[optionsBusy,setOptionsBusy]=useState(false)
  const [reasoningKo,setReasoningKo]=usePersistentKoreanReasoning()

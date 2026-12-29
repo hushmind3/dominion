@@ -8,12 +8,14 @@ import {RunEventTimeline} from './RunEventTimeline'
 import {completionEvidence} from '../executionStatus'
 import {t,useLocale,type LocaleKey} from '../i18n'
 import {translateError} from '../i18n/errors'
+import {executionFreshTokens} from '../utils/tokenUsage'
 
 type Execution={
  id:string;sessionId:string;agentId?:string;providerId:string;model:string;
  status:string;startedAt:string;finishedAt?:string;reason?:string;
  taskOutcome?:string|null;verified?:boolean|null;acceptancePassed?:boolean|null;
- iterations:number;modelCalls:number;toolCalls:number;tokens:number
+ iterations:number;modelCalls:number;toolCalls:number;tokens:number;
+ inputContext?:{providerNewPromptTokens?:number|null;providerOutputTokens?:number|null}|null
 }
 type Agent={id:string;name:string;providerId:string;model:string}
 type Operation={
@@ -128,7 +130,7 @@ export function ExecutionMonitor(){
      <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg bg-surface-soft p-3 text-center">
       <div><strong className="block text-lg">{current.modelCalls||0}</strong><small className="text-ui-micro">{t('em.modelCalls')}</small></div>
       <div><strong className="block text-lg">{current.toolCalls||0}</strong><small className="text-ui-micro">{t('em.toolCalls')}</small></div>
-      <div><strong className="block text-lg">{current.tokens||0}</strong><small className="text-ui-micro">{t('em.tokens')}</small></div>
+      <div><strong className="block text-lg">{executionFreshTokens(current)}</strong><small className="text-ui-micro">{t('em.tokens')}</small></div>
      </div>
      <p className="mt-3 flex items-center gap-2 text-xs text-muted"><Clock3 size={13}/>{current.startedAt?.replace('T',' ').slice(0,19)} UTC</p>
      {proof?.kind==='answer'&&<p className="mt-2 text-ui-tiny text-muted">{locale==='en'?
