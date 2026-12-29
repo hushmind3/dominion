@@ -13,12 +13,13 @@ mod compat;
 mod anthropic;
 #[path = "provider/codex.rs"]
 mod codex;
+mod tool_compaction;
 
 use context_budget::{input_char_capacity, fixed_prompt_chars, normalize_assistant_reasoning, order_tool_exchanges, preserve_reflection_history, validate_wire_context, escaped_content_chars, fit_tool_context};
 #[cfg(test)]
 use context_budget::{clip_tool_for_provider, edit_stale_read_context};
 pub(super) use context_budget::cached_prompt_tokens;
-pub(super) use context_budget::compact_old_reads_to;
+pub(super) use tool_compaction::compact_old_reads_to;
 use compat::stream_completion_once_body;
 #[cfg(test)]
 use compat::compat_messages;
