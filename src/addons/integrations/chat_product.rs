@@ -28,6 +28,7 @@ pub(super) struct MainTurn<'a> {
     pub(super) acceptance_retries: usize,
     pub(super) procedure_repairs: usize,
     pub(super) unoffered_tool_retries: usize,
+    pub(super) blank_answer_retries: usize,
     pub(super) program_policy: Option<Value>,
     pub(super) planning_policy: Option<Value>,
     pub(super) plan_requested: bool,
@@ -407,6 +408,20 @@ impl Host for MainTurn<'_> {
     }
 }
 impl MainTurn<'_> {
+    /// A malformed text tool-call block that leaves no visible answer gets
+    /// one corrective round instead of producing a blank assistant message.
+    pub(super) fn retry_blank_tool_syntax(&mut self) -> bool {
+        if self.blank_answer_retries >= 1 { return false; }
+        self.blank_answer_retries += 1;
+        self.state.store.audit("chat.blank_answer_retry", json!({
+            "sessionId": self.session_id, "executionId": self.execution_id
+        }));
+        self.messages.push(json!({
+            "role": "system",
+            "content": "도구 호출 형식이 올바르지 않아 실행하지 못했습니다. 지금 제공된 도구만 정확한 형식으로 호출하거나, 도구가 필요 없으면 일반 문장으로 답하십시오."
+        }));
+        true
+    }
     /// Shared terminal safety gate for both early receipt completion and
     /// exhausted-budget reconciliation. Unresolved effects never become a
     /// success just because another action produced the expected file.

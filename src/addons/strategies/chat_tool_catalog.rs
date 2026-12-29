@@ -75,6 +75,10 @@ mod private_tool_request_tests {
             "Rust 파일 시스템의 장점을 설명해줘"] {
             assert!(!private_tool_request(q),"{q}");
         }
+        for q in ["이메일 확인해줘","메일 초안 작성해줘","사이트 로그인 비밀번호 채워줘",
+            "내 메일 계정 설정돼 있나?"] {
+            assert!(private_tool_request(q),"{q} should expose personal tools");
+        }
         for q in ["src/main.rs 파일 읽어줘","웹에서 최신 자료 검색해줘",
             "러스트 테스트 돌려줘","메인","이어서 작업해",
             "깃허브에서 코드 수정해","검색 좀 해줘",
@@ -167,7 +171,11 @@ pub(super) fn progressive_tools(definitions: Vec<Value>, query: &str, _pending_a
         .iter().any(|ext|q.contains(ext))
         && !["전체","전부","저장소","프로젝트","병렬","팀","위임"]
             .iter().any(|word|q.contains(word));
-    let names: &[&str]=if skill {&["web_search","http_fetch","skill_manage","skill_view"]}
+    let mail=["메일","이메일","mail","imap","smtp","초안"].iter().any(|term|q.contains(term));
+    let vault=["사이트 로그인","비밀번호","금고","fill_secret","totp","2단계","인증 코드"].iter().any(|term|q.contains(term));
+    let names: &[&str]=if mail {&["mail_search","mail_read","mail_draft","mail_send"]}
+        else if vault {&["browser_control","fill_secret"]}
+        else if skill {&["web_search","http_fetch","skill_manage","skill_view"]}
         else if web&&!code {&["web_search","http_fetch"]}
         else if named_file {&["workspace_read","workspace_replace","workspace_write","terminal_exec"]}
         else {&["workspace_list","workspace_read","code_search","workspace_write","workspace_replace","terminal_exec","delegate_task","team_execute","task_status"]};
@@ -183,21 +191,6 @@ pub(super) fn progressive_tools(definitions: Vec<Value>, query: &str, _pending_a
             else {code&&web&&!named_file};
         if needed&&seen.insert(name){
             if let Some(item)=definitions.iter().find(|item|tool_name(item)==name){selected.push(item.clone());}
-        }
-    }
-    let mail=["메일","이메일","mail","imap","smtp","초안"].iter().any(|term|q.contains(term));
-    let vault=["사이트 로그인","비밀번호","금고","fill_secret","totp","2단계"].iter().any(|term|q.contains(term));
-    let contextual: &[&str]=if mail {&["mail_search","mail_read","mail_draft","mail_send"]} else {&[]};
-    for name in contextual {
-        if let Some(item)=definitions.iter().find(|item|tool_name(item)==*name){
-            if seen.insert(*name){selected.push(item.clone());}
-        }
-    }
-    if vault {
-        for name in ["browser_control","fill_secret"] {
-            if let Some(item)=definitions.iter().find(|item|tool_name(item)==name){
-                if seen.insert(name){selected.push(item.clone());}
-            }
         }
     }
     for item in &definitions {
@@ -243,5 +236,18 @@ mod bounded_catalog_tests {
         assert!(code.iter().any(|tool|tool_name(tool)=="team_execute"));
         assert!(code.len()<=12);
         assert!(!tools::definitions().iter().any(|tool|matches!(tool_name(tool),"task_result"|"skill_propose")));
+    }
+    #[test]
+    fn mail_and_site_vault_queries_advertise_their_personal_tools() {
+        let defs=tools::definitions();
+        let mail=progressive_tools(defs.clone(),"이메일 내 대신 보낼 수 있게 설정돼 있나?",false);
+        let mail_names=mail.iter().map(tool_name).collect::<Vec<_>>();
+        for name in ["mail_search","mail_read","mail_draft","mail_send"] {
+            assert!(mail_names.contains(&name),"missing {name}: {mail_names:?}");
+        }
+        let vault=progressive_tools(defs,"사이트 로그인 비밀번호 채워줘",true);
+        let vault_names=vault.iter().map(tool_name).collect::<Vec<_>>();
+        assert!(vault_names.contains(&"fill_secret"));
+        assert!(vault_names.contains(&"browser_control"));
     }
 }

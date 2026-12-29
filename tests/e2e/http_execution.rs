@@ -1320,3 +1320,52 @@ fn site_login_and_email_settings_never_return_plaintext_secrets() {
     assert_eq!(app.get("/api/settings/site-logins").as_array().unwrap().len(), 0);
     assert_eq!(app.get("/api/settings/email-accounts").as_array().unwrap().len(), 0);
 }
+
+#[test]
+fn mail_question_and_short_follow_up_keep_personal_tools_advertised() {
+    let _serial = serial();
+    let (port, requests) = scripted_provider(|_| {
+        vec![json!({"choices":[{"delta":{"content":"확인했습니다"},"finish_reason":"stop"}]})]
+    });
+    let app = TestApp::new(port, "native");
+    let session = app.post("/api/sessions", &json!({"title":"mail followup"}));
+    let first = app.chat(&json!({"sessionId":session["id"],"interactionMode":"auto",
+        "input":"이메일 내 대신 보낼 수 있게 설정돼 있나?","autoLearning":false}));
+    assert!(first.contains("확인했습니다"), "{first}");
+    let second = app.chat(&json!({"sessionId":session["id"],"interactionMode":"auto",
+        "input":"수정했다는데 해봐","autoLearning":false}));
+    assert!(second.contains("확인했습니다"), "{second}");
+    let seen = requests.lock().unwrap();
+    assert_eq!(seen.len(), 2);
+    for (turn, body) in seen.iter().enumerate() {
+        let names: Vec<&str> = body["tools"].as_array().into_iter().flatten()
+            .filter_map(|tool| tool.pointer("/function/name").and_then(Value::as_str))
+            .collect();
+        assert!(names.contains(&"mail_search"), "turn {turn} lost mail tools: {names:?}");
+        assert!(names.contains(&"mail_send"), "turn {turn} lost mail tools: {names:?}");
+    }
+}
+
+#[test]
+fn malformed_text_tool_call_gets_one_retry_instead_of_a_blank_answer() {
+    let _serial = serial();
+    let (port, requests) = scripted_provider(|body| {
+        let corrected = body["messages"].as_array().into_iter().flatten().any(|message|
+            message["role"] == "system" && message["content"].as_str()
+                .is_some_and(|text| text.contains("도구 호출 형식이 올바르지 않아")));
+        if corrected {
+            return vec![json!({"choices":[{"delta":{"content":"정상 답변입니다."},"finish_reason":"stop"}]})];
+        }
+        vec![json!({"choices":[{"delta":{"content":"<tool_call>not-json</tool_call>"},"finish_reason":"stop"}]})]
+    });
+    let app = TestApp::new(port, "native");
+    let session = app.post("/api/sessions", &json!({"title":"malformed syntax"}));
+    let stream = app.chat(&json!({"sessionId":session["id"],"interactionMode":"auto",
+        "input":"확인해봐","autoLearning":false}));
+    assert!(stream.contains("정상 답변입니다."), "{stream}");
+    assert_eq!(requests.lock().unwrap().len(), 2, "one correction round for malformed syntax");
+    let messages = app.get(&format!("/api/sessions/{}/messages", session["id"].as_str().unwrap()));
+    let last = messages.as_array().unwrap().last().unwrap();
+    assert_eq!(last["role"], "assistant");
+    assert_eq!(last["content"], "정상 답변입니다.");
+}

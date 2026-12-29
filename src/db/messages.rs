@@ -156,6 +156,27 @@ impl Store {
     /// Read only the final `limit` message tool-call columns for lazy room
     /// catalog selection. Never materialize a long session's full transcript
     /// merely to recover the tool names used in its last few turns.
+    /// A compact text view of the most recent owner messages for contextual
+    /// tool selection (for example an email follow-up like "해 봐"). Bounded
+    /// and never used as model context itself.
+    pub fn recent_owner_text(&self, session_id: &str, limit: usize) -> String {
+        let Ok(conn) = self.conn.lock() else { return String::new() };
+        let Ok(mut statement) = conn.prepare(
+            "SELECT content FROM messages WHERE session_id=?1 AND role='user'
+             ORDER BY rowid DESC LIMIT ?2",
+        ) else { return String::new() };
+        let Ok(rows) = statement.query_map(params![session_id, limit.min(6) as i64], |row| {
+            row.get::<_, String>(0)
+        }) else { return String::new() };
+        let mut texts: Vec<String> = rows
+            .filter_map(Result::ok)
+            .filter(|text| !text.trim().is_empty())
+            .map(|text| text.chars().take(500).collect())
+            .collect();
+        texts.reverse();
+        texts.join(" ")
+    }
+
     pub fn recent_message_tool_names(
         &self,
         session_id: &str,

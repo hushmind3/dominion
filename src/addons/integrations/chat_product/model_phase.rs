@@ -512,13 +512,12 @@ pub(super) fn observe_model<'a>(
                     })
                     .collect();
             } else if had_text_block {
-                // A late, malformed or otherwise unusable block: it is dropped
-                // from the answer and recorded instead of being displayed.
-                turn.state.store.audit(
-                    "chat.text_tool_call_stripped",
-                    json!({"sessionId":turn.session_id,"executionId":turn.execution_id,
-                        "forceFinal":turn.force_final}),
-                );
+                // Drop unusable tool-call syntax; never leave the owner with a blank reply.
+                turn.state.store.audit("chat.text_tool_call_stripped",json!({"sessionId":turn.session_id,"executionId":turn.execution_id,"forceFinal":turn.force_final}));
+                if completion.content.trim().is_empty()&&!turn.force_final {
+                    if turn.retry_blank_tool_syntax(){return Ok(ModelDecision::Continue);}
+                    return Err("모델이 도구 호출 형식만 반환하고 답변을 비워 두었습니다. 다시 시도해 주세요.".into());
+                }
             }
 
             let decision = if completion.tool_calls.is_empty() {

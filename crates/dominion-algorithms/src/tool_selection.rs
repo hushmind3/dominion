@@ -109,6 +109,13 @@ pub fn private_tool_request(input:&str)->bool {
     let inspection=["읽어","읽고","열어","검토","리뷰","확인","살펴","분석",
         "보여","진단"].iter().any(|term|q.contains(term));
     if resource && inspection{return true;}
+    // Personal assistant subjects (mail and saved site logins) are tool-backed
+    // even when phrased as a question or a terse follow-up.
+    if ["메일","이메일","mail","imap","smtp","초안","사이트 로그인","비밀번호","금고",
+        "fill_secret","totp","2단계 인증","인증 코드"]
+        .iter().any(|term|q.contains(term)){
+        return true;
+    }
     if ["스킬","플러그인","패키지","skill","plugin"].iter().any(|term|q.contains(term))
         && ["깔","설치","추가","연결","install"].iter().any(|term|q.contains(term)){return true;}
     [

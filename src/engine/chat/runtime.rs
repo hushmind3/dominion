@@ -621,10 +621,21 @@ async fn run_turn_body(
     };
     let is_room = session[crate::fields::identity::ROOM_ID].is_string();
     let social_private = !is_room && super::context_engine::is_social_turn(&request.input);
+    // Tool selection sees the last few owner messages too, so a short
+    // follow-up ("해 봐") keeps the same subject's tools instead of falling
+    // back to discovery-only schemas.
+    let recent_owner = if !is_room && request.auto_mode {
+        state.store.recent_owner_text(session_id, 3)
+    } else { String::new() };
+    let tool_query = if recent_owner.trim().is_empty() {
+        request.input.clone()
+    } else {
+        format!("{} {}", request.input, recent_owner)
+    };
     let plain_private = request.direct_chat || (!is_room && record_input && acceptance.is_none()
         && simple_creation_target.is_none() && session["delegated"]!=true
         && request.attachment_ids.is_empty()
-        && !tool_catalog::private_tool_request(&request.input));
+        && !tool_catalog::private_tool_request(&tool_query));
     let lazy_automatic = plain_private && request.auto_mode && !social_private
         && !request.direct_chat && !tool_definitions.is_empty();
     if social_private || (plain_private && !request.auto_mode) || request.direct_chat {
@@ -652,7 +663,7 @@ async fn run_turn_body(
     let discovery_decision=intelligence.discovery_decision(is_room);
     let discovery=discovery_decision.selection;
     if !is_room {
-        tool_definitions = select_tool_definitions(tool_definitions, &request.input, &discovery);
+        tool_definitions = select_tool_definitions(tool_definitions, &tool_query, &discovery);
     }
     if lazy_automatic {
         // Schema ranking is a hint, never a capability gate for new wording.
@@ -692,7 +703,7 @@ async fn run_turn_body(
         && simple_creation_target.is_none() && !tool_definitions.is_empty()
         && !(plain_private && request.auto_mode) {
         tool_definitions = tool_catalog::progressive_tools(
-            tool_definitions, &request.input, acceptance.is_some()
+            tool_definitions, &tool_query, acceptance.is_some()
         );
         // Progressive disclosure adds discovery adapters; apply the original
         // session restrictions to those newly inserted definitions as well.
@@ -1204,6 +1215,7 @@ async fn run_turn_body(
         acceptance_retries,
         procedure_repairs,
         unoffered_tool_retries: 0,
+        blank_answer_retries: 0,
         program_policy,
         planning_policy,
         plan_requested,
