@@ -1,7 +1,7 @@
 import {useMemo,useState} from 'react'
 import {
  Activity,Blocks,BookOpenText,Check,ExternalLink,Filter,Globe2,
- Link2,LoaderCircle,MessageCircle,PackagePlus,Plus,RadioTower,
+ Link2,LoaderCircle,Mail,MessageCircle,PackagePlus,Plus,RadioTower,
  Search,Send,Server,Settings2,ShieldCheck,Sparkles,Trash2,UsersRound,X,
 } from 'lucide-react'
 import {DialogBackdrop,DialogPanel} from '../components/Dialog'
@@ -14,6 +14,7 @@ import {ExtensionsPage,type ExtensionTab} from './Extensions'
 import {SdkIntegrationPanel} from './extensions/SdkIntegrationPanel'
 import {CapabilitiesPage} from './Capabilities'
 import {ConnectedAccounts} from '../components/ConnectedAccounts'
+import {PersonalConnectionsDialog} from '../components/PersonalConnectionsDialog'
 import {
  type ChannelEntry,type ChannelBinding,type ChannelDraft,channelsByKind,
  visibleChannelCatalog,channelDraftMissing,channelStatusTone,
@@ -256,6 +257,7 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
  const [probing,setProbing]=useState<string|null>(null)
  const [deleting,setDeleting]=useState<string|null>(null)
  const [saving,setSaving]=useState(false)
+ const [personalOpen,setPersonalOpen]=useState(false)
  const byKind=useMemo(()=>channelsByKind(channels.value),[channels.value])
  const filtered=useMemo(()=>
   visibleChannelCatalog(registry.value.filter(entry=>!kind||entry.id===kind),byKind,query,category,onlyConfigured),
@@ -319,10 +321,15 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
    <h1 className="m-0 text-ui-subtitle font-bold text-ink">{t('conn.title')}</h1>
    <p className="mt-1 text-ui-xs text-muted">{t('conn.description')}</p>
   </div>
-  {section==='channels'&&<Button variant="secondary" disabled={registry.loading||channels.loading}
-    onClick={()=>{void registry.reload();void channels.reload();setInfo('');setError('')}}>
-   <Activity size={15}/>{t('conn.refresh')}
-  </Button>}
+  <div className="flex flex-wrap gap-2">
+   <Button variant="secondary" onClick={()=>setPersonalOpen(true)}>
+    <Mail size={15}/>{english?'Email · site login':'이메일·사이트 로그인 연결'}
+   </Button>
+   {section==='channels'&&<Button variant="secondary" disabled={registry.loading||channels.loading}
+     onClick={()=>{void registry.reload();void channels.reload();setInfo('');setError('')}}>
+    <Activity size={15}/>{t('conn.refresh')}
+   </Button>}
+  </div>
  </div>
  return <div className={embedded?'w-full min-w-0':'mx-auto w-full max-w-[1320px] px-4 py-3 sm:px-6'}>
   {!embedded&&header}
@@ -398,5 +405,6 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
    onClose={()=>{if(!saving){setEditor(null);setError('')}}}
    onSave={()=>{void save()}}
    onUpdate={record=>setEditor(current=>current?{...current,record}:current)}/>}
+  <PersonalConnectionsDialog open={personalOpen} onClose={()=>setPersonalOpen(false)}/>
  </div>
 }
