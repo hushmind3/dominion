@@ -27,6 +27,7 @@ pub(super) struct MainTurn<'a> {
     pub(super) max_procedure_repairs: usize,
     pub(super) acceptance_retries: usize,
     pub(super) procedure_repairs: usize,
+    pub(super) unoffered_tool_retries: usize,
     pub(super) program_policy: Option<Value>,
     pub(super) planning_policy: Option<Value>,
     pub(super) plan_requested: bool,

@@ -1241,3 +1241,32 @@ fn a_loop_that_spends_every_tool_round_still_answers_on_the_last_round() {
     assert!(last["tools"].is_null() || last["tools"].as_array().is_none_or(|list| list.is_empty()),
         "the research final round must be answer-only: {}", last["tools"]);
 }
+
+#[test]
+fn unoffered_tool_call_gets_one_correction_round_before_failing() {
+    let _serial = serial();
+    let (port, requests) = scripted_provider(|body| {
+        let messages = body["messages"].as_array().cloned().unwrap_or_default();
+        let owner = messages.iter().rev().find(|m| m["role"] == "user")
+            .and_then(|m| m["content"].as_str()).unwrap_or("").to_string();
+        let corrected = messages.iter().any(|m| m["role"] == "system"
+            && m["content"].as_str().is_some_and(|text| text.contains("제공되지 않은 도구")));
+        if corrected && !owner.contains("두 번") {
+            return vec![json!({"choices":[{"delta":{"content":"CORRECTED-AFTER-TOOL-GUIDANCE"},"finish_reason":"stop"}]})];
+        }
+        vec![json!({"choices":[{"delta":{"content":"<tool_call>{\"name\":\"mcp__not_offered__manage\",\"arguments\":{}}</tool_call>"},"finish_reason":"stop"}]})]
+    });
+    let app = TestApp::new(port, "native");
+    let session = app.post("/api/sessions", &json!({"title":"unoffered recovery"}));
+    let stream = app.chat(&json!({"sessionId": session["id"], "interactionMode":"auto",
+        "input":"뭔가 알아서 해줘", "autoLearning": false}));
+    assert!(stream.contains("CORRECTED-AFTER-TOOL-GUIDANCE"), "{stream}");
+    assert_eq!(app.get("/api/executions")[0]["status"], "completed");
+    assert_eq!(requests.lock().unwrap().len(), 2, "one correction round, then the answer");
+    let repeat = app.post("/api/sessions", &json!({"title":"unoffered repeated"}));
+    let failed = app.chat(&json!({"sessionId": repeat["id"], "interactionMode":"auto",
+        "input":"두 번 잘못 호출해", "autoLearning": false}));
+    assert!(failed.contains("제공되지 않은 도구"), "{failed}");
+    assert_eq!(app.get("/api/executions")[0]["status"], "failed");
+    assert_eq!(requests.lock().unwrap().len(), 4, "repeated unoffered calls still fail the turn");
+}

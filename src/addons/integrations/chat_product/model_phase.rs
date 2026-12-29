@@ -439,15 +439,37 @@ pub(super) fn observe_model<'a>(
                     return Err("도구가 비활성인 대화에서 모델이 도구 실행을 요청했습니다.".into());
                 }
                 if !text_calls.unoffered.is_empty() {
-                    // The model asked for a tool this round did not offer. The
-                    // same refusal applies to native calls, never a silent
-                    // drop: the owner must see why nothing ran.
+                    // The model asked for a tool this round did not offer.
+                    // Never run it. When the discovery gateway is available,
+                    // give one correction round instead of failing the whole
+                    // turn: local models often remember a tool name from
+                    // earlier context. A repeated request still fails with
+                    // the explicit reason.
                     let names = text_calls.unoffered.join(", ");
+                    let discovery = turn.model_round.round_tools.iter().any(|tool|
+                        tool.pointer("/function/name").and_then(Value::as_str)
+                            == Some(crate::engine::capability::SEARCH))
+                        && turn.unoffered_tool_retries < 1;
                     turn.state.store.audit(
                         "chat.text_tool_call_unoffered",
                         json!({"sessionId":turn.session_id,"executionId":turn.execution_id,
-                            "tools":text_calls.unoffered}),
+                            "tools":text_calls.unoffered,"willRetry":discovery}),
                     );
+                    if discovery {
+                        turn.unoffered_tool_retries += 1;
+                        if !completion.content.trim().is_empty() {
+                            turn.messages.push(json!({
+                                "role":"assistant","content":completion.content
+                            }));
+                        }
+                        turn.messages.push(json!({
+                            "role":"system",
+                            "content":format!(
+                                "이번 턴에 제공되지 않은 도구를 호출하려 했습니다: {names}. 제공되지 않은 도구는 직접 실행할 수 없습니다. 필요한 기능이면 dominion_tool_search로 먼저 검색해 스키마를 확인한 뒤 dominion_tool_call로 실행하고, 도구가 필요 없으면 지금 가진 정보로 답하십시오."
+                            )
+                        }));
+                        return Ok(ModelDecision::Continue);
+                    }
                     return Err(format!(
                         "모델이 이번 턴에 제공되지 않은 도구를 호출하려 했습니다: {names}"
                     ));

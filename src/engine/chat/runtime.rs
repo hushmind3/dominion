@@ -1191,6 +1191,7 @@ async fn run_turn_body(
         max_procedure_repairs,
         acceptance_retries,
         procedure_repairs,
+        unoffered_tool_retries: 0,
         program_policy,
         planning_policy,
         plan_requested,
