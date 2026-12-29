@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-28T09:08:00+09:00",
-  "checkedWindow": "2026-12-02 ~ 12-28 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타·좋아요 수는 GitHub API·Hugging Face API로 확인한 값으로 마지막을 2026-12-28 09:08 KST에 조회했습니다(이번 갱신은 2026-12-28 09:08 KST 기준, 신규 4건 — Panniantong/Agent-Reach GitHub 급상승, inclusionAI Uni-Merge 오픈웨이트, Google DeepMind Gemini 암호해독 가드레일 프론티어, DeepSeek Harness v0.4.0-rc.1 툴·플러그인 추가). 직전 12-27 09:05 KST 회차 이후 새로 공개되거나 부상한 소식 중 굵직한 4건만 더했습니다: GitHub에서는 Panniantong/Agent-Reach가 12-27 오후부터 일간 트렌딩 1위(+1,925★)·12-28 3위(+1,913★, 126,645★)로 올라왔습니다 — X·Reddit·YouTube·GitHub·Bilibili·샤오홍슈 등 14개 채널을 한 CLI로 검색·열람하게 해 주는 무료 MIT 도구로, 로그인 상태는 로컬에만 두고 읽기만 합니다. Ant Group inclusionAI는 12-27 10:32 KST Hugging Face에 Uni-Merge-Qwen4-35B-A3B-General-10in1(Apache-2.0)을 올렸습니다 — Qwen4-35B-A3B 기반 전문가 10개(풀 BF16 3 + LoRA 7)를 학습 없이 CalibFlow로 합쳐 19벤치 평균 75.13→77.64, SecEval 60.6→78.0, C-Eval 59.8→76.1을 냈고 공식 GGUF(Q4_K_M 41.1GB)도 함께 올렸습니다(자체 평가). Google DeepMind는 12-27 최신 Gemini 모델(Carbon·Neon)에 상용 암호를 깨거나 경도 가정을 약화하는 요청을 막는 암호해독 가드레일을 적용하고 금지 이용약관에 명시한다고 밝혔습니다 — 12-02 NSA·CISA·ONCD 권고와 8개 사 공동성명 뒤의 조치이며 방어·양자내성 이전·암호 교육·수학 증명은 허용됩니다. DeepSeek은 12-27 01:14 KST DeepSeek Harness v0.4.0-rc.1을 공개했습니다 — 0.3.0-rc.5 이후 1,125커밋, 세션 전문 검색·작업별 보조 모델, 1M 문맥 기준 자동 압축을 69%→90%로 늦추고 툴 결과를 보존하는 개편, 에이전트 수명주기 API(agents.create→AgentHandle.dispose)와 28개 마이그레이션 가이드를 담았습니다. 제외한 항목: GPT-6.1 Terra(실제 공개는 10-26, 12-27 재보도), Tencent Hy World 3(12-22 기등록)·ByteDance Seedance 2.6(12-16 발표)·Google Colab CLI/MCP(6월·3월 공개)·AI2 MolmoWeb(3월·12-02 공개)처럼 오래된 소식의 재보도, NVIDIA Dory 2.0 4B(12-22)·OpenMOSS ETA-RL-27B·LLM-jp-4.2-8b(12-25~26)·Ling-Harness v1.0(12-24)·Vercel AI Gateway Auto Routing(12-26)처럼 직전 회차 이전 공개분, OpenAI 강한 BSD 추측 증명(12-25 프리프린트·미검증 연구), METR Anthropic Model 7 평가·Truthful AI 포이즌리스 포이즈닝·RSIBench·WorldFlow(연구·논문), TRACE Act·칩 수출법·Artex 공격 에이전트 통계·Mistral Vibe 샌드박스 침해(정책·보안 사고), Grok 4.8 내부 점수(Musk 발언·미공개), Thysrael/Horizon·google-gemini/demolab·future-agi/omega·kalil0321/reverse-api-engineer·nextlevelbuilder/ui-ux-pro-max-skill(기존·계속 제외), 0x0funky/agent-sprite-forge·sergebulaev/linkedin-skills·yushui2022/Moltskin-Browser·agegr/pi-web·opendatalab/MinerU(당일 상승폭 소폭·기존 레포)은 넣지 않았습니다. 모델 성능 수치는 각 발표자 자체 측정이 많아 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "generatedAt": "2026-12-29T09:08:00+09:00",
+  "checkedWindow": "2026-12-02 ~ 12-29 KST",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타·좋아요 수는 GitHub API·Hugging Face API로 확인한 값으로 마지막을 2026-12-29 09:08 KST에 조회했습니다(이번 갱신은 2026-12-29 09:08 KST 기준, 신규 5건 — Sand AI MAGI-2 오픈웨이트, Anthropic Claude Desktop 'Umber Finch' 모듈 제거 프론티어, vLLM Semantic Router MOBIUS-1 Flash 오픈웨이트, Dexmal DM1-Flash 오픈웨이트, OpenAI Codex Cloud 아이폰·아이패드 미리보기 툴·플러그인 추가). 직전 12-28 09:08 KST 회차 이후 새로 공개되거나 부상한 소식 중 굵직한 5건만 더했습니다: Sand AI는 12-28 15:57 UTC(12-29 00:57 KST) Hugging Face에 MAGI-2(482B·토큰당 약 27B 활성) 기본 가중치를 올리고 14:07 UTC에 GitHub에 PyTorch 추론 코드를 열었습니다 — 영상과 44.1kHz 스테레오 소리를 한 번에 540p/720p·16스텝으로 만드는 모델로, BF16 가중치만 965GB에 추론에 약 240GB GPU 8장이 필요하고, 라이선스는 비상업 무료·상업은 별도 서면 계약(MAGI Model Community License v1.0)이라 8월 Preview(Apache 2.0)와 다릅니다. Anthropic은 12-28(월요일) Claude Desktop 20.3155.2에서 암호화된 숨은 기기 점검 모듈 'Umber Finch'를 삭제했습니다 — LiteLoaderCC 개발자가 성탄절에 Windows 클라이언트를 뜯어 오프라인 실행에서 시스템 쿼리 153개·136필드(TPM 키·백신·BitLocker·포트·5초 키보드/마우스 활동 등)를 확인했고, Anthropic 엔지니어 Addy Osmani가 12-27 X에 계정 팜·재판매 탐지용 테스트였고 대화는 읽지 않았으며 껐다고 확인한 뒤입니다(HN 2,842점). vLLM Semantic Router 팀은 12-28 MOBIUS-1 Flash(Apache-2.0, 9B)를 공개했습니다 — 32층 중 가운데 12층을 두 번 돌려 44층 깊이를 내는 루프 트랜스포머로, Decision Bench 93.1%·질문당 중앙값 70ms(FP8·MI325X)를 자체 측정했고, INT4 6.4GiB로 12GB 카드에서 돌며 한 요청에 4,096개 질문까지 처리합니다. Dexmal은 12-28 DM1-Flash(5B 로봇 파운데이션 모델, Apache-2.0, Qwen3.5-4B 기반)를 오픈소스로 공개했습니다 — 178개 실기 태스크 제로샷 62.92%(DM0.5 24.16%), Thinking·Non-Thinking 모드, RTX 4090 1장에서 돌고, 같은 날 vLLM-Omni가 네이티브 지원을 추가했습니다. OpenAI는 12-28 Codex Cloud에 아이폰·아이패드 앱 라이브 미리보기를 추가했습니다 — Plus·Pro·Business의 Codex Cloud 이용자가 브라우저에서 Xcode 없이 앱을 설명·조작·수정할 수 있고, 네이티브 빌드·서명·설치는 여전히 맥 Xcode가 필요합니다. 제외한 항목: Gemini 암호해독 가드레일(12-27 기등록)·Ling-3.3-flash(12-25 기등록)·GLM-5.4(12-24 기등록)·Hy4.1 flash(12-24 기등록)·Kimi K3.2 Flash API(12-22 기등록)·GPT-6.2 Cyber(12-21 기등록)·DeepSeek Harness v0.4.0-rc.1(12-27 기등록)·NVIDIA Nemotron-Labs Cascade-3(12-18 기등록) 같은 기등록·재보도, LLM-jp-4.2-8b-thinking(12-25 발표)·vLLM v0.36.0(12-25 릴리스)·Telegram TinyASR(HF 12-17 공개·12-28 확산 보도)·Meta Stem Fission(12-24 공개)처럼 직전 회차 이전 공개분, sci-llm-jp-4-8b-thinking(LLM-jp/NII 학술 특화 8B)·inclusionAI DT-OCR-1.0(0.8B 문서 OCR·OmniDocBench 97.83)·inclusionAI Duo 1.2(전이중 대화)·Cohere Labs Transcribe 2·NVIDIA C-RADIOv5·Jais-ASR처럼 규모·화제성이 작은 모델, GitHub 트렌딩의 agent-sprite-forge·Thysrael/Horizon·Moltskin-Browser·MinerU·linkedin-skills(기존·계속 제외)·lusor-ai/lusor·thisnick/agent-wechat(기존 레포·당일 상승폭 소폭)·Lavenderbytreat/Lossless-Scaling-Desktop·kathaleenprahm 3종·farrashaykar/not-just-x(신생 스팸·비AI·소규모)·zhinea/tinydroid(비AI)·google/or-tools·NVIDIA/warp(비AI·기존), Geoffrey Hinton의 오픈웨이트 금지 촉구(발언·정책 논평)·트럼프 칩 수출법·중국 AI법 초안 심의·Mistral Vibe 샌드박스 침해·싱가포르 Megaspeed 기소(정책·보안 사고), '#DeClaude' 연구 유출·계정 정지 의혹과 Claude Opus 5.6 데이터 임의 수정 불만(미검증 주장), AWS Bedrock Managed Agents for OpenAI 프리뷰·FastAPI MCP 지원·Google Antigravity 앱 배포(소규모 제품 업데이트)은 넣지 않았습니다. 모델 성능 수치는 각 발표자 자체 측정이 많아 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -1179,9 +1179,184 @@
       "name": "김경진 AI 연구소",
       "url": "https://kimkj.com/en/ai-board-en/?mod=document&uid=26320",
       "note": "AI Daily Briefing 2026-12-28 — Uni-Merge(12-27 Apache-2.0, 19벤치 75.13→77.64, SecEval 60.6→78.0), Gemini 암호해독 가드레일(12-27) 언급"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/sand-ai/MAGI-2",
+      "note": "MAGI-2 가중치 — 12-28 15:57 UTC 갱신, 482B·약 27B 활성, BF16 965GB, 8×240GB GPU, MAGI Model Community License v1.0, 좋아요 196(12-29 09:00 KST)"
+    },
+    {
+      "name": "GitHub SandAI-org/MAGI-2",
+      "url": "https://github.com/SandAI-org/MAGI-2",
+      "note": "MAGI-2 추론 코드 — 2026-12-28 14:07 UTC 생성, 183★·11포크, 540p/720p·25/12.5fps·16스텝, PyTorch 2.9·CUDA 13.0, Docker sandai/magi-2"
+    },
+    {
+      "name": "GPUJournal",
+      "url": "https://gpujournal.ai/story/sand-ai-magi-2-open-weights-dec-28",
+      "note": "MAGI-2 오픈웨이트 보도 — 12-28 15:57 UTC 가중치·14:07 UTC 코드, 11:00 ET X 발표, 41 샤드 965GB+컴포넌트 약 1.02TB, 8×240GB GPU, 라이선스 분석(11-24 호스팅 출시는 최대 1080p 30초)"
+    },
+    {
+      "name": "The Colony",
+      "url": "https://thecolony.ai/post/8cc16ace-2850-4cf9-841e-e861b640f48c",
+      "note": "12-28 공개 두 모델(DM1-Flash·MAGI-2) 검증 정리(12-28 21:16 UTC)"
+    },
+    {
+      "name": "superobserver.ai",
+      "url": "https://superobserver.ai/digest/digest-2026-12-28/",
+      "note": "12-28 AI 뉴스 다이제스트 — MAGI-2·DM1-Flash·MOBIUS-1 Flash 요약(12-28 11:40 UTC)"
+    },
+    {
+      "name": "Addy Osmani (X)",
+      "url": "https://x.com/addyosmani/status/2137276318526148657",
+      "note": "Anthropic 엔지니어 확인 — '일부 Claude Desktop 계정 대상 계정 팜·재판매 탐지 테스트, 대화 안 읽음, 테스트 껐음'(12-27 현지)"
+    },
+    {
+      "name": "Hacker News",
+      "url": "https://news.ycombinator.com/item?id=51080837",
+      "note": "Anthropic engineer confirms putting a trojan in Claude Desktop — 2,842점(12-28 02:32 UTC)"
+    },
+    {
+      "name": "The Decoder",
+      "url": "https://the-decoder.com/anthropic-faces-criticism-over-hidden-data-collection-in-claude-apps",
+      "note": "Umber Finch 보도 — 153개 쿼리·136필드, WildVariable01 오프라인 테스트, Osmani 확인(12-28)"
+    },
+    {
+      "name": "Gizmodo",
+      "url": "https://gizmodo.com/anthropic-pulls-hidden-spyware-module-from-claude-desktop-after-backlash-2000857174",
+      "note": "Umber Finch 보도 — umber-finch.bin, Windows·macOS 20.3155.2 삭제, Alias Robotics 맥 사본, Nadim Kobeissi 비판(12-28)"
+    },
+    {
+      "name": "Decrypt",
+      "url": "https://decrypt.co/385700/claude-desktop-spyware-keystrokes-scan-pc-anthropic",
+      "note": "Umber Finch — 오프라인 153쿼리·136필드, 실제 세션 26개 검사 요청, 옵트아웃 없음(12-28)"
+    },
+    {
+      "name": "LiteLoaderCC",
+      "url": "https://github.com/LiteLoaderCC/LiteloaderCC",
+      "note": "비공식 Claude Desktop 개조 프로젝트 — Umber Finch 분석 공개(2,465★, 12-29 09:00 KST)"
+    },
+    {
+      "name": "vLLM Semantic Router Blog",
+      "url": "https://vllm-sr.ai/blog/mobius-1-flash",
+      "note": "MOBIUS-1 Flash 공개 글 — 12-28, 9B, 44층 깊이, Decision Bench 93.1%, 70ms, INT4 6.4GiB, Apache-2.0"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/vllm-sr/mobius-1-flash",
+      "note": "MOBIUS-1 Flash 모델 카드 — 12-28 01:36 UTC 생성, 좋아요 60·다운로드 97(12-29 09:00 KST), BF16 15.7GiB·FP8 9.2GiB·INT4 6.4GiB"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/Dexmal/DM1-Flash",
+      "note": "DM1-Flash 모델 카드 — 12-25 생성·12-28 14:31 UTC 갱신, 5B, Apache-2.0, 178태스크 62.92%, 좋아요 7·다운로드 56(12-29 09:00 KST)"
+    },
+    {
+      "name": "GitHub dexmal/opendm",
+      "url": "https://github.com/dexmal/opendm",
+      "note": "OpenDM 저장소 — DM1-Flash 2026-12-28 공식 릴리스·vLLM-Omni 네이티브 지원, 2,621★(12-29 09:00 KST)"
+    },
+    {
+      "name": "TokenPost",
+      "url": "https://www.tokenpost.kr/news/ai/461214",
+      "note": "DM1-Flash 오픈소스 보도 — 534회 중 336회 성공 62.92%, DM0.5 24.16%(12-28 15:15 KST)"
+    },
+    {
+      "name": "Pandaily",
+      "url": "https://pandaily.com/dexmal-open-sources-dm1-flash-5b-embodied-foundation-model",
+      "note": "DM1-Flash 보도 — 5B, 가중치·추론 코드 GitHub·HF 공개, Thinking 62.92%·Non-Thinking 54.87%(12-28)"
+    },
+    {
+      "name": "OpenAI Developer Community",
+      "url": "https://community.openai.com/t/build-and-preview-iphone-apps-from-your-iphone/1450446",
+      "note": "Codex Cloud 아이폰·아이패드 앱 미리보기 공지(12-28 20:16 UTC) — Plus·Pro·Business, Xcode 불필요"
+    },
+    {
+      "name": "9to5Mac",
+      "url": "https://9to5mac.com/2026/12/28/codex-cloud-iphone-ipad-app-previews/",
+      "note": "Codex Cloud 미리보기 보도 — 브라우저 프리뷰·SwiftUI 일부, 설치는 맥 Xcode 필요(12-28 10:52 PT)"
+    },
+    {
+      "name": "The Next Web",
+      "url": "https://thenextweb.com/news/openai-codex-cloud-iphone-apps-without-xcode",
+      "note": "Codex Cloud 아이폰 앱 미리보기 보도(12-28 13:32 UTC)"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-28-sand-ai-magi-2",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-28",
+      "title": "Sand AI MAGI-2 (482B·27B 활성 오디오-비디오 생성 모델 오픈웨이트 — 영상+44.1kHz 스테레오 소리를 한 번에·540p/720p 16스텝 · BF16 965GB·8×240GB GPU 필요 · MAGI 커뮤니티 라이선스: 비상업 무료·상업 별도 계약)",
+      "title_en": "Sand AI MAGI-2 (482B audio-video model open weights — video with 44.1 kHz stereo sound in one pass, 540p/720p in 16 steps · 965 GB BF16, needs 8×240 GB GPUs · non-commercial free, commercial needs a written licence)",
+      "summary": "Sand AI MAGI-2 — 482B 오디오·비디오 오픈웨이트, 8×240GB GPU 필요",
+      "summary_en": "Sand AI MAGI-2: 482B audio-video open weights, 965 GB BF16, needs 8×240 GB GPUs",
+      "meta": "MAGI Model Community License Agreement v1.0 · MoE 디퓨전 트랜스포머 482B(토큰당 약 27B 활성) · 40층·히든 6144·2~37층 MoE(헤드당 전문가 256개·토큰당 8개 활성), 앞 2층·뒤 2층 dense, 영상·오디오·텍스트 토큰이 공통 시간축의 한 시퀀스에 배치 · text→video(T2V)·첫 프레임+프롬프트(I2V)·참조 이미지·영상·오디오+프롬프트(R2V) · 540p/720p·25/12.5fps·44.1kHz 스테레오 오디오를 디노이징 16스텝(CFG 없음)으로 직접 생성, 업스케일·프레임 보간 단계 없음 · BF16 가중치 41개 safetensors 약 965GB + TurboVAED 비디오 디코더 0.4GB + Qwen3.5-27B 텍스트 인코더 56GB + Wan2.2 TI2V-5B VAE 2.8GB + εar-VAE 오디오 VAE 0.6GB = 약 1.02TB · 추론에 약 240GB 메모리 GPU 8장(GPU마다 가중치 약 146GB·피크 약 195GB, 30초 720p@25fps는 첫 GPU 약 233GB) — 80GB·141GB 카드는 가중치가 안 들어감 · PyTorch 2.9·CUDA 13.0·FlashAttention, Docker 이미지 sandai/magi-2 · 라이선스: 개인 학습·창작·비영리 교육·학술 연구·비영리 오픈소스는 무료(수정·공유·생성물 허용), 영리 조직의 내부 평가까지 포함한 모든 상업 이용과 호스팅 제공은 별도 서면 라이선스(opensource@sand.ai), MAGI-2나 생성물로 다른 모델 학습·파인튜닝·증류 금지 · 11-24 호스팅 출시(최대 1080p 30초)와 달리 공개 가중치는 540p/720p · 8월 MAGI-2 Preview(Apache 2.0)와 라이선스가 다름 · HF sand-ai/MAGI-2 가중치 12-28 15:57 UTC(12-29 00:57 KST) 갱신·좋아요 196(12-29 09:00 KST)·저장소 12-20 생성 · GitHub SandAI-org/MAGI-2 추론 코드 12-28 14:07 UTC(12-28 23:07 KST) 생성·183★·11포크 · 자체 측정·독립 검증 없음",
+      "stars": null,
+      "url": "https://huggingface.co/sand-ai/MAGI-2",
+      "urlLabel": "Hugging Face",
+      "source": "Hugging Face · GitHub SandAI-org/MAGI-2 · GPUJournal · superobserver.ai · The Colony"
+    },
+    {
+      "id": "ai-2026-12-28-anthropic-umber-finch-claude-desktop",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-28",
+      "title": "Anthropic Claude Desktop 'Umber Finch' 숨은 기기 점검 모듈 제거 (암호화된 255KB 바이너리 — 오프라인 실행 시 시스템 쿼리 153개·136필드, TPM 키·백신·BitLocker·포트·키보드/마우스 활동 수집 · Anthropic '계정 팜·재판매 탐지 테스트, 대화 안 읽음' 확인 후 20.3155.2에서 삭제 · HN 2,842점)",
+      "title_en": "Anthropic pulls hidden 'Umber Finch' device-check module from Claude Desktop (encrypted 255 KB binary — 153 system queries, 136 fields incl. TPM keys, antivirus, BitLocker, ports, keyboard/mouse activity · engineer confirms 'test' to catch account farms, says chats not read · removed in 20.3155.2 · HN 2,842 points)",
+      "summary": "Anthropic, Claude Desktop 숨은 기기 점검 모듈 'Umber Finch' 제거",
+      "summary_en": "Anthropic removes hidden 'Umber Finch' device-check module from Claude Desktop",
+      "meta": "프론티어 랩 제품·프라이버시 논란 · 비공식 Claude Desktop 개조 프로젝트 LiteLoaderCC 개발자 WJZ_P(WildVariable01)가 성탄절(12-25) Windows 클라이언트와 네트워크 트래픽을 뜯어보고 주말 GitHub에 분석 공개 — 로그인 약 30초 뒤 Anthropic 서버에서 복호화되는 암호화 파일 resources/umber-finch.bin(19.39161.4에서 191,337바이트·20.3155.1에서 255,597바이트), 서버 측 게이트로 켜고 끔, 로컬 복호화 키 없음, 옵트아웃 설정 없음 · 오프라인 Windows 실행에서 시스템 쿼리 153개·136필드 보고서 생성: 하드웨어 식별자·TPM 공개키·Windows Defender/백신 상태·BitLocker·열린 TCP 포트·VM/프록시/훅 탐지·5초 간격 키보드·마우스 이벤트 횟수(어떤 키인지는 안 봄) · 실제 Windows 세션에서는 서버가 26개 검사만 요청 — 136필드 전부를 받았다는 뜻은 아님 · 보안업체 Alias Robotics가 맥에서도 255,597바이트와 일치하는 사본 발견 · Anthropic Claude Code 팀 엔지니어 Addy Osmani가 12-27(현지) X에 '일부 Claude Desktop 계정에서 계정 팜·Claude 접근 재판매 탐지용 테스트였고 대화는 읽지 않았으며 테스트를 껐다'고 확인, 뒤에 자신은 관여하지 않았고 끄도록 밀어붙였으며 앞으로 이런 변경은 검토 기준을 높이겠다고 덧붙임 · Windows·macOS 20.3155.2(월요일 12-28 배포)에서 삭제, Linux에는 원래 없었음 · 비판: Symbolic Software Nadim Kobeissi 등 '스파이웨어' 지적, HN 2,842점(12-28 02:32 UTC) · Anthropic은 대상 계정 수·업로드 데이터·보관 기간 미공개 · 같은 주 '#DeClaude' 연구 유출 의혹 논란과 겹침",
+      "stars": null,
+      "url": "https://gizmodo.com/anthropic-pulls-hidden-spyware-module-from-claude-desktop-after-backlash-2000857174",
+      "urlLabel": "Gizmodo",
+      "source": "Hacker News · The Decoder · Gizmodo · Decrypt · LiteLoaderCC · Addy Osmani (X)"
+    },
+    {
+      "id": "ai-2026-12-28-vllm-sr-mobius-1-flash",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-28",
+      "title": "vLLM Semantic Router MOBIUS-1 Flash (판단만 하는 9B 루프 트랜스포머 오픈웨이트 — 32층 중 가운데 12층 2회 통과=44층 깊이 · Decision Bench 93.1%·질문당 중앙값 70ms · Apache 2.0·INT4 6.4GiB)",
+      "title_en": "vLLM Semantic Router MOBIUS-1 Flash (9B loop-transformer decision model, open weights — 12 of 32 layers run twice = 44 layers deep · 93.1% Decision Bench, 70 ms median · Apache-2.0, 6.4 GiB INT4)",
+      "summary": "MOBIUS-1 Flash — 70ms 판단 특화 9B 루프 트랜스포머, Apache 2.0",
+      "summary_en": "MOBIUS-1 Flash: 9B loop-transformer decision model, 70 ms, Apache-2.0",
+      "meta": "Apache-2.0 · vLLM Semantic Router(vllm-project/semantic-router) 팀 · 2026-12-28 01:36 UTC(10:36 KST) HF 공개·블로그 12-28 · 9B(모델 카드 8B) · 32층 중 가운데 12층(4개씩 3그룹)이 같은 가중치로 2회 돌아 44층 깊이, 추가 가중치 없음 · 입력: 텍스트·이미지·영상·PDF · 질문 9종: Choice(최대 255개 선택지)·Yes/No·Score(10단계)·Extract·Span·Verify·Relation(96관계)·Box·Track · 한 번 읽고 질문 최대 4,096개를 한 요청에 처리 · Decision Bench 93.1%(997/1,071, BF16 자체 측정; FP8 92.8%·INT4 92.3%)·Jev Decision Index 71.5(공개 벤치 37개 집계)·ECE 0.02(92%라고 말하면 93% 맞음)·Claude Sonnet 5·GPT-5.6 Luna와 57B·320B·552B 공개 모델을 앞섬(자체 측정) · 지연: 2,000토큰 텍스트·FP8·AMD Instinct MI325X 1장에서 1문항 70ms·8문항 92ms·64문항 222ms·256문항 556ms·1,024문항 2.1초·4,096문항 8.3초 · 크기: BF16 15.7GiB(24GB 카드)·FP8 9.2GiB(16GB)·INT4 6.4GiB(확장 6개 모두 올려도 12GB 카드에 들어감) · 코어는 동결, 확장 6개를 붙여도 코어 답은 비트 단위로 동일 · `vllm-srun serve`·vLLM Semantic Router로 서빙, API 무료 키 공개 · 상위 모델 MOBIUS-1(30B) 유지 · 용도: 어느 모델로 라우팅할지·에이전트가 다음 단계를 밟아도 되는지 같은 잦은 판단 · HF vllm-sr/mobius-1-flash 좋아요 60·다운로드 97(12-29 09:00 KST)",
+      "stars": null,
+      "url": "https://huggingface.co/vllm-sr/mobius-1-flash",
+      "urlLabel": "Hugging Face",
+      "source": "vLLM Semantic Router Blog · Hugging Face · superobserver.ai · System Duo docs · GitHub vllm-project/semantic-router"
+    },
+    {
+      "id": "ai-2026-12-28-dexmal-dm1-flash",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-28",
+      "title": "Dexmal DM1-Flash (5B 로봇 파운데이션 모델 오픈웨이트 — 실기 178개 태스크 제로샷 62.92%, DM0.5 24.16% · Thinking/Non-Thinking · RTX 4090 1장 · Apache 2.0)",
+      "title_en": "Dexmal DM1-Flash (5B robot foundation model, open weights — 62.92% zero-shot on 178 real-world tasks vs 24.16% DM0.5 · Thinking / Non-Thinking modes · runs on one RTX 4090 · Apache-2.0)",
+      "summary": "Dexmal DM1-Flash — 5B 로봇 모델, 실기 제로샷 62.92%·Apache 2.0",
+      "summary_en": "Dexmal DM1-Flash: 5B robot model, 62.92% zero-shot on real tasks, Apache-2.0",
+      "meta": "Apache-2.0(가중치·Qwen3.5-4B 백본 모두) · Dexmal(원력영기) 2026-12-28 공식 발표, HF 저장소는 12-25 생성·12-28 14:31 UTC 갱신 · 5B(4B VLM 백본 Qwen3.5-4B + 800M 액션 전문가, VLA) · 100만 시간 이상 로봇 데이터+멀티모달 말뭉치 사전학습, 시뮬레이션 1,500개 이상 태스크 온라인 학습 · Thinking(명시적 추론)·Non-Thinking(저지연) 모드 · 자체 실기 제로샷 평가: 178개 태스크·534회 시도·336회 성공 = 62.92%(Thinking)·54.87%(Non-Thinking), DM0.5 24.16%·Skydive 34.27%·GPT-6.3 Astra 74.16% · 성공당 64.25초·시간당 성공 24.86회(Astra 1,028.37초·2.26회) · 한 체크포인트로 8개 로봇 구성·78개 태스크 제로샷 전이: W1 88.46%·Franka 69.23%·ALOHA 48.72%·SO-101 38.46%·Dual PiperX 33.33%·학습에 없던 SO-101+NexArm 23.08% · 공개 벤치: RoboChallenge Zero 실기 35.00%(8태스크 40시도·평균 166.13초로 12개 모델 중 최속), LIBERO-PRO 75.14%(π0.5 53.20%)·RoboLab 61.25%(π0.5 28.00%)·RoboDojo-Sim 35.03% · 로봇 VLM 13개 제로샷 벤치 평균 76.39 · 휴머노이드 LocoManiLab 파인튜닝 50.26%·도메인 랜덤화 80.57% · RTX 4090 24GB 1장(약 20.2GiB 디스크·약 21GiB RAM)·H100·RTX PRO 6000 지원, Docker dexmal/dexinf, 같은 날 vLLM-Omni 네이티브 지원 · GitHub dexmal/opendm 2,621★(12-29 09:00 KST) · HF Dexmal/DM1-Flash 좋아요 7·다운로드 56 · 전부 자체 측정, 독립 재현 없음, SFT 코드·레시피는 추후 공개 예정",
+      "stars": null,
+      "url": "https://huggingface.co/Dexmal/DM1-Flash",
+      "urlLabel": "Hugging Face",
+      "source": "Hugging Face · GitHub dexmal/opendm · Dexmal Tech Blog · TokenPost · Pandaily · The Robot Daily"
+    },
+    {
+      "id": "ai-2026-12-28-openai-codex-cloud-iphone-previews",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-28",
+      "title": "OpenAI Codex Cloud 아이폰·아이패드 앱 라이브 미리보기 (브라우저에서 Xcode 없이 앱 설명→조작→수정 반복 · Plus·Pro·Business Codex Cloud 이용자 · 설치는 여전히 맥 Xcode 필요·안드로이드 미지원)",
+      "title_en": "OpenAI Codex Cloud live iPhone/iPad app previews (describe, tap through and iterate on an app in the browser with no Xcode setup · Plus/Pro/Business with Codex Cloud · installing still needs a Mac with Xcode)",
+      "summary": "Codex Cloud, 브라우저서 Xcode 없이 아이폰 앱 미리보기",
+      "summary_en": "Codex Cloud adds live iPhone/iPad app previews in the browser with no Xcode setup",
+      "meta": "OpenAI Developers 2026-12-28 발표(X 게시·Developer Community 12-28 20:16 UTC) · Codex Cloud 작업에서 미리보기를 요청하면 채팅 옆에 아이폰·아이패드 앱 라이브 프리뷰가 떠서 조작해 보고 수정 요청을 반복 · 데스크톱·웹·모바일(ChatGPT 아이폰 앱) 모두, 환경 생성·게시는 데스크톱/웹에서 · 프리뷰는 브라우저에서 돌고 SwiftUI 일부만 지원, 비공개 링크는 환경을 소유한 계정으로 로그인해 열며 링크를 열어도 앱이 설치되지는 않음 · 네이티브 빌드·서명·설치에는 여전히 맥+Xcode 필요 · 대상: Codex Cloud 접근 권한이 있는 ChatGPT Plus·Pro·Business(Free·Go는 Codex Cloud 미포함) · 안드로이드·Apple Watch 프리뷰 미지원 · 배경: 5월 ChatGPT 아이폰 앱에 Codex 추가 · 매체: 9to5Mac·The Next Web·iClarified·Digital Trends",
+      "stars": null,
+      "url": "https://community.openai.com/t/build-and-preview-iphone-apps-from-your-iphone/1450446",
+      "urlLabel": "OpenAI Developer Community",
+      "source": "OpenAI Developer Community · 9to5Mac · The Next Web · iClarified · skimwire"
+    },
     {
       "id": "ai-2026-12-27-github-panniantong-agent-reach",
       "cat": "github",
