@@ -599,9 +599,14 @@ async fn run_turn_body(
     // keep the base limits.
     let research_turn = request.tools_enabled && request.tools_execution_enabled
         && super::web_research::research_topic(&request.input);
+    let assistant_turn = request.tools_enabled && request.tools_execution_enabled
+        && super::web_research::assistant_topic(&request.input);
     let decision_limits=intelligence.execution_limits(MAX_ROUNDS,MAX_TOOL_CALLS);
     let mut max_rounds=if request.direct_chat { 1 } else {
-        super::web_research::research_rounds(decision_limits.max_rounds,&request.input)
+        super::web_research::assistant_rounds(
+            super::web_research::research_rounds(decision_limits.max_rounds,&request.input),
+            &request.input,
+        )
     };
     if let Some(limit)=session["nativeSdkMaxRounds"].as_u64(){
         let used=state.store.sdk_used_model_calls(session_id,execution_id)?;
@@ -610,7 +615,8 @@ async fn run_turn_body(
         max_rounds=if request.direct_chat { 1 } else { remaining as usize };
     }
     let max_tools=if request.direct_chat { 0 } else { decision_limits.max_tools };
-    let elapsed_limit=elapsed_limit_for(&session);
+    let mut elapsed_limit=elapsed_limit_for(&session);
+    if assistant_turn { elapsed_limit=elapsed_limit.max(Duration::from_secs(1200)); }
     let simple_creation_target = if !session[crate::fields::identity::ROOM_ID].is_string() {
         simple_file_creation(state,&request.input,&acceptance)
     } else {None};
@@ -1119,7 +1125,7 @@ async fn run_turn_body(
     let max_tokens=initial_token_budget(
         super::room_context::input_estimate(&messages,&tool_definitions) as u64,
         provider.max_output_tokens,metrics.lock().unwrap().tokens,
-    ) + if research_turn { 48_000 } else { 0 };
+    ) + if assistant_turn { 96_000 } else if research_turn { 48_000 } else { 0 };
     let model_config = json!({
         "providerId": provider.id,
         "providerName": provider.name,

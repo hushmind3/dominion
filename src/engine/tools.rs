@@ -137,7 +137,7 @@ pub fn definitions() -> Vec<Value> {
             "key": text("Key to press: Enter, Escape, Tab, Backspace, Delete, Home, End, PageUp, PageDown, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Space"),
             "modifiers": json!({"type": "array", "maxItems": 4, "items": {"type": "string", "enum": ["ctrl", "alt", "shift", "meta"]}, "description": "Keys held while pressing, e.g. [\"ctrl\"] for ctrl+a"})
         }), vec!["action"])),
-        tool("browser_login", "사이트 로그인·회원가입·본인 인증이 필요할 때 사용자에게 보이는 Chrome 창을 열고, 사용자가 로그인·가입·인증을 마칠 때까지 기다립니다. 완료되면 열린 로그인 세션(쿠키 유지) 그대로 브라우저 도구로 계속 작업할 수 있습니다. 제출·결제 같은 민감한 동작은 별도 승인을 받으십시오. (approval required)", object(json!({
+        tool("browser_login", "사이트 로그인·회원가입·본인 인증이 필요할 때 사용자에게 보이는 Chrome 창을 열고, 사용자가 로그인·가입·인증을 마칠 때까지 기다립니다. 완료되면 같은 로그인 세션 그대로 원래 요청의 남은 작업을 즉시 계속 수행하십시오. 로그인 완료만으로 멈추거나 다음 행동을 되묻지 마십시오. 제출·결제 같은 민감한 동작은 별도 승인을 받으십시오. (approval required)", object(json!({
             "url": text("로그인·회원가입을 시작할 웹페이지 주소 (http/https)"),
             "reason": text("사용자에게 보여 줄 간단한 요청 이유 (예: 네이버 로그인이 필요합니다)")
         }), vec!["url"])),

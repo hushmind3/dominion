@@ -64,9 +64,37 @@ pub(super) fn research_topic(text: &str) -> bool {
         .iter().any(|term| lower.contains(term))
 }
 
+/// Personal-assistant and real-world computer-use tasks (login, signup,
+/// email, calendar, bookings, web forms) take many small tool steps. Give
+/// them a persistent allowance similar to Pickle-style "keep going until it
+/// is done", while ordinary tasks keep the base budget.
+pub(super) const ASSISTANT_ROUNDS: usize = super::MAX_ROUNDS * 2;
+
+pub(super) fn assistant_topic(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    ["로그인","회원가입","가입","인증","예약","예매","주문","결제","구매","쇼핑",
+     "메일","이메일","일정","캘린더","리마인더","브라우저","웹사이트","홈페이지",
+     "신청","양식","설문","환불","취소","고객센터","문의","전화",
+     "login","sign up","signup","booking","reserve","order","purchase","checkout",
+     "email","calendar","reminder","browser","website","form","apply","refund"]
+        .iter().any(|term| lower.contains(term))
+}
+
+pub(super) fn assistant_rounds(base: usize, text: &str) -> usize {
+    if assistant_topic(text) { base.max(ASSISTANT_ROUNDS) } else { base }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn personal_assistant_tasks_get_persistent_rounds() {
+        assert_eq!(assistant_rounds(8, "네이버에 회원가입하고 메일을 보내줘"), 16);
+        assert_eq!(assistant_rounds(8, "이 파일 오류 고쳐줘"), 8);
+        assert_eq!(assistant_rounds(20, "로그인해줘"), 20);
+        assert!(assistant_topic("항공권 예매하고 일정에 추가해줘"));
+        assert!(!assistant_topic("러스트 빌드 오류 고쳐줘"));
+    }
     #[test]
     fn research_turns_get_more_model_rounds_than_ordinary_work() {
         assert_eq!(research_rounds(8, "이 파일 오류 고쳐줘"), 8);

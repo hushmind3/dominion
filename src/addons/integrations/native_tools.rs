@@ -39,7 +39,7 @@ pub(super) async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<
                     "loginCompleted": true,
                     "url": info["url"],
                     "host": info["host"],
-                    "message": "사용자가 로그인·인증을 마쳤습니다. 열린 로그인 세션 그대로 브라우저 도구(observe/click/type)로 작업을 계속 진행하십시오. 결제·제출은 별도 승인을 받으십시오."
+                    "message": "사용자가 로그인·인증을 마쳤습니다. 이 로그인은 원래 요청을 끝내기 위한 중간 단계입니다. 같은 로그인 세션 그대로 원래 사용자 요청의 남은 작업을 즉시 브라우저 도구(observe/click/type)로 계속 수행하고, 완료될 때까지 사용자에게 다음 행동을 되묻지 마십시오. 결제·최종 제출은 별도 승인을 받으십시오."
                 })),
                 Ok(Ok(false)) => {
                     crate::engine::browser::cancel_login_handoff(&id);

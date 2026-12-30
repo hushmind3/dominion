@@ -481,3 +481,7 @@ DuckDuckGo가 캡차/이상 트래픽으로 막으면 10분 동안 그 두 경�
 ## 자연어 로그인 창 인계 (`browser_login`, 2026-12-30)
 
 로그인·회원가입·본인 인증이 필요한 사이트에서 모델은 `browser_login(url, reason?)` 도구를 사용합니다. 도구는 관리형 영구 프로필을 **보이는 Chrome 창**으로 열어 해당 주소를 띄우고, 웹 UI에 로그인 안내 팝업(`/api/browser/login`)을 표시한 채 사용자가 완료 또는 취소를 누를 때까지 기다립니다. 완료되면 같은 로그인 세션(쿠키 유지) 그대로 같은 턴에서 `browser_control` 작업을 이어가고, 취소·시간 초과는 명시적 오류로 돌려줍니다. 비밀번호·인증 코드는 열린 브라우저 창에서만 입력되며 모델·도구 결과·로그에 전달되지 않습니다. 결제·최종 제출은 기존 승인 경계를 그대로 거칩니다. 회귀 검사는 `login_handoff_validates_urls_and_resolves_exactly_once`, `mail_and_site_vault_queries_advertise_their_personal_tools`, `site_login_and_email_settings_never_return_plaintext_secrets`에 있습니다.
+
+## 오래 걸리는 비서 작업의 지속 실행 (2026-12-30)
+
+로그인·회원가입·메일·일정·예약·주문·브라우저·양식 같은 실제 비서 작업에는 기본 8회차 대신 16회차, 새 작업 토큰 허용량 96,000, 최대 실행 시간 20분을 적용합니다. 일반 파일·코드 작업은 기존 8회차·10분을 유지합니다. 로그인 인계 완료 후에는 “이제 무엇을 할까요?”라고 되묻지 않고 원래 요청의 남은 단계를 같은 턴에서 계속 수행하도록 시스템 지침과 `browser_login` 결과 문구를 강화했습니다. 회귀 검사는 `personal_assistant_tasks_get_persistent_rounds`와 기존 8/12회차 E2E 계약으로 확인합니다.
