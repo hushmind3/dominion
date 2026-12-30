@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-29T09:08:00+09:00",
-  "checkedWindow": "2026-12-02 ~ 12-29 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타·좋아요 수는 GitHub API·Hugging Face API로 확인한 값으로 마지막을 2026-12-29 09:08 KST에 조회했습니다(이번 갱신은 2026-12-29 09:08 KST 기준, 신규 5건 — Sand AI MAGI-2 오픈웨이트, Anthropic Claude Desktop 'Umber Finch' 모듈 제거 프론티어, vLLM Semantic Router MOBIUS-1 Flash 오픈웨이트, Dexmal DM1-Flash 오픈웨이트, OpenAI Codex Cloud 아이폰·아이패드 미리보기 툴·플러그인 추가). 직전 12-28 09:08 KST 회차 이후 새로 공개되거나 부상한 소식 중 굵직한 5건만 더했습니다: Sand AI는 12-28 15:57 UTC(12-29 00:57 KST) Hugging Face에 MAGI-2(482B·토큰당 약 27B 활성) 기본 가중치를 올리고 14:07 UTC에 GitHub에 PyTorch 추론 코드를 열었습니다 — 영상과 44.1kHz 스테레오 소리를 한 번에 540p/720p·16스텝으로 만드는 모델로, BF16 가중치만 965GB에 추론에 약 240GB GPU 8장이 필요하고, 라이선스는 비상업 무료·상업은 별도 서면 계약(MAGI Model Community License v1.0)이라 8월 Preview(Apache 2.0)와 다릅니다. Anthropic은 12-28(월요일) Claude Desktop 20.3155.2에서 암호화된 숨은 기기 점검 모듈 'Umber Finch'를 삭제했습니다 — LiteLoaderCC 개발자가 성탄절에 Windows 클라이언트를 뜯어 오프라인 실행에서 시스템 쿼리 153개·136필드(TPM 키·백신·BitLocker·포트·5초 키보드/마우스 활동 등)를 확인했고, Anthropic 엔지니어 Addy Osmani가 12-27 X에 계정 팜·재판매 탐지용 테스트였고 대화는 읽지 않았으며 껐다고 확인한 뒤입니다(HN 2,842점). vLLM Semantic Router 팀은 12-28 MOBIUS-1 Flash(Apache-2.0, 9B)를 공개했습니다 — 32층 중 가운데 12층을 두 번 돌려 44층 깊이를 내는 루프 트랜스포머로, Decision Bench 93.1%·질문당 중앙값 70ms(FP8·MI325X)를 자체 측정했고, INT4 6.4GiB로 12GB 카드에서 돌며 한 요청에 4,096개 질문까지 처리합니다. Dexmal은 12-28 DM1-Flash(5B 로봇 파운데이션 모델, Apache-2.0, Qwen3.5-4B 기반)를 오픈소스로 공개했습니다 — 178개 실기 태스크 제로샷 62.92%(DM0.5 24.16%), Thinking·Non-Thinking 모드, RTX 4090 1장에서 돌고, 같은 날 vLLM-Omni가 네이티브 지원을 추가했습니다. OpenAI는 12-28 Codex Cloud에 아이폰·아이패드 앱 라이브 미리보기를 추가했습니다 — Plus·Pro·Business의 Codex Cloud 이용자가 브라우저에서 Xcode 없이 앱을 설명·조작·수정할 수 있고, 네이티브 빌드·서명·설치는 여전히 맥 Xcode가 필요합니다. 제외한 항목: Gemini 암호해독 가드레일(12-27 기등록)·Ling-3.3-flash(12-25 기등록)·GLM-5.4(12-24 기등록)·Hy4.1 flash(12-24 기등록)·Kimi K3.2 Flash API(12-22 기등록)·GPT-6.2 Cyber(12-21 기등록)·DeepSeek Harness v0.4.0-rc.1(12-27 기등록)·NVIDIA Nemotron-Labs Cascade-3(12-18 기등록) 같은 기등록·재보도, LLM-jp-4.2-8b-thinking(12-25 발표)·vLLM v0.36.0(12-25 릴리스)·Telegram TinyASR(HF 12-17 공개·12-28 확산 보도)·Meta Stem Fission(12-24 공개)처럼 직전 회차 이전 공개분, sci-llm-jp-4-8b-thinking(LLM-jp/NII 학술 특화 8B)·inclusionAI DT-OCR-1.0(0.8B 문서 OCR·OmniDocBench 97.83)·inclusionAI Duo 1.2(전이중 대화)·Cohere Labs Transcribe 2·NVIDIA C-RADIOv5·Jais-ASR처럼 규모·화제성이 작은 모델, GitHub 트렌딩의 agent-sprite-forge·Thysrael/Horizon·Moltskin-Browser·MinerU·linkedin-skills(기존·계속 제외)·lusor-ai/lusor·thisnick/agent-wechat(기존 레포·당일 상승폭 소폭)·Lavenderbytreat/Lossless-Scaling-Desktop·kathaleenprahm 3종·farrashaykar/not-just-x(신생 스팸·비AI·소규모)·zhinea/tinydroid(비AI)·google/or-tools·NVIDIA/warp(비AI·기존), Geoffrey Hinton의 오픈웨이트 금지 촉구(발언·정책 논평)·트럼프 칩 수출법·중국 AI법 초안 심의·Mistral Vibe 샌드박스 침해·싱가포르 Megaspeed 기소(정책·보안 사고), '#DeClaude' 연구 유출·계정 정지 의혹과 Claude Opus 5.6 데이터 임의 수정 불만(미검증 주장), AWS Bedrock Managed Agents for OpenAI 프리뷰·FastAPI MCP 지원·Google Antigravity 앱 배포(소규모 제품 업데이트)은 넣지 않았습니다. 모델 성능 수치는 각 발표자 자체 측정이 많아 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "generatedAt": "2026-12-30T09:05:00+09:00",
+  "checkedWindow": "2026-12-02 ~ 12-30 KST",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타·좋아요 수는 GitHub API·Hugging Face API로 확인한 값으로 마지막을 2026-12-30 09:05 KST에 조회했습니다(이번 갱신은 2026-12-30 09:05 KST 기준, 신규 5건 — Google Gemini 4 코드 탈취 프론티어, OpenBMB MiniCPM-o 5.5 오픈웨이트, inclusionAI LLaDA3.0-Live 오픈웨이트, 카카오 하츠 CBT 툴·플러그인, 0x0funky/agent-sprite-forge GitHub 급상승 추가). 직전 12-29 09:08 KST 회차 이후 새로 공개되거나 부상한 소식 중 굵직한 5건만 더했습니다: Google은 12-29 09:00 ET(14:00 UTC) 블로그와 Alphabet SEC 8-K로, 12-24~25 직원 자격 증명 취약점을 악용한 공격자가 Gemini 모델을 호스팅하던 독립 클라우드 테스트 환경에 침입해 널리 제공 중인 Gemini 4 Hydrogen·Gemini 4 Carbon 두 모델의 코드 사본을 가져갔다고 밝혔습니다 — 접근은 차단됐고 모델 변조·고객/사용자/학습 데이터 접근·미공개 차세대 모델 접근 징후는 없다며 법 집행기관과 수사 중이지만 유출 분량과 가중치 접근 여부는 공개하지 않았습니다. OpenBMB(칭화대 THUNLP·ModelBest)는 12-29 MiniCPM-o 5.5(Apache-2.0, 35B-A3B)를 오픈소스로 공개했습니다 — 라이브 영상·음성을 보면서 말하고 추론하며 도구까지 호출하는 '네이티브 전이중 옴니모달 에이전트 모델'을 표방하고, Omni-StreamingEval 76.6·FDB v1.5 86.4·FDB v3 60.0(자체 측정), LES 2.0로 메모리 7.58GiB·M4 iPad 로컬 실시간 구동, BF16·GGUF·GPTQ·AWQ와 vLLM·SGLang·llama.cpp 데이0 지원을 내놨습니다. Ant Group inclusionAI는 12-29 LLaDA3.0-Live(Apache-2.0) 가중치를 올렸습니다 — 7.9B MoE Thinker(1.3B 활성)와 24kHz Talker로 말하면서 듣는 전이중 음성 모델을 만들었고, Artificial Analysis 대화 역학 94.3/100·끼어들기 후 정지 600ms·재응답 990ms·FDB v3 53.0% Pass@1(오픈소스 최고, 자체 측정)이며 목소리로 Agent-Venus 데스크톱 작업을 중간에 수정하는 데모를 공개했습니다. 카카오는 12-29 오후 카카오톡 기반 AI 에이전트 '하츠(Hearts)'의 비공개 베타를 시작했습니다 — 자체 옴니모달 모델 '카나나-오' 기반으로 두 손가락 스와이프로 불러 메시지 전송·대화 요약·송금·선물·일정·파일 검색을 돕고, 되돌리기 어려운 작업은 확인을 거치며, 2027 상반기 정식 출시 전 이르면 1월 초 '브라우저 유즈' 기능을 실험실로 시범 공개합니다. GitHub Trending 1위 0x0funky/agent-sprite-forge(MIT)는 Claude Code·Codex·Grok·Antigravity에서 API 키 없이 2D 게임 아트·스프라이트·맵·플레이 가능한 HTML 게임까지 만드는 에이전트 스킬 5종으로 12,967★·오늘 +2,086★를 얻고 12-29 v1.2.0·v1.2.1을 냈습니다. 제외한 항목: xAI Grok 4.8 비공개 베타(머스크 X 게시 'SpaceX·Tesla·신뢰 파트너 내부 테스트'뿐 — 공개 일정·모델 카드·벤치 없음, 1.8T 루프·Codebench v5 주장 미검증), inclusionAI Duo 1.2(전이중 월드모델·가중치 12-28 예정·좋아요 14로 이번 회차 LLaDA3.0-Live·MiniCPM-o 5.5와 주제 겹침·규모 작음), Speridlabs Mundus Dev(25GB급 GPU 3D 월드 모델·커스텀 라이선스), OpenMOSS ETA-RL-27B·Simeron Marlin-4B/9B·Ant DT-OCR-1.0(0.8B)·Cohere Transcribe 2·Higgsfield MAGI-2 Pro(오픈웨이트 예고만)·Supermemory learner-1, 미 하원 2/9 AI CEO 청문회 발표·Moore Threads S6000/T1000 칩·10만 GPU 클러스터 계획·한국 휴머노이드 로봇 안전 가이드·DeepSeek 이미지 검색 API(정책·산업·소규모 제품 업데이트), Google의 12월 AI 결산 글(Helium·Titanium·Nano Banana 3·Lyria 4·Gemini Live Duplex 1 재보도), Ling-3.3-flash(12-25 기등록·tao.media 12-29 재보도)·Kimi K3.2 Flash API(12-22 기등록)·Sand AI MAGI-2(12-28 기등록), GitHub 트렌딩의 BitterSecurity/Decepticon(12-16 기등록)·Panniantong/Agent-Reach(12-27 기등록)·mattpocock/skills(12-19 기등록)·NousResearch/hermes-agent(12-14 기등록)·thisnick/agent-wechat(기존 레포·5,107★·상승 이어감)·Thysrael/Horizon(23,745★·개인 뉴스 레이더·전일 제외 유지)·andrew-babo/gflow4ai(2,064★·규모 작음)·shinyobjectz/raea(7,749★·오늘 +295★)·infiniflow/ragflow·HeyPuter/everything·pbakaus/impeccable(기존·비신규)은 넣지 않았습니다. 모델 성능 수치는 각 발표자 자체 측정이 많아 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -1279,9 +1279,199 @@
       "name": "The Next Web",
       "url": "https://thenextweb.com/news/openai-codex-cloud-iphone-apps-without-xcode",
       "note": "Codex Cloud 아이폰 앱 미리보기 보도(12-28 13:32 UTC)"
+    },
+    {
+      "name": "Google Blog",
+      "url": "https://blog.google/innovation-and-ai/technology/safety-security/unauthorized-exfiltration-testing-environment/",
+      "note": "Unauthorized exfiltration from a testing environment — Heather Adkins·Chris Betz, 12-29 14:00 UTC(09:00 ET), 12-24~25 독립 클라우드 테스트 환경 침입·Gemini 4 Hydrogen/Carbon 코드 사본"
+    },
+    {
+      "name": "CNBC",
+      "url": "https://www.cnbc.com/2026/12/29/google-says-attacker-stole-code-of-gemini-ai-models-in-cyber-breach.html",
+      "note": "Alphabet SEC 8-K 제출·Gemini 4 두 모델 코드 탈취 보도(12-29 11:11 ET)"
+    },
+    {
+      "name": "The Verge",
+      "url": "https://www.theverge.com/tech/1063227/google-says-a-hacker-stole-code-from-its-ai-testing-environment",
+      "note": "Google 해커 침입 보도(12-29 14:45 UTC)"
+    },
+    {
+      "name": "BleepingComputer",
+      "url": "https://www.bleepingcomputer.com/news/security/google-confirms-hackers-stole-gemini-4-ai-model-code-in-breach/",
+      "note": "8-K·취약점·유출 분량·가중치/AI 도구 사용 여부 미공개(12-29)"
+    },
+    {
+      "name": "The Record",
+      "url": "https://therecord.media/google-gemini-cyberattack-ai",
+      "note": "Gemini 4 Hydrogen·Carbon은 11월 공개 모델·직원 자격 증명 취약점(12-29)"
+    },
+    {
+      "name": "The Register",
+      "url": "https://www.theregister.com/cyber-crime/2026/12/29/google-cries-thief-as-attacker-steals-code-from-two-ai-models/5318581",
+      "note": "가중치 접근 여부 미공개·증류와 구분(12-29 23:24 UTC)"
+    },
+    {
+      "name": "superobserver.ai",
+      "url": "https://superobserver.ai/digest/digest-2026-12-29/",
+      "note": "12-29 다이제스트 — Gemini 4 코드 유출 1번 항목, X 24시간 980포스트(Techmeme 집계)"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/openbmb/MiniCPM-o-5_5",
+      "note": "MiniCPM-o 5.5 모델 카드 — 12-28 07:14 UTC 생성·12-29 17:09 UTC 갱신, 35.94B BF16 71.9GB, Apache-2.0, 좋아요 268·다운로드 43(12-30 09:05 KST)"
+    },
+    {
+      "name": "OpenBMB",
+      "url": "https://openbmb.cn/en/model/minicpm-o-5-5",
+      "note": "MiniCPM-o 5.5 공식 발표 — OmniAgent-Flow·DuFlex·CPM-o Desktop·LES 2.0·FDB v1.5 86.4·M4 iPad(12-29)"
+    },
+    {
+      "name": "GitHub OpenBMB/MiniCPM-o",
+      "url": "https://github.com/OpenBMB/MiniCPM-o",
+      "note": "MiniCPM-o 저장소 — News 2026-12-29 오픈소스, 27,507★·2,158포크·Apache-2.0(12-30 09:05 KST), 12-23 API 공개"
+    },
+    {
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/inclusionAI/LLaDA3.0-Live",
+      "note": "LLaDA3.0-Live 모델 카드 — 12-28 14:18 UTC 생성·12-29 17:06 UTC 갱신, Apache-2.0, 7.9B MoE Thinker(1.3B 활성)·24kHz Talker, 좋아요 96(12-30 09:05 KST)"
+    },
+    {
+      "name": "inclusionAI Blog",
+      "url": "https://www.inclusion-ai.org/LLaDA-Research/blog/llada3-live/",
+      "note": "LLaDA3.0-Live 공개 글(12-28) — 전이중 대화·Agent-Venus 데스크톱 음성 수정·방언 성공률 58.4%"
+    },
+    {
+      "name": "arXiv",
+      "url": "https://arxiv.org/abs/2612.44721",
+      "note": "LLaDA3.0-Live 기술 보고서(12-28) — 94.3 대화 역학·600ms 정지·990ms 재응답·FDB v3 53.0%·2.63토큰/전방 패스"
+    },
+    {
+      "name": "GitHub inclusionAI/LLaDA3.0-Live",
+      "url": "https://github.com/inclusionAI/LLaDA3.0-Live",
+      "note": "LLaDA3.0-Live 저장소 — Apache-2.0, 99★·8포크·12-23 생성·12-29 07:58 UTC 푸시(12-30 09:05 KST)"
+    },
+    {
+      "name": "ModelScope",
+      "url": "https://modelscope.cn/models/inclusionAI/LLaDA3.0-Live",
+      "note": "ModelScope 공지 — 12-29 6:18 AM ET(20:18 KST) LLaDA3.0-Live 오픈소스"
+    },
+    {
+      "name": "연합뉴스",
+      "url": "https://www.yna.co.kr/view/AKR20261229089551017",
+      "note": "카카오 '하츠' CBT 종합 — 12-29 18:12, 카나나-오·브라우저 유즈 1월 초 시범·AI 전화 상반기·2027 상반기 정식 출시"
+    },
+    {
+      "name": "ZDNet Korea",
+      "url": "https://zdnet.co.kr/view/?no=20261229182654",
+      "note": "하츠 CBT 보도 — 12-29 18:28, 카카오톡 AI 레이어·카나나-오·중요 작업 확인 절차"
+    },
+    {
+      "name": "뉴스1",
+      "url": "https://www.news1.kr/it-science/internet-platform/6402199",
+      "note": "하츠 CBT 시작·1월 초 에이전트 기능 공개(12-29 18:06), 17:45 KST부터 초대장 발송·죠르디 교체(Nate)"
+    },
+    {
+      "name": "전자신문",
+      "url": "https://www.etnews.com/20261229000451",
+      "note": "카카오 통합 AI '하츠' 출격 — CBT 기능 6종·카나나 인 카카오톡·칸바스 통합(12-29 18:00)"
+    },
+    {
+      "name": "Kakao Hearts",
+      "url": "https://hearts.kakao.com/",
+      "note": "하츠 공식 페이지 — 사전신청·기능 소개·두 손가락 제스처·12월 29일 CBT 안내"
+    },
+    {
+      "name": "GitHub API",
+      "url": "https://api.github.com/repos/0x0funky/agent-sprite-forge",
+      "note": "agent-sprite-forge 12,967★·1,071포크·MIT·2026-04-23 생성·12-29 21:19 UTC 푸시(12-30 09:05 KST 조회)"
+    },
+    {
+      "name": "GitHub 0x0funky/agent-sprite-forge",
+      "url": "https://github.com/0x0funky/agent-sprite-forge",
+      "note": "README — 스킬 5종·Aseprite/Godot/Tiled/LDtk/WebM/HTML 출력·API 키 불필요·한국어 포함 7개 언어"
+    },
+    {
+      "name": "GitHub Releases agent-sprite-forge",
+      "url": "https://github.com/0x0funky/agent-sprite-forge/releases",
+      "note": "v1.2.0(12-29 18:39 UTC)·v1.2.1(12-29 21:19 UTC) — 9명 기여 21개 개선·3,015장 재현 검증"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-29-google-gemini-4-code-theft",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-29",
+      "title": "Google, 크리스마스에 Gemini 4 Hydrogen·Carbon 코드 탈취당해 (12-24~25 독립 클라우드 테스트 환경 침입 — 직원 자격 증명 취약점 악용 · Alphabet SEC 8-K 제출 · 모델 변조·고객/학습 데이터 접근 징후 없음 · 미공개 차세대 모델은 무관 · 유출 분량·가중치 접근 여부 미공개)",
+      "title_en": "Google says attacker stole code of Gemini 4 Hydrogen and Gemini 4 Carbon (Dec 24–25 intrusion into a standalone cloud testing environment via an employee-credential flaw · Alphabet SEC 8-K · no sign of model tampering or customer/training data access · unreleased models untouched · scope of code stolen undisclosed)",
+      "summary": "구글, 크리스마스에 Gemini 4 두 모델 코드 탈취당해",
+      "summary_en": "Google: attacker stole Gemini 4 Hydrogen and Carbon code over Christmas",
+      "meta": "프론티어 랩 보안 사고 · Google 보안팀 Heather Adkins(VP, Security Engineering)·Chris Betz(CISO, Google Cloud) 이름으로 12-29 09:00 ET(14:00 UTC) 블로그 공개, 같은 날 Alphabet이 SEC 8-K 제출 · 12-24~25 이틀간 Gemini 모델을 호스팅하던 독립 클라우드 테스트 환경에 외부 침입 — 공격자는 직원 자격 증명(employee credential) 관련 취약점을 악용해 널리 제공 중인 두 모델 버전 Gemini 4 Hydrogen과 Gemini 4 Carbon의 코드 사본을 확보 · 보안팀이 테스트 환경 접근 차단 · 모델 변조·내부자 개입·고객/사용자/학습 데이터 무단 접근 징후 없음, 미공개 차세대 모델 포함 다른 모델 접근 징후도 없음, 제품·운영 정상 · 수사 위해 법 집행기관과 협력 · 취약점 내용·유출 코드 분량·가중치 접근 여부·AI 해킹 도구 사용 여부는 미공개(The Register·BleepingComputer) · 배경으로 'Google과 다른 AI 기업들의 모델 코드에 접근·증류·유출 시도가 다수 있었다'며 자동 탐지·안티 디스틸레이션 샘플링·신속한 계정 제재·SAIF 계층 통제로 대응한다고 설명 · 두 모델은 모두 11월 공개된 모델(The Record) · 보도: CNBC·The Verge·BleepingComputer·The Record·The Register, superobserver 12-29 다이제스트 1번 항목·X 24시간 980포스트(Techmeme 집계)",
+      "stars": null,
+      "url": "https://blog.google/innovation-and-ai/technology/safety-security/unauthorized-exfiltration-testing-environment/",
+      "urlLabel": "Google Blog",
+      "source": "Google Blog · Alphabet SEC 8-K · CNBC · The Verge · BleepingComputer · The Record · The Register · superobserver.ai"
+    },
+    {
+      "id": "ai-2026-12-29-openbmb-minicpm-o-5-5",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-29",
+      "title": "OpenBMB MiniCPM-o 5.5 오픈웨이트 (35B-A3B 전이중 옴니모달 에이전트 모델 — 보고·듣고·말하며 도구 호출 동시에 · Omni-StreamingEval 76.6·FDB v1.5 86.4·FDB v3 60.0 · Apache 2.0 · M4 iPad 실시간·메모리 7.58GiB)",
+      "title_en": "OpenBMB MiniCPM-o 5.5 open weights (35B-A3B full-duplex omni-modal agent — watches, listens and speaks while calling tools · Omni-StreamingEval 76.6, FDB v1.5 86.4, FDB v3 60.0 · Apache-2.0 · real-time on an M4 iPad at 7.58 GiB)",
+      "summary": "MiniCPM-o 5.5 — 보고·듣고·말하며 도구 호출하는 35B 오픈웨이트",
+      "summary_en": "MiniCPM-o 5.5: 35B-A3B full-duplex omni agent, Apache-2.0",
+      "meta": "Apache-2.0 · OpenBMB(칭화대 THUNLP·ModelBest) 12-29 오픈소스 공개 — API·공식 플랫폼은 12-23 먼저 공개, 가중치는 12-29 10:14 ET(12-30 00:14 KST) X 공지 · HF openbmb/MiniCPM-o-5_5 12-28 07:14 UTC 생성·12-29 17:09 UTC 갱신, BF16 35.94B 파라미터(약 71.9GB), 좋아요 268·다운로드 43(12-30 09:05 KST), GGUF 체크포인트 좋아요 63 · HF에는 BF16·GGUF·GPTQ·AWQ + VL 전용 드래프트 DSpark · 35B-A3B MoE, 스스로 '세계 최초 네이티브 전이중 옴니모달 에이전트 모델'이라 소개 · OmniAgent-Flow: 시분할 멀티플렉싱(TDM)으로 라이브 영상·음성 인지, 발화, 가변 길이 추론, 도구 실행을 한 타임라인에 인터리브 — 도구가 도는 동안에도 장면을 보고 대화하며 사용자 끼어들기·의도 변경에 즉시 적응 · DuFlex: 멀티모달 컨텍스트 스트림·행동 프롬프트·도구 스키마로 무엇을 감시하고 언제 말하거나 조용히 행동할지·음성/구조화 UI 출력을 하네스에서 직접 지정 · CPM-o Desktop·AgentBus로 Codex·Claude Code 같은 백그라운드 에이전트에 장기 작업 위임·수정·취소 · 자체 벤치: Omni-StreamingEval 76.6, FDB v1.5 86.4, FDB v3 60.0 — 100B 미만 옴니모달 SOTA 주장(Doubao-Seed-Realtime-1.0 61.5·GPT-Live-1 80.1·Gemini 4 Live 59.0과 각 벤치 비교) · LES 2.0(Lookahead Expert Scheduling 2.0)로 메모리 42.4→7.58GiB(-82%)·P95 프레임 결정 지연 2.28→0.88초, M4 iPad에서 로컬 실시간 전이중 구동 · 데이0 하드웨어: Huawei Ascend·Intel·MetaX·Houmo AI, FlagOS · vLLM·vLLM-Omni·SGLang-Omni·llama.cpp·llama.cpp-omni 즉시 지원 · GitHub OpenBMB/MiniCPM-o 27,507★·2,158포크·Apache-2.0(12-30 09:05 KST) · 전부 자체 측정, 독립 재현 없음",
+      "stars": null,
+      "url": "https://huggingface.co/openbmb/MiniCPM-o-5_5",
+      "urlLabel": "Hugging Face",
+      "source": "OpenBMB · Hugging Face · GitHub OpenBMB/MiniCPM-o · superobserver.ai"
+    },
+    {
+      "id": "ai-2026-12-29-inclusionai-llada3-live",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-29",
+      "title": "inclusionAI LLaDA3.0-Live 오픈웨이트 (말하면서 듣는 전이중 음성 모델 — 7.9B MoE Thinker·1.3B 활성 + 24kHz Talker · 대화 역학 94.3·끼어들기 정지 600ms·재응답 990ms · FDB v3 53.0% · Apache 2.0 · Agent-Venus 데스크톱 음성 조종)",
+      "title_en": "inclusionAI LLaDA3.0-Live open weights (full-duplex speech-to-speech — 7.9B MoE Thinker with 1.3B active plus 24 kHz Talker · 94.3 conversational dynamics, 600 ms stop, 990 ms resume · FDB v3 53.0% · Apache-2.0 · voice control of Agent-Venus on desktop)",
+      "summary": "LLaDA3.0-Live — 말하면서 듣는 7.9B 전이중 음성 모델, Apache 2.0",
+      "summary_en": "LLaDA3.0-Live: full-duplex speech model that listens while it speaks, Apache-2.0",
+      "meta": "Apache 2.0(저장소·추론 코드, thinker/LICENSE-APACHE-2.0) · Ant Group inclusionAI·AntAfu·Venus Team · arXiv:2612.44721(12-28), 블로그 12-28, HF inclusionAI/LLaDA3.0-Live 12-28 14:18 UTC 생성(23:18 KST)·12-29 17:06 UTC 갱신, 좋아요 96(12-30 09:05 KST) · GitHub inclusionAI/LLaDA3.0-Live 99★·8포크·Apache-2.0·12-23 생성·12-29 07:58 UTC 푸시 · 중국어·영어 전이중 speech-to-speech: 말하면서 계속 듣고, 'mm-hmm' 같은 맞장구에는 계속 말하고 끼어들면 멈춤, 백그라운드 에이전트 작업 중 목소리로 지시 변경 · Thinker 7.9B MoE(Ling3.0-tiny 백본, 토큰당 1.3B 활성, 24층, 128 라우티드+1 공유 전문가, 토큰당 8개 활성, KDA:Gated MLA=3:1) + Talker(24kHz 모노, 80ms 프레임, 합성 시작 후 첫 프레임 약 10ms) · 스트리밍 인코더가 400ms 청크(16kHz 모노) → 5개 임베딩 · 같은 백본에서 블록 확산으로 초안을 만들고 자기회귀 검증하는 자기추측 디코딩(전방 패스당 평균 2.63토큰) · Artificial Analysis Intelligence Index Conversational Dynamics 94.3/100(0.943 — PersonaPlex 0.910·GPT-Realtime 0.939), FDB v1.5 끼어들기 후 정지 600ms·재응답 990ms, FDB v1.0 턴 종료 후 응답 730ms · FDB v3 53.0% Pass@1(Qwen3.5-9B·DeepSeek4.1-Flash·Ling3.2-Flash 백엔드 모두), 오픈소스 최고(AmphionLive 9B 52.0%)지만 GPT-Realtime 60.0%엔 뒤짐 · 도구 선택 F1 92.6~93.8%(GPT-Realtime 87.6%) vs 인자 정확도 60.5%(GPT-Realtime 68.0%) · τ-Voice 18.6%(AmphionLive 9B 23.4%, 통신 27.6%) · 음높이·속도·음량·감정·방언·비언어음 제어, 방언 제어 성공률 58.4%로 가장 낮음 · Agent-Venus 연동으로 데스크톱 조종 중 음성 수정('높이 180으로') 시연 · Thinker Linux·Python 3.12·Transformers 5.2·CUDA BF16 GPU 1장, Talker 단독 CPU 가능, SGLang 동시 서빙 2 GPU · 자체 측정, 독립 검증 없음",
+      "stars": null,
+      "url": "https://huggingface.co/inclusionAI/LLaDA3.0-Live",
+      "urlLabel": "Hugging Face",
+      "source": "inclusionAI · Hugging Face · arXiv:2612.44721 · GitHub inclusionAI/LLaDA3.0-Live · superobserver.ai"
+    },
+    {
+      "id": "ai-2026-12-29-kakao-hearts-cbt",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-29",
+      "title": "카카오 '하츠(Hearts)' CBT 시작 (카카오톡 위 AI 에이전트 — 두 손가락 스와이프로 호출·죠르디 · 카나나-오 기반 · 메시지 전송·요약·송금·선물·일정 · 2027 상반기 정식 출시·1월 초 브라우저 유즈 시범)",
+      "title_en": "Kakao starts 'Hearts' closed beta (AI agent inside KakaoTalk — two-finger swipe to summon Jjordi · Kanana-o omni model · replies, summaries, transfers, gifts, calendar · full launch H1 2027, browser-use preview in early Jan)",
+      "summary": "카카오, 카톡 AI 에이전트 '하츠' CBT 시작…내년 상반기 정식",
+      "summary_en": "Kakao starts 'Hearts' AI agent beta in KakaoTalk; launch H1 2027",
+      "meta": "국내 빅테크 AI 에이전트 · 카카오가 12-29 오후(약 17:45 KST부터 순차 초대) 카카오톡 기반 개인용 AI 에이전트 '하츠(Hearts)' 비공개 베타(CBT) 시작 — 10-13부터 사전 신청받아 일부 선정자에게 Kanana Tips 채널로 초대장 발송, 내년(2027) 상반기 정식 출시 · 10월 if(kakao)26에서 공개한 '카나나 스페이스'를 하츠로 개명·통합한 AI 브랜드, 기존 '카나나 인 카카오톡'·'칸바스'도 하츠로 단계적 통합 · 별도 앱 없이 카카오톡 어느 화면에서든 두 손가락으로 화면을 쓸어내려 호출, 캐릭터 죠르디(당초 라이언에서 교체) · 자체 옴니모달 모델 '카나나-오(Kanana-o)' 기반 — 텍스트·음성 함께 이해, 한국어 특화 추론 · CBT 기능: 안 읽은 메시지 요약·답장 작성·전송, 대화방 검색, 일정 확인·등록·브리핑, 선물 추천·선물함 관리, 톡클라우드 파일 검색, 카카오페이 송금·혜택 조회, 알림 설정·글자 크기 변경, 모임 비용 정산 · 메시지 전송·읽음 처리·보이스톡 발신·송금 등 되돌리기 어려운 작업은 반드시 이용자 사전 확인 · 다음 단계: AI가 브라우저 화면을 이해하고 직접 조작하는 '브라우저 유즈(Browser Use)' 서비스 내부 테스트 중, 이르면 1월 초 카카오톡 실험실로 시범 공개, 2027 상반기 하츠에 브라우저 유즈·AI 전화 적용 · 정부 '모두의 AI' 카카오 컨소시엄 '톡톡박사'(12-15 출시)와는 별개 서비스 · 카니발리제이션 우려에는 역할이 다르다는 입장 · 보도: 연합뉴스 12-29 11:48·18:12, ZDNet 18:28, 뉴스1 18:06, 전자신문, 아시아경제",
+      "stars": null,
+      "url": "https://www.yna.co.kr/view/AKR20261229089551017",
+      "urlLabel": "연합뉴스",
+      "source": "연합뉴스 · ZDNet Korea · 뉴스1 · 전자신문 · 아시아경제 · hearts.kakao.com"
+    },
+    {
+      "id": "ai-2026-12-29-github-agent-sprite-forge",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-29",
+      "title": "0x0funky/agent-sprite-forge (AI 코딩 에이전트 스킬로 2D 게임 아트·스프라이트·맵·플레이 가능 게임까지 — Claude Code·Codex·Grok·Antigravity, API 키 불필요 · MIT · 12,967★·오늘 +2,086★ · v1.2.1)",
+      "title_en": "0x0funky/agent-sprite-forge (agent skills that turn a request into 2D game art, sprites, maps and playable browser games — Claude Code, Codex, Grok, Antigravity, no API key · MIT · 12,967 stars, +2,086 today · v1.2.1)",
+      "summary": "agent-sprite-forge — AI 에이전트로 2D 게임 아트·게임 제작 (12,967★)",
+      "summary_en": "agent-sprite-forge: agent skills that build 2D game art and games (12,967 stars)",
+      "meta": "MIT · Python(HTML·JS 포함) · 0x0funky · 2026-04-23 생성, 12-29 21:19 UTC 푸시 · 12,967★·1,071포크(12-30 09:05 KST GitHub API), GitHub Trending 12-30 09:00 KST 1위·오늘 +2,086★ · AI 코딩 에이전트(Claude Code·Codex·Grok·Antigravity)용 스킬 5종: generate2dsprite(캐릭터·몬스터·보스·소품·아이콘·FX 마스터 스틸→스프라이트 시트·애니메이션 클립), video2dsprite(마스터 1장→동작별 이미지→비디오 클립), generate2dmap(탑다운·사이드스크롤 맵·타일·패럴랙스), generate2dmedia(이미지·클립 생성 경로 — OpenAI·Gemini·xAI·BytePlus Seedream·fal API 키 또는 로그인된 Codex/Antigravity/Grok CLI), codeart2d(코드로 그리는 픽셀·벡터 아트) · API 키 없이 이미 쓰는 AI 구독 하나로 동작(Claude Code는 지휘, Codex·Grok·Antigravity가 그림) · 산출물: Aseprite JSON, Godot SpriteFrames/Sprite3D, Tiled·LDtk, WebM 알파·MP4, 브라우저에서 바로 노는 HTML 게임 · 설치: Claude Code 플러그인 마켓(`claude plugin marketplace add 0x0funky/agent-sprite-forge --sparse .claude-plugin skills`) 또는 git clone 후 `tools/install_skills.py --apply --host codex|grok|agents`, numpy·Pillow·scipy 필요, 클립은 ffmpeg 5.1+·HD-2D는 Blender 4.2+ · 12-29 v1.2.0(비디오 클립 없이 완성 스프라이트로 전신 호흡 idle)·v1.2.1(9명 기여 21개 개선, 3,015장 재현 검증) 릴리스 · README 한국어 포함 7개 언어, 쇼케이스 게임 'HUNDRED BONES'는 저장소·라이선스 밖 · 한계: 손·얼굴은 직접 확인, 플레이 가능 페이지는 웹 페이지(엔진 프로젝트 아님)이고 Chrome·Edge 한 대의 Windows PC에서만 시험",
+      "stars": 12967,
+      "url": "https://github.com/0x0funky/agent-sprite-forge",
+      "urlLabel": "GitHub",
+      "source": "GitHub Trending · GitHub API · README · GitHub Releases"
+    },
     {
       "id": "ai-2026-12-28-sand-ai-magi-2",
       "cat": "open-weight",
