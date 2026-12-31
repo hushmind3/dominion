@@ -61,7 +61,7 @@ export function CloudLinkPanel({token}:{token:string}){
   if(!status||busy)return
   setBusy(true);setMessage('')
   try{
-   await post('/api/cloud-link/share',{enabled:kind==='share'?enabled:status.share_models,sync:kind==='sync'?enabled:status.sync_enabled})
+   await post('/api/cloud-link/share',{sync_only:kind==='sync',enabled:kind==='share'?enabled:status.share_models,sync:kind==='sync'?enabled:status.sync_enabled})
    await load()
   }catch(error){setMessage((error as Error).message)}finally{setBusy(false)}
  }
@@ -85,7 +85,7 @@ export function CloudLinkPanel({token}:{token:string}){
    <div className="mt-2 space-y-2">
     <label className="flex items-start gap-2">
      <input type="checkbox" className="mt-0.5" disabled={busy} checked={status.share_models} onChange={event=>void toggle('share',event.target.checked)}/>
-     <span><strong>이 PC의 로컬 모델 공유</strong><br/><span className="text-muted">{status.local_models.length?status.local_models.map(model=>model.name).join(', '):'127.0.0.1에서 실행 중인 모델을 찾지 못했습니다.'}</span></span>
+     <span><strong>이 PC의 로컬 모델 공유</strong> · 다음 요청 1건만 허용 · 2분 안에 요청이 없으면 자동 해제<br/><span className="text-muted">{status.local_models.length?status.local_models.map(model=>model.name).join(', '):'127.0.0.1에서 실행 중인 모델을 찾지 못했습니다.'}</span></span>
     </label>
     <label className="flex items-start gap-2">
      <input type="checkbox" className="mt-0.5" disabled={busy} checked={status.sync_enabled} onChange={event=>void toggle('sync',event.target.checked)}/>

@@ -47,7 +47,7 @@ const AUTO_SYNC_FILE: &str = "cloud-auto-sync";
 struct LinkState {
     device_id: String,
     device_name: String,
-    share_models: bool,
+
     sync_enabled: bool,
     last_version: i64,
     last_sync_at: i64,
@@ -61,6 +61,27 @@ struct LinkState {
     truncated: bool,
     #[serde(default)]
     last_hash: String,
+}
+
+// Sharing is an explicit, process-local lease. A stale disk snapshot or
+// late poll cannot re-enable it after stop, sign-out or restart.
+static SHARE: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+const SHARE_IDLE: Duration = Duration::from_secs(120);
+
+fn sharing() -> bool {
+    SHARE.lock().unwrap().as_ref().is_some_and(|start| start.elapsed() < SHARE_IDLE)
+}
+
+fn set_sharing(enabled: bool) {
+    *SHARE.lock().unwrap() = enabled.then(std::time::Instant::now);
+}
+
+fn accept_relay(lease: &mut Option<std::time::Instant>) -> bool {
+    if lease.as_ref().is_some_and(|start| start.elapsed() < SHARE_IDLE) {
+        *lease = None;
+        return true;
+    }
+    false
 }
 
 static LINK: OnceLock<Mutex<Option<LinkState>>> = OnceLock::new();
@@ -417,7 +438,7 @@ async fn run_local(model: &LocalModel, body: &Value) -> Result<Value, String> {
 async fn relay_once(state: &AppState, client: &reqwest::Client, session: &str, link: &mut LinkState, models: &[LocalModel]) {
     // A 25 s long poll turns an idle device into ~3,500 polls a day instead of
     // one every few seconds, and still starts a relayed turn immediately.
-    let endpoint = url(&format!("/v1/devices/relay?device_id={}&wait=25", link.device_id));
+    let endpoint = url(&format!("/v1/devices/relay?device_id={}&wait=25&once=1", link.device_id));
     let response = match client.get(&endpoint).bearer_auth(session).send().await {
         Ok(response) => response,
         Err(error) => {
@@ -456,6 +477,13 @@ async fn relay_once(state: &AppState, client: &reqwest::Client, session: &str, l
             .await;
         return;
     };
+    if token(state).as_deref() != Some(session) || !accept_relay(&mut *SHARE.lock().unwrap()) {
+        let _ = client.post(url(&format!("/v1/devices/relay/{id}")))
+            .bearer_auth(session)
+            .json(&json!({"device_id": link.device_id, "ok": false, "error":"Model sharing stopped"}))
+            .send().await;
+        return;
+    }
     // Run the turn and its result upload off the polling loop. A room or a
     // second device can send several requests at once; each one is claimed and
     // started immediately instead of waiting behind the previous turn until
@@ -655,7 +683,9 @@ pub fn start(state: AppState) {
                 continue;
             };
             let mut link = load(&relay_state);
-            if !link.share_models {
+            if !sharing() {
+                registered_at = 0;
+                refreshed_at = 0;
                 tokio::time::sleep(Duration::from_secs(5)).await;
                 continue;
             }
@@ -667,7 +697,7 @@ pub fn start(state: AppState) {
                 continue;
             }
             let changed = registration_changed(&link.shared_models, &models);
-            if changed || now() - registered_at > 25 {
+            if changed || now() - registered_at > 900 {
                 match register(&client, &session, &mut link, &models).await {
                     Ok(()) => {
                         registered_at = now();
@@ -681,14 +711,20 @@ pub fn start(state: AppState) {
                     }
                 }
             }
-            if now() - refreshed_at > 30 {
+            if now() - refreshed_at > 300 {
                 if refresh_devices(&client, &session, &mut link).await.is_ok() {
                     apply_device_model_context(&relay_state, &link.devices);
                 }
                 refreshed_at = now();
             }
             save(&relay_state, &link);
+            if !sharing() { continue; }
             relay_once(&relay_state, &client, &session, &mut link, &models).await;
+            if !sharing() { registered_at = 0; refreshed_at = 0; }
+            if !link.last_error.is_empty() {
+                tokio::time::sleep(Duration::from_secs(15)).await;
+                registered_at = 0;
+            }
             save(&relay_state, &link);
         }
     });
@@ -744,6 +780,7 @@ pub async fn set_session(State(state): State<AppState>, Json(body): Json<Session
     if value.len() < 32 || value.len() > 200 || !value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
         return super::response::error(StatusCode::BAD_REQUEST, "올바른 Cloud 세션 토큰이 아닙니다.");
     }
+    if token(&state).as_deref() != Some(value.as_str()) { set_sharing(false); }
     state.save_secret(SESSION_SECRET, &value);
     // Every `DOMINION Cloud` model is one provider record pointing at the same
     // `/v1` endpoint. A new sign-in returns a new bearer session, so without
@@ -787,7 +824,7 @@ pub async fn get_session(State(state): State<AppState>) -> Response {
 pub async fn clear_session(State(state): State<AppState>) -> Response {
     state.save_secret(SESSION_SECRET, "");
     let mut link = load(&state);
-    link.share_models = false;
+    set_sharing(false);
     link.sync_enabled = false;
     link.devices.clear();
     save(&state, &link);
@@ -799,6 +836,8 @@ pub struct ShareBody {
     enabled: bool,
     #[serde(default)]
     sync: Option<bool>,
+    #[serde(default)]
+    sync_only: bool,
 }
 
 pub async fn share(State(state): State<AppState>, Json(body): Json<ShareBody>) -> Response {
@@ -806,7 +845,7 @@ pub async fn share(State(state): State<AppState>, Json(body): Json<ShareBody>) -
         return super::response::error(StatusCode::UNAUTHORIZED, "먼저 DOMINION Cloud에 로그인하세요.");
     }
     let mut link = load(&state);
-    link.share_models = body.enabled;
+    if !body.sync_only { set_sharing(body.enabled); }
     if let Some(sync) = body.sync {
         link.sync_enabled = sync;
     }
@@ -814,7 +853,7 @@ pub async fn share(State(state): State<AppState>, Json(body): Json<ShareBody>) -
         link.last_error.clear();
     }
     save(&state, &link);
-    Json(json!({"ok": true, "share_models": link.share_models, "sync_enabled": link.sync_enabled})).into_response()
+    Json(json!({"ok": true, "share_models": sharing(), "sync_enabled": link.sync_enabled})).into_response()
 }
 
 pub async fn sync_now(State(state): State<AppState>) -> Response {
@@ -826,7 +865,7 @@ pub async fn sync_now(State(state): State<AppState>) -> Response {
         Err(error) => return super::response::error(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
     };
     let mut link = load(&state);
-    link.sync_enabled = true;
+    // Manual sync does not opt this device into background sync.
     match sync_session(&state, &client, &session, &mut link).await {
         Ok(message) => {
             link.last_sync_error.clear();
@@ -861,7 +900,7 @@ pub async fn status(State(state): State<AppState>) -> Json<Value> {
         "linked": linked,
         "device_id": link.device_id,
         "device_name": link.device_name,
-        "share_models": link.share_models,
+        "share_models": sharing(),
         "sync_enabled": link.sync_enabled,
         "last_version": link.last_version,
         "last_sync_at": link.last_sync_at,
@@ -876,6 +915,17 @@ pub async fn status(State(state): State<AppState>) -> Json<Value> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn relay_cannot_wake_stopped_or_expired_sharing() {
+        let mut stopped = None;
+        assert!(!super::accept_relay(&mut stopped));
+        let mut expired = Some(std::time::Instant::now() - super::SHARE_IDLE);
+        assert!(!super::accept_relay(&mut expired));
+        let mut active = Some(std::time::Instant::now());
+        assert!(super::accept_relay(&mut active));
+        assert!(!super::accept_relay(&mut active));
+    }
+
     use super::*;
     use crate::config::Config;
 
