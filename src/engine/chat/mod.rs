@@ -15,6 +15,7 @@ pub(crate) fn estimate_text_tokens(text:&str)->u64 {room_context::estimate(text)
 mod evidence;
 pub(crate) mod harness_prompts;
 pub(crate) use evidence::prepare_owner_action;
+mod project_memory;
 mod protocol;
 mod provider;
 mod runtime;
