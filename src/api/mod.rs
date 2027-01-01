@@ -43,6 +43,8 @@ pub mod voice;
 pub mod collections;
 pub mod compat;
 pub mod mobile;
+pub mod engine_pair;
+pub mod engine_chat;
 pub mod dev;
 pub mod gateways;
 pub mod models;
@@ -170,6 +172,17 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/system/restore", post(system::restore_backup))
         .route("/api/chat", post(chat::chat))
+        // Home-PC engine pairing for dominion-app (docs/TAILSCALE-PLAN.md).
+        // Admin routes (approve/devices/code) live only on the loopback admin
+        // listener built by engine_pair::admin_router.
+        .route("/api/pair/start", post(engine_pair::pair_start))
+        .route("/api/pair/status", get(engine_pair::pair_status))
+        .route("/api/pair/revoke", post(engine_pair::pair_revoke))
+        .route(
+            "/v1/chat/completions",
+            post(engine_chat::chat_completions)
+                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024)),
+        )
         .route("/api/notebook", post(crate::addons::notebook::api))
         .route("/api/knowledge/skills", post(crate::addons::skill_authoring::api))
         // Pickle-compatible mobile surface (hushmind3/A-4).
@@ -541,10 +554,15 @@ async fn api_not_found(OriginalUri(uri): OriginalUri) -> Response {
 /// HTML is served without a long-lived cache so a rebuilt UI is picked up
 /// immediately instead of showing an old bundle after a restart.
 async fn no_stale_ui(request: Request, next: Next) -> Response {
+    // Engine/mobile routes own their Cache-Control (pairing and completion
+    // responses are `no-store`); everything else is uncached UI/API HTML.
+    let engine_route = is_engine_public_path(request.uri().path());
     let mut response = next.run(request).await;
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    if !engine_route {
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    }
     response
 }
 
@@ -592,11 +610,33 @@ fn is_local_owner_host(host: &str, port: u16) -> bool {
     normalized==format!("localhost:{port}")
         || normalized==format!("127.0.0.1:{port}")
 }
+/// Paths that carry their own credential (or are deliberately minimal) and
+/// are reachable through Tailscale Serve with a forwarded ts.net Host.
+pub(crate) fn is_engine_public_path(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/health" | "/api/pair/start" | "/api/pair/status" | "/api/pair/revoke"
+            | "/v1/chat/completions"
+    )
+}
+/// Pairing/admin namespaces must fall through to the router's 404 on the
+/// public listener instead of being rejected as an untrusted Host. Admin
+/// routes are simply never registered on the public router.
+pub(crate) fn is_engine_untrusted_host_route(path: &str) -> bool {
+    is_engine_public_path(path)
+        || path.starts_with("/api/pair/")
+        || path.starts_with("/api/engine/")
+}
 async fn guard_owner_host(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let path=request.uri().path();
     // Remote coordinator endpoints are handled by their dedicated admin token
     // guard; device ingress is authenticated by per-device credentials.
     if path.starts_with("/api/remote/") {
+        return next.run(request).await;
+    }
+    // Paired-phone engine surface: authenticated by pair codes / device
+    // bearer tokens inside each handler, never by the owner Host check.
+    if is_engine_untrusted_host_route(path) {
         return next.run(request).await;
     }
     let host=request.headers().get(header::HOST)
@@ -625,6 +665,11 @@ async fn guard_owner_host(State(state): State<AppState>, request: Request, next:
 /// computer-control API. Owner-controlled distributed endpoints require an
 /// explicit admin secret whenever exposed, regardless of the local default.
 async fn guard_writes(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    // Engine pairing / paired-phone routes enforce their own code/bearer
+    // credentials; unregistered admin routes fall through to 404.
+    if is_engine_untrusted_host_route(request.uri().path()) {
+        return next.run(request).await;
+    }
     let is_worker=worker_ingress(request.uri().path());
     let is_plugin=sdk_plugins::ingress(request.method(),request.uri().path());
     let is_remote_owner=request.uri().path().starts_with("/api/remote/")&&!is_worker;

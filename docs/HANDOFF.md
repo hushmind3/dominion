@@ -76,3 +76,18 @@
 - 이번 연결의 회귀 확인: `cargo check --release --locked --offline --bin dominion` 통과. `addons::skills::tests::refinement_uses_edited_registry_skill` 1개 통과: 저장된 본문 수정 반영, skill_view와 동일 본문/버전 사용, 오래된 snapshot 거부, 비활성·누락·다른 범위 차단. 외부 모델 호출이나 사용자 실제 스킬 수정은 하지 않았다.
 
 - 적용 코드 커밋 `551a158da`: release build 성공 후 기존 DB/작업 공간을 보존해 4317 재시작 완료. health에서 해당 커밋과 ok=true를 확인했다. 사용자 스킬을 다시 설치하거나 수정하지 않았다. 이번 변경에는 프런트 변경이 없다.
+
+## 2027-01-02 — 4317 PC-모바일 연동·Tailscale·MD 실제 검증
+
+- `dominion-app` 로컬 `skydive/astra-pc-fix`의 PC 페어링/Tailscale/Android 엔진 연결 구현을 branch1에 이식했다.
+  - 공개 리스너(4317): `/api/pair/start`, `/api/pair/status`, `/api/pair/revoke`, `/v1/chat/completions`, bearer-aware `/api/health`.
+  - 관리 리스너(loopback 전용, 기본 4318): `/api/pair/code`, `/api/pair/pending`, `/api/pair/approve`, `/api/engine/devices*`. 4318이 사용 중이면 4319… 순서로 빈 포트를 찾고, 로컬 health의 `adminPort`로 UI에 알린다. 현재 4317은 4318을 설치된 DOMINION.app이 쓰고 있어 4320에 관리 리스너를 연다.
+  - 장치 토큰 `deng_…`은 SHA-256 해시만 SQLite `engine_device`에 저장하고 평문은 승인 직후 1회만 반환한다. 페어링 코드·poll 토큰은 메모리 해시만 보관한다.
+  - Tailscale Serve는 `POST /api/pair/code`가 `tailscale serve --bg 4317`로 자동 구성하며, 443을 다른 서비스가 쓰면 덮어쓰지 않는다. Funnel은 사용하지 않는다.
+- 웹 UI에 `휴대폰 연결` 화면(QR 생성·승인 대기·기기 목록/해제·수동 토큰)을 추가했다. `qrcode`/`@types/qrcode`를 추가했다.
+- Android 앱은 `~/dominion-app/client`의 엔진 연결 구현(QR/수동 URL+토큰, `EngineUrlPolicy`, `EngineConnectScreen`)을 그대로 사용했다. `:client:testDebugUnitTest` 통과, `:client:assembleDebug` 성공. APK: `/Users/gim-yeonsu/dominion-app/client/build/outputs/apk/debug/client-debug.apk` (141MB, sha256 `af775a9f27fde5a8b5dfeebcd3afd780d2aff4cb28b8d559fdd544b369740290`). 실기기 설치·실기기 페어링은 연결된 Android 기기가 없어 하지 않았다.
+- 실제 4317 검증: Tailscale Serve `https://gim-yeonsuui-macbookpro-2.tail931e92.ts.net` → 127.0.0.1:4317 활성화, QR 생성, `/api/pair/start` → 관리 승인 → 토큰 1회 수령 → bearer `/api/health` 200 → `/v1/chat/completions` 실제 모델 응답 200 → `/api/pair/revoke` 후 401 `revoked`, 공개 리스너 `/api/pair/approve` 404 확인. 테스트 기기는 해제했다.
+- MD 회상 보완: 기존 `skip_optional_context`가 스킬 이름 일치만으로 일반/능력 질문의 생략을 풀던 회귀를 수정했다. living Markdown 문서 이름이 현재 요청에 나오면 기존 메모리 상위 6개가 오래된 preference로 가득 차도 모델 컨텍스트에 해당 문서가 포함되도록 우선 삽입한다(최대 8개, 문서당 600자 + `notebook read` 안내).
+- 격리 복사 DB에서 실제 `deepseek-v4.1-flash`로 NIVVU 프로젝트 대화 → `projects/nivvu.md` 생성(v1) → 예약금 무료 변경(v2, 이전 1만원 결정 제거) → 새 세션 질문에서 “예약금 없음(무료), 2026년 6월 11일 결정으로 취소” 정확히 회상 확인.
+- 스킬 자동 정제는 실제 검증 성공 실행(파일 생성+읽기)에서 `skill_refine` 작업이 생성·완료되는 것까지 확인했으나, 단순 파일 작업은 모델이 `skip`으로 판단해 새 스킬 생성·다음 업무 재사용은 아직 실제 모델로 입증하지 못했다. 자동 스킬 생성의 실제 사례 검증은 남은 작업이다.
+- `cargo test --bin dominion` 전체, `cargo test --test e2e`, 웹 타입 검사·빌드·184개 테스트, `check-runtime-architecture`, `check-release-contract`를 이번 변경 뒤 다시 실행한다.

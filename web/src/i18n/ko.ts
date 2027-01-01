@@ -6,6 +6,7 @@ const ko = {
   'shell.conversationSwitch': '대화 전환',
   'nav.chat': '채팅',
   'nav.rooms': '그룹 대화 · 회의',
+  'nav.pairing': '휴대폰 연결',
   'nav.models': '모델 관리',
   'nav.agents': '에이전트',
   'nav.connections': '연결 · 채널',

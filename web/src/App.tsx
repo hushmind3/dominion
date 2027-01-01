@@ -18,6 +18,7 @@ const RoomsPage=lazy(()=>import('./pages/Rooms').then(module=>({default:module.R
 const ExtensionsPage=lazy(()=>import('./pages/Extensions').then(module=>({default:module.ExtensionsPage})))
 const ConnectionsPage=lazy(()=>import('./pages/Connections').then(module=>({default:module.ConnectionsPage})))
 const OperationsPage=lazy(()=>import('./pages/Operations').then(module=>({default:module.OperationsPage})))
+const PairingPage=lazy(()=>import('./pages/Pairing').then(module=>({default:module.PairingPage})))
 
 
 // A running tab retains the entry bundle from the moment it was opened.
@@ -250,6 +251,7 @@ export default function App(){
       {page==='agents'&&<AgentsPage/>}
       {page==='extensions'&&<ExtensionsPage/>}
       {page==='connections'&&<ConnectionsPage/>}
+      {page==='pairing'&&<PairingPage/>}
       {(page==='activity'||page==='settings')&&<OperationsPage section={page}/>}
      </Suspense></PageLoadBoundary>
     </div>

@@ -720,6 +720,7 @@ async fn run_turn_body(
     // instructions from tool-enabled agents. Advertise exactly one small
     // read-only schema when this agent can actually view an enabled skill.
     if request.tools_enabled && request.tools_execution_enabled && !social_private && !plain_private
+        && simple_creation_target.is_none()
         && (!is_room || !tool_definitions.is_empty()) {
         let has_skill=extensions::knowledge::has_visible_skills(
             state,session_id,request.agent_id.as_deref());

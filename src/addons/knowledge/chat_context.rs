@@ -95,10 +95,11 @@ pub(super) fn system_prompt_with_manifest_at(
     // Working files and session history are primary evidence. Do not replay
     // unrelated cross-session lessons on every automatic tool request.
     let scope_for_knowledge=crate::engine::memory::MemoryScope::for_session(&state.store,session_id,request.agent_id.as_deref());
-    let relevant_knowledge=!social && crate::addons::notebook::relevant(state,&scope_for_knowledge,query);
-    let skip_optional_context = !relevant_knowledge && (social ||
-        (private && super::context_engine::is_generic_capabilities_turn(query)) ||
-        (private && !request.optional_recall(query,delegated)));
+    let generic_capabilities=private && super::context_engine::is_generic_capabilities_turn(query);
+    let relevant_knowledge=!social && !generic_capabilities
+        && crate::addons::notebook::relevant(state,&scope_for_knowledge,query);
+    let skip_optional_context = !relevant_knowledge && (social || generic_capabilities
+        || (private && !request.optional_recall(query,delegated)));
     // A user-edited full system prompt replaces the built-in narrative for
     // private chat only. Empty string is intentional (zero static prompt).
     // Runtime permission checks and tool admission remain in Rust.
@@ -989,6 +990,19 @@ mod tests {
         let next=system_prompt_with_manifest_at(&state,&chat,"private:auto",&chat.input,None,None);
         assert_eq!(first.prompt,next.prompt);
         assert_eq!(first.dynamic_context,next.dynamic_context);
+        drop(state);std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn new_session_recalls_living_project_document() {
+        let (state,dir)=state();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"s1"})).unwrap();
+        let scope=crate::engine::memory::MemoryScope::for_session(&state.store,"s1",None);
+        crate::addons::notebook::operate(&state,&scope,&json!({"action":"write","path":"projects/nivvu.md","text":"# NIVVU\n예약금은 무료","expectedRevision":0}),false).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"s2"})).unwrap();
+        let request=TurnRequest::from_value(&json!({"input":"NIVVU 예약금 정책이 어떻게 돼?","interactionMode":"auto","toolsEnabled":true,"toolsExecutionEnabled":true})).unwrap();
+        let context=system_prompt_with_manifest_at(&state,&request,"s2",&request.input,None,None);
+        assert!(context.dynamic_context.contains("NIVVU"),"{}",context.dynamic_context);
         drop(state);std::fs::remove_dir_all(dir).unwrap();
     }
 

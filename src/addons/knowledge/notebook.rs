@@ -67,17 +67,23 @@ pub fn documents(state: &AppState, scope: &MemoryScope) -> Vec<Value> {
     docs.sort_by(|a,b| a["path"].as_str().cmp(&b["path"].as_str()));
     docs
 }
-pub fn relevant(state:&AppState,scope:&MemoryScope,query:&str)->bool {
+/// Living project documents whose file name is named in the current request.
+/// Skills are selected separately in the context block; matching a skill name
+/// must not defeat the greeting/generic-capability context skip.
+pub(crate) fn matching_documents(state:&AppState,scope:&MemoryScope,query:&str)->Vec<Value> {
+    if !crate::engine::extensions::enabled(state,&scope.session_id,scope.agent_id.as_deref(),crate::engine::extensions::Extension::Memory) {
+        return Vec::new();
+    }
     let query=query.to_lowercase();
     let mentions=|name:&str| {
         let name=name.trim_end_matches(".md").to_lowercase();
         name.split(|c:char| !c.is_alphanumeric()).filter(|s|s.chars().count()>=3).any(|s|query.contains(s))
     };
-    (crate::engine::extensions::enabled(state,&scope.session_id,scope.agent_id.as_deref(),crate::engine::extensions::Extension::Memory)
-        && documents(state,scope).iter().any(|r|r["path"].as_str().is_some_and(|p|mentions(p.rsplit('/').next().unwrap_or(p)))))
-        || (crate::engine::extensions::enabled(state,&scope.session_id,scope.agent_id.as_deref(),crate::engine::extensions::Extension::Skills)
-            && state.store.all(crate::kinds::agent::SKILL).iter().any(|r|memory::visible(r,scope)
-                && r["name"].as_str().is_some_and(mentions)))
+    documents(state,scope).into_iter().filter(|r|
+        r["path"].as_str().is_some_and(|p|mentions(p.rsplit('/').next().unwrap_or(p)))).collect()
+}
+pub fn relevant(state:&AppState,scope:&MemoryScope,query:&str)->bool {
+    !matching_documents(state,scope,query).is_empty()
 }
 pub fn operate(state: &AppState, scope: &MemoryScope, args: &Value, from_agent: bool) -> Result<Value, String> {
     let action = args["action"].as_str().unwrap_or("list");

@@ -42,6 +42,11 @@ pub struct AppState {
     pub plugin_host_operation: Arc<tokio::sync::Mutex<()>>,
     /// Child processes managed for registered SDK extensions.
     pub managed_apps: Arc<tokio::sync::Mutex<HashMap<String, tokio::process::Child>>>,
+    /// Short-lived QR/setup-code pairing state (hashes only) for the phone
+    /// engine contract in docs/TAILSCALE-PLAN.md.
+    pub engine_pair: Arc<crate::api::engine_pair::EnginePairState>,
+    /// Loopback-only admin listener port (0 while unbound).
+    pub admin_port: Arc<std::sync::atomic::AtomicU16>,
 }
 
 impl AppState {
@@ -71,6 +76,8 @@ impl AppState {
             plugin_host: Arc::new(tokio::sync::Mutex::new(crate::plugin_host::Host::default())),
             plugin_host_operation: Arc::new(tokio::sync::Mutex::new(())),
             managed_apps: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
+            engine_pair: Arc::new(crate::api::engine_pair::EnginePairState::default()),
+            admin_port: Arc::new(std::sync::atomic::AtomicU16::new(0)),
         }
     }
 

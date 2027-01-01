@@ -7,6 +7,7 @@ const en: Record<LocaleKey, string> = {
   'shell.conversationSwitch': 'Conversation mode',
   'nav.chat': 'Chat',
   'nav.rooms': 'Group rooms',
+  'nav.pairing': 'Phone connection',
   'nav.models': 'Models',
   'nav.agents': 'Agents',
   'nav.connections': 'Connections',

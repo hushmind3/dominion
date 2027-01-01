@@ -584,9 +584,19 @@ pub fn context_block_with_manifest_at(
         state, "memory.rerank", scope.agent_id.as_deref(), None,
     )
     .unwrap_or_else(|| active_kernel(&state.store, "memory.rerank"));
-    let memories = retrieve_ranked_with_rerank(
+    let mut memories = retrieve_ranked_with_rerank(
         &state.store, scope, query, 6, &algorithm, &rerank,
     );
+    // Standing preferences and procedures are always-ranked and can fill every
+    // slot in a mature store. A living project document named by the current
+    // request must still reach the model (the rest of the doc is paged with
+    // notebook action=read), otherwise old preferences crowd out new projects.
+    for document in super::notebook::matching_documents(state, scope, query).into_iter().rev() {
+        if !memories.iter().any(|item| item["id"] == document["id"]) {
+            memories.insert(0, document);
+        }
+    }
+    memories.truncate(8);
     if let (Some(execution_id), Some(success)) = (
         execution_id,
         importance_rank_quality(&state.store, scope, query, &memories),

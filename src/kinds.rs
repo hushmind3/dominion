@@ -139,6 +139,11 @@ pub mod personal {
     pub const CALENDAR_FEED: &str = "calendar_feed";
 }
 
+pub mod engine {
+    /// A paired phone/device credential for the local engine (token hash only).
+    pub const DEVICE: &str = "engine_device";
+}
+
 pub mod learning {
     pub const LEARNING_CASE: &str = "learning_case";
     pub const LEARNING_CHECKPOINT: &str = "learning_checkpoint";
@@ -220,6 +225,7 @@ pub const ALL: &[&str] = &[
     channel::CHANNEL_SENT, channel::DISCORD_DELIVERY, channel::DISCORD_CURSOR,
     channel::TELEGRAM_CURSOR, channel::BRIDGE_CURSOR,
     budget::BUDGET_BINDING, budget::BUDGET_TREE,
+    engine::DEVICE,
     personal::VAULT_ITEM, personal::TRANSACTION, personal::NOTIFICATION,
     personal::SITE_CREDENTIAL, personal::EMAIL_ACCOUNT, personal::EMAIL_DRAFT,
     personal::CALENDAR_EVENT, personal::CALENDAR_FEED,

@@ -2,8 +2,8 @@ use crate::engine;
 use crate::state::AppState;
 use axum::{
     extract::{Query, State},
-    http::HeaderMap,
-    response::sse::{Event, KeepAlive, Sse},
+    http::{header, HeaderMap},
+    response::{sse::{Event, KeepAlive, Sse}, IntoResponse, Response},
     Json,
 };
 use std::collections::HashMap;
@@ -12,7 +12,43 @@ use std::time::Duration;
 use std::convert::Infallible;
 use futures_util::Stream;
 
-pub async fn health() -> Json<Value> {
+/// `GET /api/health`.
+///
+/// * Local desktop UI (loopback Host, no Authorization): legacy full identity.
+/// * Paired phone / Tailscale Serve: minimal contract from
+///   docs/TAILSCALE-PLAN.md §4.2 ①. An `Authorization` header is verified
+///   against paired device token hashes; wrong/revoked tokens get 401.
+pub async fn health(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let minimal = |authenticated: bool| {
+        let mut body = json!({
+            "status": "ok",
+            "api_version": crate::api::engine_pair::API_VERSION,
+            "name": crate::api::engine_pair::public_name(),
+        });
+        if authenticated {
+            body["authenticated"] = json!(true);
+        }
+        crate::api::engine_pair::json_response(axum::http::StatusCode::OK, body)
+    };
+    if headers.contains_key(header::AUTHORIZATION) {
+        return match crate::api::engine_pair::authorize_engine(&state, &headers) {
+            Ok(mut device) => {
+                crate::api::engine_pair::touch_device(&state, &mut device);
+                minimal(true)
+            }
+            Err(response) => response,
+        };
+    }
+    let host = headers.get(header::HOST).and_then(|value| value.to_str().ok());
+    let local = host.is_some_and(|host| super::is_local_owner_host(host, state.config.port));
+    // In-process Router::oneshot unit tests omit the Host header entirely.
+    let internal_test = cfg!(test) && host.is_none();
+    if !local && !internal_test {
+        return minimal(false);
+    }
     Json(json!({
         "ok": true,
         "service": "dominion",
@@ -26,7 +62,9 @@ pub async fn health() -> Json<Value> {
         "branch": crate::build_identity::running().branch,
         "dirty": crate::build_identity::running().dirty,
         "identitySource": crate::build_identity::running().source,
+        "adminPort": state.admin_port.load(std::sync::atomic::Ordering::SeqCst),
     }))
+    .into_response()
 }
 
 /// Read-only identity for the isolated benchmark runner. It never exposes

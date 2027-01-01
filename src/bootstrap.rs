@@ -89,11 +89,49 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
     engine::goal_loop::start(state.clone());
     // Messaging is an optional extension supervisor, never a core service.
     engine::extensions::channels::start_inbound(state.clone());
+    // Admin listener (pairing approval, device list/revoke, manual token
+    // issuance) is a separate loopback-only listener. It is never mounted on
+    // the public engine router proxied by Tailscale Serve.
+    let preferred_admin_port: u16 = std::env::var("DOMINION_ADMIN_PORT")
+        .ok()
+        .and_then(|value| value.trim().parse().ok())
+        .unwrap_or(4318);
+    let mut admin_bound: Option<u16> = None;
+    let mut last_admin_error = String::new();
+    for offset in 0..16u16 {
+        let candidate = preferred_admin_port.saturating_add(offset);
+        match tokio::net::TcpListener::bind(("127.0.0.1", candidate)).await {
+            Ok(admin_listener) => {
+                let bound = admin_listener
+                    .local_addr()
+                    .map(|address| address.port())
+                    .unwrap_or(candidate);
+                let admin_app = api::engine_pair::admin_router(state.clone(), bound);
+                tokio::spawn(async move {
+                    if let Err(error) = axum::serve(admin_listener, admin_app).await {
+                        eprintln!("DOMINION admin listener error: {error}");
+                    }
+                });
+                state.admin_port.store(bound, std::sync::atomic::Ordering::SeqCst);
+                admin_bound = Some(bound);
+                break;
+            }
+            Err(error) => last_admin_error = error.to_string(),
+        }
+    }
+    if admin_bound.is_none() {
+        eprintln!("DOMINION admin listener unavailable starting at 127.0.0.1:{preferred_admin_port}: {last_admin_error}");
+    }
     let app = api::router(state.clone());
+    // Keep the engine's own "listening on" line first: launchers and tests
+    // discover the public engine origin from the first match.
     println!(
         "DOMINION (rust engine) listening on http://127.0.0.1:{}",
         config.port
     );
+    if let Some(bound) = admin_bound {
+        println!("DOMINION admin (loopback only) listening on http://127.0.0.1:{bound}");
+    }
     println!("  data      : {}", config.data_dir.display());
     println!("  web       : {}", config.web_dir.display());
     println!("  workspace : {}", config.workspace.display());
