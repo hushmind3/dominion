@@ -113,7 +113,17 @@ pub(super) fn pinned_automatic_tools(state:&AppState,session_id:&str,agent:Optio
         &&tools::profile_tool_visible(&session,tool_name(tool))
         &&(session["readOnly"]!=true||tools::observational(tool_name(tool))));
     let previous=session["automaticToolNames"].as_array().cloned().unwrap_or_default();
-    let merged=merge_automatic_catalog(&previous,&selected,&allowed);
+    let mut merged=merge_automatic_catalog(&previous,&selected,&allowed);
+    let personal_selected=selected.iter().any(|tool|matches!(tool_name(tool),
+        "email_connect"|"mail_search"|"mail_read"|"mail_draft"|"mail_send"
+        |"browser_login"|"fill_secret"
+        |"calendar_list"|"calendar_add"|"calendar_remove"
+        |"reminder_create"|"reminder_list"|"reminder_cancel"));
+    if personal_selected {
+        // A personal task keeps its own small direct catalog; do not carry a
+        // stale discovery gateway or unrelated code tools into this execution.
+        merged.retain(|tool|selected.iter().any(|item|tool_name(item)==tool_name(tool)));
+    }
     let names=json!(merged.iter().map(tool_name).collect::<Vec<_>>());
     if session["automaticToolNames"]!=names {
         session["automaticToolNames"]=names;state.store.put(crate::kinds::session::SESSION,&session);
@@ -172,10 +182,19 @@ pub(super) fn progressive_tools(definitions: Vec<Value>, query: &str, _pending_a
         && !["전체","전부","저장소","프로젝트","병렬","팀","위임"]
             .iter().any(|word|q.contains(word));
     let mail=["메일","이메일","mail","imap","smtp","초안"].iter().any(|term|q.contains(term));
+    let compact: String = q.chars().filter(|character| !character.is_whitespace()).collect();
+    let wants_email_connect=["이메일연결","이메일연동","메일연결","메일연동",
+        "emailconnect","connectemail","linkemail"].iter().any(|term|compact.contains(term));
+    let other_mail_task=["메일확인","메일검색","메일읽","메일보내","메일초안","메일요약",
+        "받은메일","안읽은","메일함","inbox","mailsearch","mailread","mailsend","maildraft"]
+        .iter().any(|term|compact.contains(term));
+    let connect_only=wants_email_connect&&!other_mail_task;
     let vault=["사이트 로그인","비밀번호","금고","fill_secret","totp","2단계","인증 코드"].iter().any(|term|q.contains(term));
     let login=["로그인","회원가입","가입","인증","sign in","sign up","signup","login"].iter().any(|term|q.contains(term));
     let schedule=["일정","캘린더","calendar","리마인더","알림","스케줄","예약 작업","비서"].iter().any(|term|q.contains(term));
-    let names: &[&str]=if mail {&["email_connect","mail_search","mail_read","mail_draft","mail_send","assistant_status"]}
+    let personal=mail||vault||login||schedule;
+    let names: &[&str]=if connect_only {&["email_connect","assistant_status"]}
+        else if mail {&["email_connect","mail_search","mail_read","mail_draft","mail_send","assistant_status"]}
         else if vault {&["browser_control","browser_login","fill_secret","assistant_status"]}
         else if login {&["browser_control","browser_login","fill_secret","assistant_status"]}
         else if schedule {&["assistant_status","calendar_list","calendar_add","calendar_remove","reminder_list","reminder_create","reminder_cancel"]}
@@ -201,7 +220,7 @@ pub(super) fn progressive_tools(definitions: Vec<Value>, query: &str, _pending_a
         let name=tool_name(item);
         if !name.is_empty()&&q.contains(name)&&seen.insert(name){selected.push(item.clone());}
     }
-    if code || (!web&&!skill) || q.contains("mcp") || q.contains("깃허브") || q.contains("github") {
+    if code || (!personal&&!web&&!skill) || q.contains("mcp") || q.contains("깃허브") || q.contains("github") {
         selected.extend(crate::engine::capability::definitions());
     }
     selected
@@ -241,6 +260,21 @@ mod bounded_catalog_tests {
         assert!(code.len()<=12);
         assert!(!tools::definitions().iter().any(|tool|matches!(tool_name(tool),"task_result"|"skill_propose")));
     }
+    #[test]
+    fn email_connect_uses_only_direct_personal_tools_without_extra_discovery() {
+        let defs=tools::definitions();
+        let connect=progressive_tools(defs.clone(),"이메일 연결해봐",false);
+        let names=connect.iter().map(tool_name).collect::<Vec<_>>();
+        assert_eq!(names,["email_connect","assistant_status"]);
+        let spaced=progressive_tools(defs.clone(),"이메일 연동해줘",true);
+        assert_eq!(spaced.iter().map(tool_name).collect::<Vec<_>>(),["email_connect","assistant_status"]);
+        let mail=progressive_tools(defs,"이메일 확인해줘",false);
+        let mail_names=mail.iter().map(tool_name).collect::<Vec<_>>();
+        assert!(mail_names.contains(&"mail_search"));
+        assert!(!mail_names.contains(&"dominion_tool_search"));
+        assert!(!mail_names.contains(&"dominion_tool_call"));
+    }
+
     #[test]
     fn mail_and_site_vault_queries_advertise_their_personal_tools() {
         let defs=tools::definitions();

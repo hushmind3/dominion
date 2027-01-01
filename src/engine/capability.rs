@@ -232,7 +232,7 @@ pub async fn resolve_for_agent(
                     && item["schemaSha256"].as_str()==Some(current_schema.as_str())))
     });
     if !discovered {
-        return Err("이 도구의 현재 스키마로 다시 검색해야 합니다.".into());
+        return Err("이 도구의 현재 스키마로 다시 검색해야 합니다. 이번 실행에서 dominion_tool_search로 이 도구를 확인한 뒤 dominion_tool_call로 호출하십시오.".into());
     }
     let arguments=Value::Object(arguments.clone());
     if !tools::profile_tool_allowed(&session,name,&arguments) {

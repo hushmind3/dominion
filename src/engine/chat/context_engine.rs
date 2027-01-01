@@ -119,7 +119,7 @@ pub(super) fn compile_private(
         tool.pointer("/function/name").and_then(Value::as_str)
             == Some(crate::engine::capability::SEARCH)) {
         system.prompt.push_str(
-            "\n필요한 기능이 도구 목록에 직접 없으면 dominion_tool_search로 찾아 스키마를 확인하고 dominion_tool_call로 실행하십시오. 목록에 없는 도구 이름을 추측해 직접 호출하지 마십시오.",
+            "\n도구 목록에 직접 보이는 도구는 검색하지 말고 바로 호출하십시오. 꼭 필요한 기능이 목록에 직접 없을 때만 dominion_tool_search로 찾아 스키마를 확인하고 dominion_tool_call로 실행하십시오. 목록에 없는 도구 이름을 추측해 직접 호출하지 마십시오.",
         );
     }
     let capacity=crate::engine::compact::context_capacity(provider_context_tokens);

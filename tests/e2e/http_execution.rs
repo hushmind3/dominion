@@ -1347,6 +1347,7 @@ fn mail_question_and_short_follow_up_keep_personal_tools_advertised() {
             .collect();
         assert!(names.contains(&"mail_search"), "turn {turn} lost mail tools: {names:?}");
         assert!(names.contains(&"mail_send"), "turn {turn} lost mail tools: {names:?}");
+        assert!(!names.contains(&"dominion_tool_search"), "turn {turn} added unnecessary discovery tools: {names:?}");
     }
 }
 
