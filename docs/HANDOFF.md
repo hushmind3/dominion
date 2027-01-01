@@ -74,3 +74,5 @@
 - 스킬 데이터·버전 이력·사용자 수정본을 마이그레이션하거나 초기화하지 않는다. 복구가 필요하면 이 코드 변경 커밋을 revert하고 기존 target에서 다시 빌드한다.
 
 - 이번 연결의 회귀 확인: `cargo check --release --locked --offline --bin dominion` 통과. `addons::skills::tests::refinement_uses_edited_registry_skill` 1개 통과: 저장된 본문 수정 반영, skill_view와 동일 본문/버전 사용, 오래된 snapshot 거부, 비활성·누락·다른 범위 차단. 외부 모델 호출이나 사용자 실제 스킬 수정은 하지 않았다.
+
+- 적용 코드 커밋 `551a158da`: release build 성공 후 기존 DB/작업 공간을 보존해 4317 재시작 완료. health에서 해당 커밋과 ok=true를 확인했다. 사용자 스킬을 다시 설치하거나 수정하지 않았다. 이번 변경에는 프런트 변경이 없다.
