@@ -50,6 +50,9 @@ pub fn after_turn(
     }
     if matches!(result,Ok(Some(_))) {
         crate::addons::notebook::after_turn(state,request,session_id,execution_id);
+        if let Some(execution)=state.store.get(crate::kinds::execution::EXECUTION,execution_id){
+            crate::addons::skill_authoring::enqueue_verified(state,&execution);
+        }
     }
     if request.auto_learning {
         let successful=state.store.get(crate::kinds::execution::EXECUTION,execution_id).is_some_and(|execution|

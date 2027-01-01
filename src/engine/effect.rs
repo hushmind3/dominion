@@ -125,8 +125,8 @@ fn mcp_observation_action(tool: &str) -> bool {
 /// world. An unrecognized MCP method is considered effectful until its action
 /// contract establishes that it only observes.
 pub fn is_effectful(tool: &str, arguments: &Value) -> bool {
-    if tool=="notebook" {return arguments["action"]=="write";}
-    if tool=="skill_manage" {return !matches!(arguments["action"].as_str(),Some("list"|"history"));}
+    if tool=="notebook" {return matches!(arguments["action"].as_str(),Some("write"|"sync"));}
+    if tool=="skill_manage" {return !matches!(arguments["action"].as_str(),Some("list"|"history"|"read_file"));}
     if matches!(tool, "shell_exec" | "terminal_exec" | "task_integrate") {
         return true;
     }

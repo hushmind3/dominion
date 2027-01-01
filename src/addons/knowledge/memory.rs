@@ -661,6 +661,11 @@ fn context_block_from_records(store: &Store, memories: Vec<Value>)
                 "text":memory["text"].as_str().unwrap_or("")
                     .chars().take(600).collect::<String>(),
             });
+            if memory["format"]=="markdown" {
+                row["format"]=json!("markdown");row["path"]=memory["path"].clone();row["revision"]=memory["revision"].clone();
+                row["partial"]=json!(memory["text"].as_str().unwrap_or("").chars().count()>600);
+                row["readWith"]=json!("notebook action=read, path=this path; follow nextOffset before changing the document");
+            }
             if memory["retrievalSource"] == "historical_revision" {
                 // Expose a short, exact change quote only for explicit history
                 // queries. The archived source remains authoritative; this

@@ -731,6 +731,16 @@ async fn run_turn_body(
             }
         }
     }
+    if request.tools_enabled && request.tools_execution_enabled && !social_private && !plain_private
+        && session["readOnly"]!=true && extensions::enabled(state,session_id,request.agent_id.as_deref(),extensions::Extension::Memory) {
+        let scope=crate::engine::memory::MemoryScope::for_session(&state.store,session_id,request.agent_id.as_deref());
+        if !crate::addons::notebook::documents(state,&scope).is_empty()
+            && !tool_definitions.iter().any(|def|tool_name(def)=="notebook") {
+            if let Some(definition)=extensions::tools::native(state,session_id,request.agent_id.as_deref()).into_iter().find(|def|tool_name(def)=="notebook") {
+                tool_definitions.push(definition);
+            }
+        }
+    }
     if request.auto_mode && !request.direct_chat && !is_room && !social_private
         && request.tools_enabled && request.tools_execution_enabled && simple_creation_target.is_none(){
         tool_definitions=tool_catalog::pinned_automatic_tools(state,session_id,request.agent_id.as_deref(),tool_definitions);

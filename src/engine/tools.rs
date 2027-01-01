@@ -74,12 +74,13 @@ pub fn definitions() -> Vec<Value> {
         tool("memory_store", "Save a grounded memory for this agent. Quote the user's exact words; invented facts are rejected. Shared memories are managed by the user.", object(json!({"text": text("Fact to remember, maximum 1600 characters"), "evidenceQuote": text("Exact quote from the current user message supporting the fact"), "sourceMessageId": text("Optional earlier source message ID"), "type": json!({"type":"string","enum":["fact","preference","decision","procedure","lesson"]}), "key": text("Optional stable fact key; a new value replaces the previous value for this key"), "scope": json!({"type":"string","enum":["agent"]})}), vec!["text", "evidenceQuote"])),
         tool("memory_search", "Find saved knowledge relevant to a topic", object(json!({"query": text("Search query")}), vec!["query"])),
         tool("skill_view", "Load an enabled skill's original instructions on demand by exact skill ID or name; page large skills by startLine", object(json!({"id": text("Enabled skill ID or exact name from the skill index"),"startLine":json!({"type":"integer","minimum":1}),"maxLines":json!({"type":"integer","minimum":1,"maximum":160})}), vec!["id"])),
-        tool("notebook", "Read and refine living project Markdown in scoped memory. Read before writing. Replace obsolete decisions and preserve valid requirements. Never store secrets.", object(json!({"action":{"type":"string","enum":["list","read","write","history"]},"path":text("Relative Markdown name, e.g. projects/nivvu.md"),"text":text("Complete refined Markdown, not appended chat logs"),"evidenceQuote":text("Exact supporting quote from the user"),"expectedRevision":{"type":"integer","minimum":0}}), vec!["action"])),
+        tool("notebook", "Read and refine living project Markdown in scoped memory. Read before writing. Replace obsolete decisions and preserve valid requirements. Never store secrets.", object(json!({"action":{"type":"string","enum":["list","read","write","history","sync"]},"path":text("Relative Markdown name, e.g. projects/nivvu.md"),"text":text("Complete refined Markdown, not appended chat logs"),"evidenceQuote":text("Exact supporting quote from the user"),"expectedRevision":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"maxChars":{"type":"integer","minimum":1000,"maximum":16000},"version":{"type":"integer","minimum":1}}), vec!["action"])),
         tool("skill_manage", "스킬 생성·수정·재사용 및 설치 관리", object(json!({
-            "action":{"type":"string","enum":["list","install","enable","disable","create","update","history","sync"]},
+            "action":{"type":"string","enum":["list","install","enable","disable","create","update","history","sync","read_file","write_file"]},
             "query":text("찾을 이름"),"repository":text("저장소 HTTPS 주소"),
             "path":text("저장소 안의 스킬 폴더"),"id":text("설정할 스킬 ID"),
-            "name":text("Stable skill folder name for create"),"description":text("When to use this skill"),"instructions":text("Complete reusable procedure with prerequisites and verification"),"evidenceQuote":text("Exact supporting user quote"),"expectedRevision":{"type":"integer","minimum":0}
+            "name":text("Stable skill folder name for create"),"description":text("When to use this skill"),"instructions":text("Complete reusable procedure with prerequisites and verification"),"evidenceQuote":text("Exact supporting user quote"),"expectedRevision":{"type":"integer","minimum":0},
+            "relativePath":text("Skill-relative script or reference path, e.g. scripts/report.py"),"content":text("UTF-8 script or reference content for write_file; does not execute the script"),"expectedHash":text("SHA-256 from read_file, required when overwriting a resource"),"offset":{"type":"integer","minimum":0}
         }),vec!["action"])),
         tool("delegate_task", "Delegate a self-contained task to another agent and optionally wait for its result", object(json!({
             "agentId": text("Target agent id"),
@@ -320,8 +321,8 @@ pub fn requires_approval(name: &str) -> bool {
 }
 
 pub fn requires_approval_for(name:&str,args:&Value)->bool{
-    if name=="notebook" { return args["action"]=="write"; }
-    requires_approval(name) && !(name=="skill_manage" && matches!(args["action"].as_str(),Some("list"|"history")))
+    if name=="notebook" { return matches!(args["action"].as_str(),Some("write"|"sync")); }
+    requires_approval(name) && !(name=="skill_manage" && matches!(args["action"].as_str(),Some("list"|"history"|"read_file")))
 }
 
 /// Action risk classes used by autonomy levels. `Routine` never needs a

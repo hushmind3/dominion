@@ -52,6 +52,7 @@ pub async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<Value,S
             let excerpt=lines[start-1..end].join("\n");
             Ok(json!({
                 "id":record["id"],"name":record["name"],"content":excerpt,
+                "directory":record["path"],"resources":record["resourceRevisions"],
                 "startLine":start,"endLine":end,"totalLines":lines.len(),
                 "hasMore":end<lines.len(),
                 "expectedRevision":record["revision"].as_u64().unwrap_or(0),

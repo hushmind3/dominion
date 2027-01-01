@@ -109,8 +109,8 @@ export function MemoryPage(){
     className={'rounded-lg px-4 py-2 text-sm font-semibold '+(tab==='harness'?'bg-brand-warm text-white':'bg-surface-active text-ink-muted hover:bg-divider-quiet')}>
     <SlidersHorizontal size={14} className="mr-1 inline"/>{locale==='en'?'Execution prompts':'실행 지침'}
    </button>
+   <Button role="tab" aria-selected={tab==='documents'} onClick={()=>setTab('documents')}>MD 기억 · 스킬</Button>
   </div>
-  <div className="mb-4"><Button aria-pressed={tab==='documents'} onClick={()=>setTab('documents')}>MD 기억 · 스킬</Button></div>
   {tab==='documents'?<KnowledgeDocuments/>:tab==='systemPrompt'?<SystemPromptPanel/>:tab==='harness'?<HarnessPromptsPanel/>:<>
   <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
    <Panel className="min-w-0 p-5">

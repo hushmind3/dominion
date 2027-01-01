@@ -173,6 +173,17 @@ pub async fn action(
 
     match (kind.as_str(), action.as_str()) {
         ("memory", "correct") => {
+            if let Some(document)=state.store.get(crate::kinds::memory::MEMORY,&id).filter(|r|r["format"]=="markdown") {
+                let scope=crate::engine::memory::MemoryScope{
+                    session_id:document["sessionId"].as_str().unwrap_or("notebook-owner").into(),
+                    agent_id:document["agentId"].as_str().map(str::to_string),
+                    partition_key:document["partitionKey"].as_str().unwrap_or("local").into(),
+                };
+                return match crate::addons::notebook::operate(&state,&scope,&json!({"action":"write","path":document["path"],"text":body["text"],"expectedRevision":document["revision"]}),false) {
+                    Ok(result)=>Json(json!({"record":result["document"],"mirrorError":result["mirrorError"]})).into_response(),
+                    Err(message)=>(StatusCode::BAD_REQUEST,Json(json!({"error":message}))).into_response(),
+                };
+            }
             let Some(text)=body["text"].as_str().map(str::trim)
                 .filter(|text|!text.is_empty()&&text.chars().count()<=16_000) else {
                 return (StatusCode::BAD_REQUEST,
