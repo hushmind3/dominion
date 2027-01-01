@@ -22,8 +22,8 @@ type EmailAccount = {
 const tr = (ko: string, en: string, english: boolean) => (english ? en : ko)
 const providerHints: Record<string, {ko: string; en: string}> = {
   gmail: {
-    ko: 'Google 계정에서 2단계 인증을 켠 뒤 앱 비밀번호(16자리)를 발급해 입력하세요.',
-    en: 'Enable 2-step verification on the Google account and enter a 16-character app password.',
+    ko: 'Google 계정에서 2단계 인증을 켠 뒤 앱 비밀번호(16자리)를 발급해 입력하세요. 일반 계정 비밀번호는 사용할 수 없고 공백은 자동으로 무시됩니다.',
+    en: 'Enable 2-step verification on the Google account and enter a 16-character app password. Regular account passwords do not work; spaces are ignored.',
   },
   naver: {
     ko: '네이버 메일 환경설정에서 IMAP/SMTP 사용을 켜고 앱 비밀번호를 입력하세요.',

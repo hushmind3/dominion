@@ -130,7 +130,7 @@ pub const PRESETS: &[MailPreset] = &[
         smtp_host: "smtp.gmail.com",
         smtp_port: 465,
         smtp_starttls: false,
-        hint: "Google 계정에서 2단계 인증을 켠 뒤 앱 비밀번호(16자리)를 발급해 입력하세요.",
+        hint: "Google 계정에서 2단계 인증을 켠 뒤 앱 비밀번호(16자리)를 발급해 입력하세요. 일반 계정 비밀번호는 사용할 수 없으며 공백은 자동으로 무시됩니다.",
     },
     MailPreset {
         key: "naver",
@@ -390,11 +390,39 @@ fn friendly_connect_error(preset: &MailPreset) -> String {
     )
 }
 
-fn friendly_auth_error(preset: &MailPreset) -> String {
-    format!(
-        "이메일 주소나 앱 비밀번호가 올바르지 않습니다. {}",
-        preset.hint
-    )
+fn auth_failure_reason(preset: &MailPreset, server_reply: &str) -> Option<String> {
+    let lower = server_reply.to_lowercase();
+    if lower.contains("application-specific password") || lower.contains("app password") {
+        return Some("Gmail이 일반 비밀번호를 거부했습니다. Google 계정에서 2단계 인증을 켠 뒤 발급한 앱 비밀번호(16자리)를 입력하세요.".into());
+    }
+    if lower.contains("imap") && (lower.contains("disabled") || lower.contains("not enabled") || lower.contains("turned off")) {
+        return Some("Gmail 설정에서 IMAP 사용이 꺼져 있습니다. Gmail 웹 설정 → 전달 및 POP/IMAP에서 IMAP을 사용으로 바꾼 뒤 다시 시도하세요.".into());
+    }
+    if lower.contains("web login required") || lower.contains("please log in via your web browser") {
+        return Some("Gmail이 웹 로그인 확인을 요구합니다. 브라우저에서 Gmail에 로그인해 보안 확인을 마친 뒤 다시 시도하세요.".into());
+    }
+    if lower.contains("invalid credentials") || lower.contains("authenticationfailed") || lower.contains("username and password not accepted") {
+        return Some(format!("{} 서버가 이메일 주소 또는 앱 비밀번호를 거부했습니다. 앱 비밀번호를 새로 발급해 정확히 입력했는지 확인하세요. {}", preset.label, preset.hint));
+    }
+    None
+}
+
+fn friendly_auth_error(preset: &MailPreset, server_reply: &str) -> String {
+    let cleaned: String = server_reply
+        .chars()
+        .filter(|character| !character.is_control())
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(160)
+        .collect();
+    if let Some(reason) = auth_failure_reason(preset, &cleaned) {
+        return if cleaned.is_empty() { reason } else { format!("{reason} (서버 응답: {cleaned})") };
+    }
+    if cleaned.is_empty() {
+        return format!("이메일 주소나 앱 비밀번호가 올바르지 않습니다. {}", preset.hint);
+    }
+    format!("{} 메일 서버가 로그인을 거부했습니다: {} — 이메일 주소와 앱 비밀번호를 확인하세요. {}", preset.label, cleaned, preset.hint)
 }
 
 fn tls_connector() -> Result<TlsConnector, String> {
@@ -590,7 +618,7 @@ impl Imap {
         Ok(imap)
     }
 
-    async fn command(&mut self, command: &str) -> Result<(String, Vec<Vec<u8>>), String> {
+    async fn command(&mut self, command: &str) -> Result<(String, Vec<Vec<u8>>, String), String> {
         self.tag += 1;
         let tag = format!("A{:04}", self.tag);
         self.stream
@@ -602,7 +630,7 @@ impl Imap {
             if line.starts_with(tag.as_bytes()) {
                 let rest = String::from_utf8_lossy(&line[tag.len()..]).trim().to_string();
                 let status = rest.split_whitespace().next().unwrap_or("").to_ascii_uppercase();
-                return Ok((status, lines));
+                return Ok((status, lines, rest));
             }
             lines.push(line);
         }
@@ -631,9 +659,9 @@ impl Imap {
             quote_imap(&account.email)?,
             quote_imap(&account.password)?
         );
-        let (status, _) = self.command(&command).await?;
+        let (status, _, reply) = self.command(&command).await?;
         if status != "OK" {
-            return Err(friendly_auth_error(account.preset));
+            return Err(friendly_auth_error(account.preset, &reply));
         }
         Ok(())
     }
@@ -646,7 +674,7 @@ impl Imap {
         {
             return Err("메일함 이름이 올바르지 않습니다.".into());
         }
-        let (status, _) = self
+        let (status, _, _) = self
             .command(&format!("SELECT {}", quote_imap(folder)?))
             .await?;
         if status != "OK" {
@@ -666,7 +694,7 @@ impl Imap {
         let mut lines = Vec::new();
         let mut text_search = false;
         if !trimmed.is_empty() && trimmed.is_ascii() {
-            let (status, found) = self
+            let (status, found, _) = self
                 .command(&format!("UID SEARCH TEXT {}", quote_imap(trimmed)?))
                 .await?;
             if status == "OK" {
@@ -675,7 +703,7 @@ impl Imap {
             }
         }
         if !text_search {
-            let (status, found) = self.command("UID SEARCH ALL").await?;
+            let (status, found, _) = self.command("UID SEARCH ALL").await?;
             if status != "OK" {
                 return Err("메일함에서 메일 목록을 가져오지 못했습니다.".into());
             }
@@ -853,21 +881,21 @@ impl Smtp {
     }
 
     async fn auth(&mut self, account: &MailAccount) -> Result<(), String> {
-        let (code, _) = self.command("AUTH LOGIN").await?;
+        let (code, lines) = self.command("AUTH LOGIN").await?;
         if code != 334 {
-            return Err(friendly_auth_error(account.preset));
+            return Err(friendly_auth_error(account.preset, &lines.join(" ")));
         }
-        let (code, _) = self
+        let (code, lines) = self
             .command(&STANDARD.encode(account.email.as_bytes()))
             .await?;
         if code != 334 {
-            return Err(friendly_auth_error(account.preset));
+            return Err(friendly_auth_error(account.preset, &lines.join(" ")));
         }
-        let (code, _) = self
+        let (code, lines) = self
             .command(&STANDARD.encode(account.password.as_bytes()))
             .await?;
         if code != 235 {
-            return Err(friendly_auth_error(account.preset));
+            return Err(friendly_auth_error(account.preset, &lines.join(" ")));
         }
         Ok(())
     }
@@ -1683,6 +1711,19 @@ mod tests {
         for bad in ["", "no-at.example", "a@b", "a b@example.com", "a@example.com\r\nBcc: x@y.com"] {
             assert!(validate_email_address(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn gmail_app_password_normalization_and_auth_failure_guidance() {
+        let gmail = preset("gmail").unwrap();
+        assert_eq!(normalize_app_password(gmail, " abcd efgh ijkl mnop "), "abcdefghijklmnop");
+        assert!(friendly_auth_error(gmail, "[ALERT] Application-specific password required")
+            .contains("2단계 인증"));
+        assert!(friendly_auth_error(gmail, "[ALERT] IMAP access is disabled")
+            .contains("IMAP 사용이 꺼져"));
+        let invalid = friendly_auth_error(gmail, "[AUTHENTICATIONFAILED] Invalid credentials (Failure)");
+        assert!(invalid.contains("Invalid credentials"), "{invalid}");
+        assert!(invalid.contains("앱 비밀번호"), "{invalid}");
     }
 
     #[tokio::test]
