@@ -133,10 +133,10 @@ export default function App(){
  const [online,setOnline]=useState(false)
  const [running,setRunning]=useState(0)
  const [pending,setPending]=useState(0)
- const [engineBuild,setEngineBuild]=useState<{branch:string;commit:string}|null>(null)
+ const [engineBuild,setEngineBuild]=useState<{branch:string;commit?:string}|null>(null)
  useEffect(()=>{
   let live=true
-  const load=()=>{void get<{branch:string;commit:string}>('/api/health')
+  const load=()=>{void get<{branch:string;commit?:string}>('/api/health')
    .then(info=>{if(live)setEngineBuild(info)}).catch(()=>{if(live)setEngineBuild(null)})}
   load()
   const focus=()=>{if(document.visibilityState==='visible')load()}

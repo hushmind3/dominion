@@ -65,7 +65,7 @@ export function WorkspaceSidebar({page,open,collapsed,online,running,pending,onN
   </aside>
  </>
 }
-export function SettingsHeader({page,online,build,onClose,onToggleNav}:{page:PageId;online:boolean;build?:{branch:string;commit:string}|null;onClose:()=>void;onToggleNav?:()=>void}){
+export function SettingsHeader({page,online,build,onClose,onToggleNav}:{page:PageId;online:boolean;build?:{branch:string;commit?:string}|null;onClose:()=>void;onToggleNav?:()=>void}){
  useLocale()
  const selected=items.find(x=>x.id===page)
  return <header className="workspace-responsive-header flex h-13 shrink-0 items-center gap-3 border-b border-divider bg-surface px-4">
@@ -74,7 +74,7 @@ export function SettingsHeader({page,online,build,onClose,onToggleNav}:{page:Pag
    onClick={onToggleNav}><Menu size={19}/></Button>
   <Settings size={17} className="text-ink-soft"/><h1 className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{selected?t(selected.label):t('nav.settings')}</h1>
   <span className={'hidden items-center gap-1.5 text-[11px] sm:inline-flex '+(online?'text-emerald-700':'text-rose-600')}><i className={'size-1.5 rounded-full '+(online?'bg-emerald-500':'bg-rose-500')}/>{online?t('shell.connected'):t('shell.disconnected')}</span>
-  {build?.branch&&build.branch!=='unknown'&&<span className="hidden max-w-[185px] truncate rounded-md border border-divider bg-[#F7F3EC] px-2 py-1 text-[10px] font-mono text-ink-soft lg:block" title={build.branch+' · '+build.commit}>{build.branch.replace(/^dominion-/,'')} · {build.commit.slice(0,7)}</span>}
+  {build?.branch&&build.branch!=='unknown'&&<span className="hidden max-w-[185px] truncate rounded-md border border-divider bg-[#F7F3EC] px-2 py-1 text-[10px] font-mono text-ink-soft lg:block" title={build.commit?build.branch+' · '+build.commit:build.branch}>{build.branch.replace(/^dominion-/,'')}{build.commit?' · '+build.commit.slice(0,7):''}</span>}
   <Button variant="ghost" size="icon" aria-label={t('rooms.close')} onClick={onClose}><X size={18}/></Button>
  </header>
 }

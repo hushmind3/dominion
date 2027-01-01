@@ -42,7 +42,8 @@ try{
    return
   }
   let response=[]
-  if(path==='/api/health')response={branch:'branch2',commit:'nav-fixture'}
+  // The bridge health response has no commit field unless git is available.
+  if(path==='/api/health')response={branch:'branch2'}
   else if(path==='/api/status')response={jobs:0,providers:0,agents:0}
   else if(path==='/api/settings/owner-profile')response={id:'owner',name:'나',avatar:''}
   else if(path==='/api/policy'||path.startsWith('/api/settings/'))response={}

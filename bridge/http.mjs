@@ -19,7 +19,7 @@ export function transcript(t){
     })
   })
 }
-export function makeServer(rpc,{webRoot,cwd,port=4321}){
+export function makeServer(rpc,{webRoot,cwd,port=4321,commit=''}){
   const loaded=new Map(),runs=new Map(),approvals=new Map(),listeners=new Set(),usage=new Map(),accountLogin=new Map()
   const pub=e=>{for(const res of listeners)if(!res.destroyed)res.write('data: '+JSON.stringify(e)+'\n\n')}
   const record=(kind,id)=>pub({type:'record',kind,record:{id,sessionId:id}})
@@ -87,7 +87,7 @@ export function makeServer(rpc,{webRoot,cwd,port=4321}){
       if(!['127.0.0.1:'+port,'localhost:'+port,'[::1]:'+port].includes(host))return respond(res,403,{error:'Loopback only'})
       if(req.headers.origin&&req.headers.origin!=='http://'+host)return respond(res,403,{error:'Cross-origin request rejected'})
       const u=new URL(req.url,'http://localhost'),path=u.pathname,method=req.method
-      if(path==='/api/health'&&method==='GET')return respond(res,rpc.failure?503:200,{branch:'branch2',runtime:'stock-codex',status:rpc.failure?'offline':'ready'})
+      if(path==='/api/health'&&method==='GET')return respond(res,rpc.failure?503:200,{branch:'branch2',commit,runtime:'stock-codex',status:rpc.failure?'offline':'ready'})
       if(path==='/api/status'&&method==='GET')return respond(res,200,{agents:1,providers:(await rpc.call('modelProvider/list')).data.length,jobs:runs.size,executions:runs.size})
       if(path==='/api/events'&&method==='GET'){res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache','connection':'keep-alive'});res.write(': connected\n\n');listeners.add(res);const timer=setInterval(()=>res.write(': heartbeat\n\n'),15000);res.on('close',()=>{clearInterval(timer);listeners.delete(res)});return}
       // Official Codex protocol projections: no legacy SDK manifests or registry.
