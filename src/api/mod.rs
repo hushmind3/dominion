@@ -180,8 +180,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/pair/revoke", post(engine_pair::pair_revoke))
         .route(
             "/v1/chat/completions",
+            // Phone image turns carry bounded base64 image data URLs (≤ 8M
+            // chars validated in the handler); leave room for message/JSON.
             post(engine_chat::chat_completions)
-                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024)),
+                .layer(axum::extract::DefaultBodyLimit::max(10 * 1024 * 1024)),
         )
         .route("/api/notebook", post(crate::addons::notebook::api))
         .route("/api/knowledge/skills", post(crate::addons::skill_authoring::api))

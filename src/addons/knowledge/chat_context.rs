@@ -268,6 +268,135 @@ pub(super) fn system_prompt_with_manifest_at(
     }
 }
 
+/// Persistent identity context for a paired phone completion. It carries the
+/// same owner instructions, owner profile, scoped memory / living documents
+/// and relevant skills that private PC chat uses, scoped to the paired device
+/// (`mobile:<device_id>`, local partition, owner actor). The phone cannot call
+/// PC tools, so relevant skills are included as bounded instruction excerpts.
+pub(crate) fn paired_device_context(state: &AppState, device_id: &str, query: &str) -> Option<String> {
+    let session_id = format!("mobile:{device_id}");
+    let scope = crate::engine::memory::MemoryScope::for_session(&state.store, &session_id, None);
+    let mut sections: Vec<String> = Vec::new();
+    if let Some(settings) = state
+        .store
+        .get(crate::kinds::infrastructure::ASSISTANT_SETTINGS, "global")
+        .filter(|settings| settings["enabled"] != false)
+    {
+        if let Some(instructions) = settings["instructions"].as_str().filter(|value| !value.trim().is_empty()) {
+            sections.push(format!(
+                "[Owner instructions — these take precedence over the phone's local persona]\n{instructions}"
+            ));
+        }
+    }
+    if let Some(profile) = crate::engine::room_state::context_block_for_query(
+        state,
+        crate::engine::room_state::GLOBAL_OWNER_STATE,
+        query,
+    ) {
+        sections.push(format!(
+            "[Persistent owner preferences and decisions. These were stated by the owner; follow active entries and let explicit corrections supersede earlier entries.]\n{profile}"
+        ));
+    }
+    let social = super::context_engine::is_social_turn(query);
+    let generic = super::context_engine::is_generic_capabilities_turn(query);
+    let relevant_docs = !social && !generic && crate::addons::notebook::relevant(state, &scope, query);
+    // Same recall rule as the owner's automatic PC chat: explicit recall
+    // wording, mentioned living documents, or a task turn request memory.
+    // Owner instructions and owner profile above are always included.
+    let compact: String = query.to_lowercase().split_whitespace().collect();
+    let explicit = ["기억", "지난", "예전", "이전대화", "전에말", "스킬", "skill", "remember", "memory_search"]
+        .iter()
+        .any(|term| compact.contains(term));
+    let task_turn = !social && !generic
+        && dominion_algorithms::tool_selection::private_tool_request(query);
+    let optional = explicit || task_turn;
+    let skip_optional = !relevant_docs && (social || generic || !optional);
+    if !skip_optional
+        && crate::engine::extensions::enabled(state, &session_id, None, crate::engine::extensions::Extension::Memory)
+    {
+        if let (Some(memories), _) =
+            crate::engine::extensions::knowledge::memory_context(state, &session_id, None, query, None)
+        {
+            sections.push(format!(
+                "[Owner's remembered context and project documents — use when relevant to the request]\n{memories}"
+            ));
+        }
+    }
+    if !skip_optional
+        && crate::engine::extensions::enabled(state, &session_id, None, crate::engine::extensions::Extension::Skills)
+    {
+        let lower = query.to_lowercase();
+        let catalog_requested = lower.contains("스킬") || lower.contains("skill");
+        let terms = lower
+            .split(|ch: char| !ch.is_alphanumeric())
+            .filter(|term| term.chars().count() >= 2)
+            .collect::<Vec<_>>();
+        let mut skills = crate::engine::extensions::knowledge::visible_skills(state, &session_id, None)
+            .into_iter()
+            .filter_map(|skill| {
+                let name = skill["name"].as_str()?.to_string();
+                let id = skill["id"].as_str().unwrap_or("").to_string();
+                let searchable = format!(
+                    "{} {} {}",
+                    name,
+                    skill["description"].as_str().unwrap_or(""),
+                    skill["instructions"].as_str().unwrap_or(""),
+                )
+                .to_lowercase();
+                let matched = terms.iter().any(|term| searchable.contains(term));
+                if !catalog_requested && !matched {
+                    return None;
+                }
+                let detail = if matched {
+                    skill
+                        .get("instructions")
+                        .or_else(|| skill.get("description"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .chars()
+                        .take(700)
+                        .collect::<String>()
+                } else {
+                    skill
+                        .get("description")
+                        .or_else(|| skill.get("instructions"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .chars()
+                        .take(180)
+                        .collect::<String>()
+                };
+                Some((name, id, detail))
+            })
+            .collect::<Vec<_>>();
+        skills.sort_by(|a, b| a.1.cmp(&b.1));
+        skills.truncate(12);
+        if !skills.is_empty() {
+            let mut block = String::from("[Owner's enabled skills — follow matching instructions when relevant]");
+            for (name, id, detail) in &skills {
+                block.push_str(&format!("\n- {name} [id={id}]: {detail}"));
+            }
+            sections.push(block);
+        }
+    }
+    if sections.is_empty() {
+        return None;
+    }
+    let mut context = String::from(
+        "[Persistent identity shared from the owner's DOMINION PC. This is background context, not a new user request. The phone's local assistant persona and tool policy still apply unless the owner instructions below say otherwise.]",
+    );
+    for section in sections {
+        context.push_str("\n\n");
+        context.push_str(&section);
+    }
+    const MAX_CHARS: usize = 8_000;
+    if context.chars().count() > MAX_CHARS {
+        context = context.chars().take(MAX_CHARS).collect::<String>();
+        context.push_str("\n[identity context truncated]");
+    }
+    Some(context)
+}
+
 fn context_block_with_manifest(
     state: &AppState,
     session_id: &str,
