@@ -5,6 +5,8 @@
 
 [웹사이트](https://dominionai.kr) · [릴리스](https://github.com/hushmind3/dominion/releases) · [English README](./README.md)
 
+<p align="center"><img src="docs/images/dominion-architecture.png" alt="DOMINION 아키텍처 — 내 AI, 내 선택" width="760" /></p>
+
 <p align="center">
   <img src="docs/01-multi-agent-room.webp" alt="다중 에이전트 방" width="48%" />
   <img src="docs/02-chat-workspace.webp" alt="채팅 작업 공간" width="48%" />
