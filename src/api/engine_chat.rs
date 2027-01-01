@@ -531,6 +531,27 @@ fn apply_thinking_options(route: &gateway::Route, body: &mut Value) {
     }
 }
 
+/// `GET /v1/identity` — paired devices receive the owner's PC persona (SOUL)
+/// automatically; bearer-authenticated like completions.
+pub async fn paired_identity(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let mut device = match authorize_engine(&state, &headers) {
+        Ok(device) => device,
+        Err(response) => return response,
+    };
+    let settings = state
+        .store
+        .get(crate::kinds::infrastructure::ASSISTANT_SETTINGS, "global")
+        .filter(|settings| settings["enabled"] != false)
+        .unwrap_or(Value::Null);
+    let soul = settings["instructions"].as_str().unwrap_or("").trim().to_string();
+    let updated_at = settings["updatedAt"].as_str().unwrap_or("").to_string();
+    touch_device(&state, &mut device);
+    json_response(
+        StatusCode::OK,
+        json!({"soul": soul, "updatedAt": updated_at}),
+    )
+}
+
 pub async fn chat_completions(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -1129,6 +1150,36 @@ mod tests {
         assert!(text.contains("model_unavailable"));
         assert!(!text.contains("sk-test-secret"));
         assert!(!text.contains("boom"));
+    }
+
+    #[tokio::test]
+    async fn paired_identity_requires_bearer_and_returns_pc_soul() {
+        let state = test_state();
+        state
+            .store
+            .put(
+                crate::kinds::infrastructure::ASSISTANT_SETTINGS,
+                &json!({
+                    "id": "global", "enabled": true,
+                    "instructions": "PC SOUL 지침", "updatedAt": "2027-01-02 00:00:00"
+                }),
+            )
+            .unwrap();
+        let token = issue_device(&state);
+        let public = spawn_public(&state).await;
+        let http = reqwest::Client::new();
+        let unauthorized = http.get(format!("{public}/v1/identity")).send().await.unwrap();
+        assert_eq!(unauthorized.status(), 401);
+        let ok = http
+            .get(format!("{public}/v1/identity"))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(ok.status(), 200);
+        let value: Value = ok.json().await.unwrap();
+        assert_eq!(value["soul"], "PC SOUL 지침");
+        assert!(value["updatedAt"].as_str().is_some_and(|text| !text.is_empty()));
     }
 
     #[tokio::test]
