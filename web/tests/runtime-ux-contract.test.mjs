@@ -660,3 +660,14 @@ test('private chat surfaces parallel side chats and shares the parent conversati
  assert.match(sideChat,/공유 대화 맥락/)
  assert.match(context,/side_chat::for_session\(state,session_id\)/)
 })
+
+test('stopping chat or read-aloud cancels browser speech before pending playback resolves',()=>{
+ const speak=source('src/components/SpeakButton.tsx')
+ const stop=speak.match(/const stop=useCallback\(\(\)=>\{[\s\S]*?\},\[\]\)/)?.[0]|| ''
+ assert.ok(stop,'SpeakButton stop callback must exist')
+ const cancelAt=stop.indexOf('cancelSpeechSynthesis()')
+ const finishAt=stop.indexOf('finish?.()')
+ assert.ok(cancelAt>=0,'stop must cancel browser speech synthesis')
+ assert.ok(finishAt>cancelAt,'cancel must run before finish clears utteranceRef')
+ assert.match(source('src/pages/Chat.tsx'),/const stopChat=async\(\)=>\{[\s\S]*?stopExclusivePlayback\(\)/)
+})

@@ -3,7 +3,7 @@ import {LoaderCircle,Square,Volume2} from 'lucide-react'
 import {Button} from './Primitives'
 import {useLocale} from '../i18n'
 import {apiFetch} from '../api'
-import {claimExclusivePlayback,splitSpeechText} from './voicePlayback'
+import {cancelSpeechSynthesis,claimExclusivePlayback,splitSpeechText} from './voicePlayback'
 import {useVoiceEngineStatus} from './voiceStatus'
 
 type SpeakButtonProps={text:string}
@@ -39,6 +39,14 @@ export function SpeakButton({text}:SpeakButtonProps){
   release?.()
   requestRef.current?.abort()
   requestRef.current=null
+  const utterance=utteranceRef.current
+  utteranceRef.current=null
+  if(utterance){
+   utterance.onend=null;utterance.onerror=null
+   // Cancel the browser engine before finish() resolves the pending
+   // playback promise; otherwise speech keeps talking after stop.
+   cancelSpeechSynthesis()
+  }
   const finish=pendingFinishRef.current
   pendingFinishRef.current=null
   finish?.()
@@ -46,12 +54,6 @@ export function SpeakButton({text}:SpeakButtonProps){
   audioRef.current=null
   if(audio){audio.onended=null;audio.onerror=null;audio.pause();audio.removeAttribute('src');audio.load()}
   if(objectUrlRef.current){URL.revokeObjectURL(objectUrlRef.current);objectUrlRef.current=''}
-  if(utteranceRef.current){
-   utteranceRef.current.onend=null
-   utteranceRef.current.onerror=null
-   utteranceRef.current=null
-   if(typeof window!=='undefined'&&'speechSynthesis' in window)window.speechSynthesis.cancel()
-  }
   phase.current='idle'
   if(mounted.current){setBusy(false);setPlaying(false)}
  },[])

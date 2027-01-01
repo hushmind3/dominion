@@ -11,6 +11,7 @@ import {TokenUsage} from '../components/TokenUsage'
 import {ExecutionPermissions} from '../components/ExecutionPermissions'
 import {ConversationSwitch} from '../components/WorkspaceShell'
 import {VoiceButton} from '../components/VoiceButton'
+import {stopExclusivePlayback} from '../components/voicePlayback'
 import {createPortal} from 'react-dom'
 import {Button,TextInput,TextArea,SelectInput} from '../components/Primitives'
 import {FormEvent,useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type ClipboardEvent,type KeyboardEvent} from 'react'
@@ -334,6 +335,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  // close the local SSE reader and unblock the composer.
  const stopChat=async()=>{
   if(stoppingRef.current)return;
+  stopExclusivePlayback();
   const id=activeTurnSession.current??current;
   const controller=stream.current;
   if(!id){

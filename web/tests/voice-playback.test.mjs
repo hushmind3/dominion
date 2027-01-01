@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {claimExclusivePlayback,splitSpeechText} from '../src/components/voicePlayback.ts'
+import {cancelSpeechSynthesis,claimExclusivePlayback,splitSpeechText} from '../src/components/voicePlayback.ts'
 
 test('only one playback owner exists, and a stale release cannot stop a new owner',()=>{
  const events=[]
@@ -32,4 +32,11 @@ test('splits long non-whitespace text safely, without corrupting emoji',()=>{
  assert.deepEqual(chunks.map(chunk=>Array.from(chunk).length),[32,32,16])
  assert.deepEqual(splitSpeechText('  '),[])
  assert.throws(()=>splitSpeechText('abc',4),RangeError)
+})
+
+test('browser speech cancellation still runs after utterance tracking is gone',()=>{
+ let cancelled=0
+ cancelSpeechSynthesis({speechSynthesis:{cancel:()=>{cancelled++}}})
+ cancelSpeechSynthesis(undefined)
+ assert.equal(cancelled,1)
 })

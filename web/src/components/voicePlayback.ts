@@ -19,6 +19,13 @@ export function claimExclusivePlayback(stop:()=>void):()=>void{
  }
 }
 
+/** Browser speech synthesis ignores promise completion alone: the utterance
+ * queue must be cancelled explicitly, even after its handlers are detached. */
+export function cancelSpeechSynthesis(target?: {speechSynthesis?: {cancel?:()=>void}}):void{
+ const host=target??(typeof window!=='undefined'&&'speechSynthesis' in window?window:undefined)
+ host?.speechSynthesis?.cancel?.()
+}
+
 /** Synthesis chunks are bounded by Unicode code points (Rust chars count),
  * so emoji and other astral characters are never split in half. */
 export function splitSpeechText(text:string,maxChars=1500):string[]{
