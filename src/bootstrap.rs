@@ -18,10 +18,7 @@ pub async fn run(args: Vec<String>) -> Result<(), String> {
     .await
 }
 async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Result<(), String> {
-    // Bind the public/engine listener on all interfaces so a phone on the same
-    // Wi-Fi can pair by QR via the PC's LAN address without Tailscale. Owner
-    // APIs stay protected by the Host check; phone routes need a code/token.
-    let listener = match tokio::net::TcpListener::bind(("0.0.0.0", config.port)).await {
+    let listener = match tokio::net::TcpListener::bind(("127.0.0.1", config.port)).await {
         Ok(listener) => listener,
         Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
             println!("DOMINION already running on port {}", config.port);
@@ -30,7 +27,7 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
             }
             return Ok(());
         }
-        Err(error) => return Err(format!("cannot bind 0.0.0.0:{}: {error}", config.port)),
+        Err(error) => return Err(format!("cannot bind 127.0.0.1:{}: {error}", config.port)),
     };
     config.port = listener
         .local_addr()
