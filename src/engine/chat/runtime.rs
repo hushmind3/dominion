@@ -907,6 +907,13 @@ async fn run_turn_body(
             }
         }
     }
+    // Only for jobs with an explicitly chosen project folder.
+    if !is_room && !social_private && !request.direct_chat && request.tools_enabled
+        && session["workspaceDir"].is_string() {
+        if let Some(block) = super::project_memory::block(&state.config.workspace) {
+            messages.push(json!({"role":"user","_dominion_volatile":true,"content":block}));
+        }
+    }
     let context_overflow = false;
     let mut context_items = provenance_items;
     // The profile is trusted child-session metadata, not a model-generated
