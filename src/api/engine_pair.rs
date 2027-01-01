@@ -653,6 +653,41 @@ pub fn validate_serve_origin(raw: &str) -> Result<String, String> {
     Ok(format!("https://{host}"))
 }
 
+/// Same-Wi-Fi LAN origin for QR pairing fallback (no Tailscale app required
+/// at home). `DOMINION_LAN_URL` can override for unusual host setups.
+fn validate_lan_origin(raw: &str) -> Option<String> {
+    let url = reqwest::Url::parse(raw.trim().trim_end_matches('/')).ok()?;
+    if url.scheme() != "http"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || !matches!(url.path(), "" | "/")
+    {
+        return None;
+    }
+    let host = url.host_str()?.parse::<std::net::Ipv4Addr>().ok()?;
+    if !host.is_private() {
+        return None;
+    }
+    let port = url.port()?;
+    Some(format!("http://{host}:{port}"))
+}
+
+fn lan_origin(port: u16) -> Option<String> {
+    if let Ok(raw) = std::env::var("DOMINION_LAN_URL") {
+        if let Some(origin) = validate_lan_origin(&raw) {
+            return Some(origin);
+        }
+    }
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("8.8.8.8:80").ok()?;
+    match socket.local_addr().ok()?.ip() {
+        std::net::IpAddr::V4(ip) if ip.is_private() => Some(format!("http://{ip}:{port}")),
+        _ => None,
+    }
+}
+
 /// `POST /api/pair/code` — issues a new one-time setup code/QR payload.
 pub async fn admin_pair_code(State(state): State<AppState>, Json(_body): Json<Value>) -> Response {
     if pairing_disabled() {
@@ -676,18 +711,23 @@ pub async fn admin_pair_code(State(state): State<AppState>, Json(_body): Json<Va
         let now = now_secs();
         inner.requests.retain(|_, request| request.expires_at >= now);
     }
+    let mut payload = json!({
+        "v": API_VERSION,
+        "url": origin,
+        "code": code,
+        "exp": exp,
+        "name": name,
+    });
+    // Same-Wi-Fi phones can pair without a Tailscale app by trying this first.
+    if let Some(lan) = lan_origin(state.config.port) {
+        payload["lan_url"] = json!(lan);
+    }
     json_response(
         StatusCode::OK,
         json!({
             "code": code,
             "exp": exp,
-            "payload": {
-                "v": API_VERSION,
-                "url": origin,
-                "code": code,
-                "exp": exp,
-                "name": name,
-            },
+            "payload": payload,
         }),
     )
 }
@@ -1168,7 +1208,10 @@ mod tests {
         assert!(valid_pair_code(&code));
         let payload = &issued["payload"];
         let keys: Vec<&String> = payload.as_object().unwrap().keys().collect();
-        assert_eq!(keys.len(), 5);
+        assert!(keys.len() == 5 || keys.len() == 6);
+        if let Some(lan) = payload.get("lan_url").and_then(Value::as_str) {
+            assert!(validate_lan_origin(lan).is_some());
+        }
         assert_eq!(payload["v"], 1);
         assert_eq!(payload["url"], "https://house-pc.tailxxxx.ts.net");
         assert_eq!(payload["code"], code);
