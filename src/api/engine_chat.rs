@@ -335,6 +335,135 @@ fn attach_images(mut messages: Vec<Value>, images: &[String]) -> Vec<Value> {
     messages
 }
 
+const HARNESS_TIMEOUT: Duration = Duration::from_secs(110);
+
+fn ensure_mobile_session(state: &AppState, device: &Value) -> String {
+    let device_id = device["device_id"].as_str().unwrap_or("device");
+    let session_id = format!("mobile-{device_id}");
+    let name = device["device_name"]
+        .as_str()
+        .unwrap_or("기기")
+        .chars()
+        .take(40)
+        .collect::<String>();
+    state.store.put_if_absent(
+        crate::kinds::session::SESSION,
+        &json!({
+            "id": session_id,
+            "title": format!("휴대폰 · {name}"),
+            "agentId": null,
+            "providerId": null,
+            "model": null,
+            "archived": false,
+        }),
+    );
+    session_id
+}
+
+/// Text turns from a paired phone run through the owner's PC chat harness:
+/// the same session engine, memory/living documents, skills and PC tools /
+/// MCP / API connectors as the PC web chat. The conversation is stored in a
+/// per-device PC session named `휴대폰 · <device>`, so the PC UI can see it.
+/// Image turns keep the vision completion bridge; gated tool approvals are
+/// not silently auto-approved from the phone.
+async fn harness_completion(
+    state: &AppState,
+    device: &mut Value,
+    request: &CompletionRequest,
+) -> Response {
+    let query = request
+        .messages
+        .last()
+        .and_then(|message| message["content"].as_str())
+        .unwrap_or("")
+        .to_string();
+    let session_id = ensure_mobile_session(state, device);
+    let input = json!({
+        "sessionId": session_id,
+        "clientTurnId": uuid::Uuid::new_v4().to_string(),
+        "input": query,
+        "interactionMode": "auto",
+        "toolsEnabled": true,
+        "toolsExecutionEnabled": true,
+        "autoLearning": false,
+        "reasoningLanguage": "ko",
+    });
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let run_state = state.clone();
+    tokio::spawn(async move {
+        crate::engine::chat::run_with_http_epoch(run_state, input, sender, None).await;
+    });
+    let collected = tokio::time::timeout(HARNESS_TIMEOUT, async {
+        let mut text = String::new();
+        let mut error: Option<String> = None;
+        let mut approval = false;
+        let mut message_id: Option<String> = None;
+        while let Some(event) = receiver.recv().await {
+            match event["type"].as_str() {
+                Some("text") => text.push_str(event["text"].as_str().unwrap_or("")),
+                Some("assistant_saved") => {
+                    message_id = event["messageId"].as_str().map(str::to_string);
+                }
+                Some("approval") => {
+                    approval = true;
+                    break;
+                }
+                Some("error") => {
+                    error = Some(event["message"].as_str().unwrap_or("").to_string());
+                }
+                Some("done") => break,
+                _ => {}
+            }
+        }
+        (text, error, approval, message_id)
+    })
+    .await;
+    let Ok((mut text, error, approval, message_id)) = collected else {
+        state.cancel_session(&session_id);
+        return error_json(StatusCode::GATEWAY_TIMEOUT, "timeout");
+    };
+    if approval {
+        state.cancel_session(&session_id);
+        return error_json(StatusCode::BAD_GATEWAY, "approval_required");
+    }
+    if let Some(message) = error {
+        let code = if message.contains("제공자") || message.contains("모델") {
+            "model_unavailable"
+        } else {
+            "harness_error"
+        };
+        return error_json(StatusCode::BAD_GATEWAY, code);
+    }
+    let messages = state.store.try_messages(&session_id).unwrap_or_default();
+    let saved = message_id
+        .as_deref()
+        .and_then(|id| messages.iter().find(|message| message["id"].as_str() == Some(id)));
+    if text.trim().is_empty() {
+        text = saved
+            .and_then(|message| message["content"].as_str())
+            .unwrap_or("")
+            .to_string();
+    }
+    if text.trim().is_empty() {
+        return error_json(StatusCode::BAD_GATEWAY, "empty_response");
+    }
+    let actual_model = saved
+        .and_then(|message| message["model"].as_str())
+        .filter(|model| valid_model_id(model))
+        .unwrap_or("dominion/free-auto")
+        .to_string();
+    let id = message_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    touch_device(state, device);
+    json_response(
+        StatusCode::OK,
+        json!({
+            "id": id,
+            "model": actual_model,
+            "choices": [{"message": {"role": "assistant", "content": text}}],
+        }),
+    )
+}
+
 fn apply_thinking_options(route: &gateway::Route, body: &mut Value) {
     if !route.disable_thinking {
         return;
@@ -378,6 +507,12 @@ pub async fn chat_completions(
             }
         }
     };
+    // Text turns on auto route use the owner's full PC harness (tools, MCP,
+    // API connectors, memory, skills, persisted PC transcript). Explicit
+    // models and image turns keep the direct completion/vision bridge below.
+    if request.model == "dominion/free-auto" && request.images.is_empty() {
+        return harness_completion(&state, &mut device, &request).await;
+    }
     // A paired phone talks to the owner's PC, so its completions carry the
     // same persistent identity (owner instructions, owner profile, scoped
     // memory / living documents and relevant skills) as private PC chat.
@@ -699,7 +834,7 @@ mod tests {
         let public = spawn_public(&state).await;
         let http = reqwest::Client::new();
         let body = json!({
-            "model": "dominion/free-auto",
+            "model": "mock/model-a",
             "messages": [{"role": "user", "content": "안녕"}],
             "max_tokens": 512, "stream": false
         });
@@ -856,7 +991,7 @@ mod tests {
             .post(format!("{public}/v1/chat/completions"))
             .bearer_auth(&token)
             .json(&json!({
-                "model": "dominion/free-auto",
+                "model": "mock/model-a",
                 "messages": [
                     {"role": "system", "content": "휴대폰 로컬 페르소나"},
                     {"role": "user", "content": "orion 문서 기억나? 예약금이랑 오리온 스킬도 알려줘"}
@@ -872,7 +1007,7 @@ mod tests {
             .post(format!("{public}/v1/chat/completions"))
             .bearer_auth(&token)
             .json(&json!({
-                "model": "dominion/free-auto",
+                "model": "mock/model-a",
                 "messages": [{"role": "user", "content": "orion 예약금 기억나?"}]
             }))
             .send()
@@ -920,7 +1055,7 @@ mod tests {
             .post(format!("{public}/v1/chat/completions"))
             .bearer_auth(&token)
             .json(&json!({
-                "model": "dominion/free-auto",
+                "model": "mock/model-a",
                 "messages": [{"role": "user", "content": "hi"}]
             }))
             .send()
@@ -931,6 +1066,80 @@ mod tests {
         assert!(text.contains("model_unavailable"));
         assert!(!text.contains("sk-test-secret"));
         assert!(!text.contains("boom"));
+    }
+
+    #[tokio::test]
+    async fn phone_text_free_auto_runs_pc_harness_and_persists_device_session() {
+        let state = test_state();
+        let seen = Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+        let captured = seen.clone();
+        let app = Router::new().route(
+            "/chat/completions",
+            post(move |Json(body): Json<Value>| {
+                let captured = captured.clone();
+                async move {
+                    use axum::response::IntoResponse;
+                    let stream = body["stream"].as_bool().unwrap_or(false);
+                    captured.lock().unwrap().push(body);
+                    if stream {
+                        let chunk = json!({
+                            "id": "chatcmpl-harness", "model": "mock/model-a",
+                            "choices": [{"delta": {"content": "하네스 응답입니다."}}]
+                        });
+                        let sse = format!("data: {chunk}\n\ndata: [DONE]\n\n");
+                        ([(header::CONTENT_TYPE, "text/event-stream")], sse).into_response()
+                    } else {
+                        Json(json!({
+                            "id": "chatcmpl-harness",
+                            "model": "mock/model-a",
+                            "choices": [{"message": {"role": "assistant", "content": "하네스 응답입니다."}}]
+                        }))
+                        .into_response()
+                    }
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        add_provider(&state, &format!("http://127.0.0.1:{port}"));
+        let token = issue_device(&state);
+        let public = spawn_public(&state).await;
+        let http = reqwest::Client::new();
+        let response = http
+            .post(format!("{public}/v1/chat/completions"))
+            .bearer_auth(&token)
+            .json(&json!({
+                "model": "dominion/free-auto",
+                "messages": [{"role": "user", "content": "PC 작업공간 파일 목록 알려줘"}]
+            }))
+            .send()
+            .await
+            .unwrap();
+        let status = response.status();
+        let body_text = response.text().await.unwrap();
+        assert_eq!(status, 200, "{body_text}");
+        let answer: Value = serde_json::from_str(&body_text).unwrap();
+        assert_eq!(answer["choices"][0]["message"]["role"], "assistant");
+        assert_eq!(answer["choices"][0]["message"]["content"], "하네스 응답입니다.");
+        let session = state
+            .store
+            .get(crate::kinds::session::SESSION, "mobile-device-1")
+            .expect("device session");
+        assert_eq!(session["title"], "휴대폰 · phone");
+        let messages = state.store.messages("mobile-device-1");
+        assert!(messages.iter().any(|message| message["role"] == "user"
+            && message["content"].as_str().is_some_and(|text| text.contains("PC 작업공간"))));
+        assert!(messages.iter().any(|message| message["role"] == "assistant"
+            && message["content"].as_str().is_some_and(|text| text.contains("하네스 응답"))));
+        // The harness turn went through the PC chat engine (not the raw bridge).
+        let captured = seen.lock().unwrap();
+        assert!(!captured.is_empty());
+        let first = captured[0].to_string();
+        assert!(first.contains("PC 작업공간 파일 목록 알려줘"), "{}", first.chars().take(300).collect::<String>());
+        assert!(first.contains("tools") || first.contains("workspace_list"));
     }
 
     #[tokio::test]

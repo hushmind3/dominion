@@ -59,6 +59,22 @@ fn client_id(config: &Value) -> Option<&str> {
         && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.'))
         .then_some(id)
 }
+fn authorize_url(client_id: &str, redirect_uri: &str, state: &str, challenge: &str) -> reqwest::Url {
+    let mut url = reqwest::Url::parse("https://accounts.google.com/o/oauth2/v2/auth").expect("fixed URL");
+    url.query_pairs_mut()
+        .append_pair("client_id", client_id)
+        .append_pair("redirect_uri", redirect_uri)
+        .append_pair("response_type", "code")
+        .append_pair("scope", "openid email profile")
+        .append_pair("state", state)
+        .append_pair("code_challenge", challenge)
+        .append_pair("code_challenge_method", "S256")
+        // Let the owner pick which Google account to use for DOMINION Cloud
+        // on every sign-in instead of silently reusing the browser session.
+        .append_pair("prompt", "select_account");
+    url
+}
+
 pub async fn start(State(state): State<AppState>) -> Response {
     let response = match client().get(format!("{CLOUD}/v1/public-config")).send().await {
         Ok(response) if response.status().is_success() => response,
@@ -75,19 +91,7 @@ pub async fn start(State(state): State<AppState>) -> Response {
     let verifier = nonce(); // 43-character RFC 7636 verifier
     let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
     let redirect_uri = format!("http://127.0.0.1:{}/api/cloud-auth/google/callback", state.config.port);
-    let mut url = reqwest::Url::parse("https://accounts.google.com/o/oauth2/v2/auth").expect("fixed URL");
-    url.query_pairs_mut()
-        .append_pair("client_id", client_id)
-        .append_pair("redirect_uri", &redirect_uri)
-        .append_pair("response_type", "code")
-        .append_pair("scope", "openid email profile")
-        .append_pair("state", &id)
-        .append_pair("code_challenge", &challenge)
-        .append_pair("code_challenge_method", "S256");
-    // No `prompt=select_account`: an already signed-in Google session goes
-    // straight back to the app instead of asking the user to pick the same
-    // account again on every sign-in. When the browser has no session, Google
-    // still shows its sign-in page, so this does not prevent switching.
+    let url = authorize_url(client_id, &redirect_uri, &id, &challenge);
     {
         let mut map = flights().lock().await;
         map.retain(|_, flight| flight.started.elapsed() < TTL);
@@ -231,6 +235,20 @@ mod tests {
     fn desktop_client_id_requires_google_suffix() {
         assert!(client_id(&json!({"google_desktop_client_id":"example-abc.apps.googleusercontent.com"})).is_some());
         assert!(client_id(&json!({"google_desktop_client_id":"attacker.example"})).is_none());
+    }
+    #[test]
+    fn cloud_authorize_url_requires_explicit_account_selection() {
+        let url = authorize_url(
+            "test.apps.googleusercontent.com",
+            "http://127.0.0.1:4317/api/cloud-auth/google/callback",
+            "state-1",
+            "challenge-1",
+        );
+        let query: std::collections::HashMap<_, _> = url.query_pairs().collect();
+        assert_eq!(query.get("prompt").map(|value| value.as_ref()), Some("select_account"));
+        assert_eq!(query.get("code_challenge_method").map(|value| value.as_ref()), Some("S256"));
+        assert_eq!(query.get("response_type").map(|value| value.as_ref()), Some("code"));
+        assert_eq!(query.get("client_id").map(|value| value.as_ref()), Some("test.apps.googleusercontent.com"));
     }
 
     #[tokio::test]
