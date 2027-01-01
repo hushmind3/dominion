@@ -408,7 +408,8 @@ pub(crate) fn is_action_evidence(item: &Value) -> bool {
     }
     match tool_name(item) {
         "workspace_write" | "file_write" => true,
-        "skill_manage" => item["result"]["installed"]==true
+        "notebook" => item["result"]["saved"]==true,
+        "skill_manage" => item["result"]["saved"]==true || item["result"]["installed"]==true
             || (!item["result"]["id"].is_null() && item["result"]["enabled"].is_boolean()),
         "task_integrate" => item["result"]["changed"] == true,
         "shell_exec" | "terminal_exec" => {

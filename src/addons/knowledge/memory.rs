@@ -194,7 +194,7 @@ fn recallable_cached(
 }
 
 pub use dominion_algorithms::memory::{normalize,stable_id,content_revision};
-fn contains_secret(text: &str) -> bool {
+pub(crate) fn contains_secret(text: &str) -> bool {
     let lower = text.to_lowercase();
     lower.contains("-----begin ") && lower.contains("private key-----")
         || lower.contains("authorization: bearer ")

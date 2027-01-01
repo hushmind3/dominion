@@ -198,7 +198,8 @@ pub(super) fn progressive_tools(definitions: Vec<Value>, query: &str, _pending_a
         else if vault {&["browser_control","browser_login","fill_secret","assistant_status"]}
         else if login {&["browser_control","browser_login","fill_secret","assistant_status"]}
         else if schedule {&["assistant_status","calendar_list","calendar_add","calendar_remove","reminder_list","reminder_create","reminder_cancel"]}
-        else if skill {&["web_search","http_fetch","skill_manage","skill_view"]}
+        else if skill {&["web_search","http_fetch","skill_manage","skill_view","notebook"]}
+        else if ["프로젝트","기억","요구사항","결정","project","remember","requirement","decision"].iter().any(|term|q.contains(term)) {&["notebook","memory_search","skill_view"]}
         else if web&&!code {&["web_search","http_fetch"]}
         else if named_file {&["workspace_read","workspace_replace","workspace_write","terminal_exec"]}
         else {&["workspace_list","workspace_read","code_search","workspace_write","workspace_replace","terminal_exec","delegate_task","team_execute","task_status","assistant_status"]};

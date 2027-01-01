@@ -74,6 +74,9 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
     engine::wake::recover(&state);
     engine::improve::recover_finalizations(&state);
     engine::algorithms::seed(&state);
+    if let Err(error)=crate::addons::skill_authoring::install_builtins(&state) {
+        eprintln!("기본 스킬 설치 실패 (기존 스킬 유지): {error}");
+    }
     // Account-scoped cloud sync and the local model relay run beside the
     // engine; both are inactive until the user signs in to DOMINION Cloud.
     api::cloud_link::start(state.clone());

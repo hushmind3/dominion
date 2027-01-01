@@ -63,6 +63,8 @@ fn normalize_path(value: &str) -> String {
 pub fn resource_key(tool: &str, arguments: &Value) -> Option<String> {
     let path = arguments["path"].as_str();
     match tool {
+        "notebook" => path.map(|p|format!("notebook:{}",normalize_path(p))),
+        "skill_manage" => Some(format!("skill:{}",arguments["id"].as_str().or(arguments["name"].as_str()).unwrap_or("catalog"))),
         "workspace_read" | "workspace_read_range" | "workspace_write"
         | "workspace_replace" | "workspace_replace_range" | "workspace_list" => {
             path.map(|path| format!("workspace:{}", normalize_path(path)))
@@ -123,7 +125,8 @@ fn mcp_observation_action(tool: &str) -> bool {
 /// world. An unrecognized MCP method is considered effectful until its action
 /// contract establishes that it only observes.
 pub fn is_effectful(tool: &str, arguments: &Value) -> bool {
-    if tool=="skill_manage" {return arguments["action"]!="list";}
+    if tool=="notebook" {return arguments["action"]=="write";}
+    if tool=="skill_manage" {return !matches!(arguments["action"].as_str(),Some("list"|"history"));}
     if matches!(tool, "shell_exec" | "terminal_exec" | "task_integrate") {
         return true;
     }
@@ -148,6 +151,7 @@ pub fn is_effectful(tool: &str, arguments: &Value) -> bool {
 }
 
 fn is_read(tool: &str, arguments: &Value) -> bool {
+    if matches!(tool,"notebook"|"skill_manage") {return !is_effectful(tool,arguments);}
     if tool == "http_fetch" {
         return true;
     }
@@ -392,7 +396,22 @@ pub async fn seal(
         "observed"
     };
 
-    if ok && matches!(tool,"github_file_update"|"github_file_replace")
+    if ok && matches!(tool,"notebook"|"skill_manage") && result["saved"]==true && result["mirrored"]==true {
+        if let (Some(file),Some(expected))=(result["file"].as_str(),result["fileSha256"].as_str()) {
+            if let Ok(meta)=tokio::fs::metadata(file).await {
+                if meta.is_file() && meta.len()<=WRITE_VERIFY_LIMIT {
+                    if let Ok(bytes)=tokio::fs::read(file).await {
+                        cost_bytes=bytes.len() as u64;
+                        let actual=hash(&bytes);
+                        observed_version=Some(format!("sha256:{actual}"));
+                        verifier="knowledge_file_sha256_readback";
+                        verified=actual==expected;
+                        effect_state=if verified {"verified"}else{"effect_unknown"};
+                    }
+                }
+            }
+        }
+    } else if ok && matches!(tool,"github_file_update"|"github_file_replace")
         && result["verified"]==true && result["remoteReadBack"]==true {
         if let Some(sha)=result["fileSha"].as_str() {
             observed_version=Some(format!("github-sha:{sha}"));

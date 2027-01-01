@@ -440,7 +440,7 @@ fn next_queued(state: &AppState) -> Option<Value> {
     };
     let learning_running = jobs
         .iter()
-        .any(|job| job["status"] == "running" && job["kind"] == "learn");
+        .any(|job| job["status"] == "running" && matches!(job["kind"].as_str(),Some("learn"|"notebook_refine")));
     let mut queued = jobs
         .iter()
         .cloned()
@@ -454,7 +454,7 @@ fn next_queued(state: &AppState) -> Option<Value> {
         })
         // Learning is background work: at most one at a time, so it can never
         // occupy every worker while a prompt/room job waits.
-        .filter(|job| !(job["kind"] == "learn" && learning_running))
+        .filter(|job| !(matches!(job["kind"].as_str(),Some("learn"|"notebook_refine")) && learning_running))
         .filter(|job| crate::addons::team_dag::ready_or_block(state,job))
         .filter(|job| {
             if !matches!(job["kind"].as_str(), Some("room" | "meeting")) {
@@ -482,7 +482,7 @@ fn next_queued(state: &AppState) -> Option<Value> {
         })
         .collect::<Vec<_>>();
     queued.sort_by(|a, b| {
-        let priority = |job: &Value| u8::from(matches!(job["kind"].as_str(),Some("learn")));
+        let priority = |job: &Value| u8::from(matches!(job["kind"].as_str(),Some("learn"|"notebook_refine")));
         let by_priority = priority(a).cmp(&priority(b));
         if by_priority != std::cmp::Ordering::Equal {
             return by_priority;
@@ -559,6 +559,7 @@ async fn run_job(state: AppState, job: Value) {
         .to_string();
 
     let result = match kind.as_str() {
+        "notebook_refine" => crate::addons::notebook::refine(&state,&job["input"]).await,
         "room" | "meeting" => rooms::run(&context, &job).await,
         "prompt" => run_prompt(&context, &job).await,
         "team" => crate::addons::team_orchestrator::run(&context,&job).await,

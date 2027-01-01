@@ -141,7 +141,7 @@ pub(super) async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<
             // several pages accumulate in a research loop.
             http_fetch_range(&url,args["startChar"].as_u64().unwrap_or(0) as usize,args["maxChars"].as_u64().unwrap_or(4000) as usize).await
         }
-        "memory_store"|"memory_search"|"skill_view"|"skill_propose"|"skill_manage" =>
+        "notebook"|"memory_store"|"memory_search"|"skill_view"|"skill_propose"|"skill_manage" =>
             crate::engine::extensions::knowledge_tools::execute(ctx,name,args).await,
         "workspace_git_status"=>crate::engine::delegation_worktree::inspect(ctx.workspace,false).await,
         "workspace_git_diff"=>crate::engine::delegation_worktree::inspect(ctx.workspace,true).await,

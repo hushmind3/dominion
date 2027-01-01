@@ -94,9 +94,11 @@ pub(super) fn system_prompt_with_manifest_at(
     // questions even when no external action verb appears in the last message.
     // Working files and session history are primary evidence. Do not replay
     // unrelated cross-session lessons on every automatic tool request.
-    let skip_optional_context = social ||
+    let scope_for_knowledge=crate::engine::memory::MemoryScope::for_session(&state.store,session_id,request.agent_id.as_deref());
+    let relevant_knowledge=!social && crate::addons::notebook::relevant(state,&scope_for_knowledge,query);
+    let skip_optional_context = !relevant_knowledge && (social ||
         (private && super::context_engine::is_generic_capabilities_turn(query)) ||
-        (private && !request.optional_recall(query,delegated));
+        (private && !request.optional_recall(query,delegated)));
     // A user-edited full system prompt replaces the built-in narrative for
     // private chat only. Empty string is intentional (zero static prompt).
     // Runtime permission checks and tool admission remain in Rust.
@@ -112,6 +114,10 @@ pub(super) fn system_prompt_with_manifest_at(
         None=>identity_prefix(state,request),
     };
     // Preserve the normal compiler unchanged when no explicit override exists.
+    if custom_prompt.is_none() && !social && request.tools_enabled && request.tools_execution_enabled
+        && crate::engine::extensions::enabled(state,session_id,request.agent_id.as_deref(),crate::engine::extensions::Extension::Memory) {
+        prompt.push_str("\n"); prompt.push_str(crate::addons::notebook::POLICY);
+    }
     if custom_prompt.is_none() && social && identity_items.is_empty() {
         prompt=String::from("당신은 DOMINION입니다. 사용자 언어로 자연스럽고 짧게 답하십시오.");
     }

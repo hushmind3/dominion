@@ -9,6 +9,7 @@ import {GrowthDashboard} from './memory/Growth'
 import {SystemPromptPanel} from './memory/SystemPromptPanel'
 import {HarnessPromptsPanel} from './memory/HarnessPromptsPanel'
 import {SourceEvidence} from './memory/SourceEvidence'
+import {KnowledgeDocuments} from './memory/KnowledgeDocuments'
 
 type Memory={
  id:string;text:string;scope?:string;agentId?:string;sessionId?:string;partitionKey?:string;
@@ -38,7 +39,7 @@ const statusOf=(memory:Memory)=>memory.retrievalEligible?'active':memory.status&
 
 export function MemoryPage(){
  const locale=useLocale()
- const [tab,setTab]=useState<'memories'|'systemPrompt'|'harness'>('memories')
+ const [tab,setTab]=useState<'memories'|'systemPrompt'|'harness'|'documents'>('memories')
  const memories=useRemote<Memory[]>('/api/memories',[])
  const agents=useRemote<Agent[]>('/api/agents',[])
  const [query,setQuery]=useState(''),[text,setText]=useState(''),[scope,setScope]=useState('shared')
@@ -109,7 +110,8 @@ export function MemoryPage(){
     <SlidersHorizontal size={14} className="mr-1 inline"/>{locale==='en'?'Execution prompts':'실행 지침'}
    </button>
   </div>
-  {tab==='systemPrompt'?<SystemPromptPanel/>:tab==='harness'?<HarnessPromptsPanel/>:<>
+  <div className="mb-4"><Button aria-pressed={tab==='documents'} onClick={()=>setTab('documents')}>MD 기억 · 스킬</Button></div>
+  {tab==='documents'?<KnowledgeDocuments/>:tab==='systemPrompt'?<SystemPromptPanel/>:tab==='harness'?<HarnessPromptsPanel/>:<>
   <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
    <Panel className="min-w-0 p-5">
     <Subheading title={t('memory.new')} extra={<Action disabled={busy||!text.trim()} onClick={save}><Plus size={16}/> {t('memory.save')}</Action>}/>

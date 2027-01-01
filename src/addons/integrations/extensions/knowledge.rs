@@ -48,6 +48,9 @@ pub fn after_turn(
     if !enabled(state,session_id,request.agent_id.as_deref(),Extension::Memory){
         return;
     }
+    if matches!(result,Ok(Some(_))) {
+        crate::addons::notebook::after_turn(state,request,session_id,execution_id);
+    }
     if request.auto_learning {
         let successful=state.store.get(crate::kinds::execution::EXECUTION,execution_id).is_some_and(|execution|
             execution["taskOutcome"]=="succeeded" ||

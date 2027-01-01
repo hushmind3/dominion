@@ -17,6 +17,10 @@ pub mod delegation_plan;
 pub mod turn_policy;
 
 // knowledge
+#[path = "knowledge/notebook.rs"]
+pub mod notebook;
+#[path = "knowledge/skill_authoring.rs"]
+pub mod skill_authoring;
 #[path = "knowledge/agent_growth.rs"]
 pub mod agent_growth;
 #[path = "knowledge/distill.rs"]

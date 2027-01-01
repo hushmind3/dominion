@@ -15,7 +15,7 @@ fn scope(ctx:&ToolContext<'_>)->memory::MemoryScope {
 
 pub async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<Value,String>{
     let extension=match name {
-        "memory_store"|"memory_search"=>Extension::Memory,
+        "notebook"|"memory_store"|"memory_search"=>Extension::Memory,
         "skill_view"|"skill_propose"|"skill_manage"=>Extension::Skills,
         _=>return Err("등록되지 않은 지식 부가기능 도구입니다.".into()),
     };
@@ -25,11 +25,12 @@ pub async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<Value,S
         return Err("이 세션에서 해당 지식 부가기능이 비활성화되어 있습니다.".into());
     }
     match name {
+        "notebook"=>crate::addons::notebook::tool(ctx,args),
         "memory_store"=>memory::store_tool(ctx.store,&scope(ctx),args),
         "memory_search"=>Ok(json!({
             "results":memory::retrieve_semantic(ctx.store,&scope(ctx),&required(args,"query")?,10).await
         })),
-        "skill_manage"=>crate::engine::skills::manage(ctx.state,args).await,
+        "skill_manage"=>crate::addons::skill_authoring::tool(ctx,args).await,
         "skill_view"=>{
             let id=required(args,"id")?;
             let scope=scope(ctx);
@@ -53,6 +54,7 @@ pub async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<Value,S
                 "id":record["id"],"name":record["name"],"content":excerpt,
                 "startLine":start,"endLine":end,"totalLines":lines.len(),
                 "hasMore":end<lines.len(),
+                "expectedRevision":record["revision"].as_u64().unwrap_or(0),
                 "revision":memory::stable_id(&[
                     record["id"].as_str().unwrap_or(""),
                     instructions,record["updatedAt"].as_str().unwrap_or("")

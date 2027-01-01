@@ -170,6 +170,8 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/system/restore", post(system::restore_backup))
         .route("/api/chat", post(chat::chat))
+        .route("/api/notebook", post(crate::addons::notebook::api))
+        .route("/api/knowledge/skills", post(crate::addons::skill_authoring::api))
         // Pickle-compatible mobile surface (hushmind3/A-4).
         .route("/v1/me", get(mobile::me).patch(mobile::update_me))
         .route("/v1/characters", get(mobile::characters))

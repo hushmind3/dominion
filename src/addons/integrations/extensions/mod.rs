@@ -34,7 +34,7 @@ impl Extension {
     pub fn from_tool(name:&str)->Option<Self>{
         if name.starts_with("mcp__"){return Some(Self::Mcp)}
         match name {
-            "memory_search"|"memory_store"=>Some(Self::Memory),
+            "notebook"|"memory_search"|"memory_store"=>Some(Self::Memory),
             "skill_view"|"skill_propose"|"skill_manage"=>Some(Self::Skills),
             "web_search"|"http_fetch"|"browser_control"|"browser_login"|"account_status"|"computer"|
             "fill_secret"|"email_connect"|"mail_search"|"mail_read"|"mail_draft"|"mail_send"|
