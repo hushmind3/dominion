@@ -34,12 +34,7 @@ pub async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<Value,S
         "skill_view"=>{
             let id=required(args,"id")?;
             let scope=scope(ctx);
-            let record=ctx.store.all(crate::kinds::agent::SKILL).into_iter().find(|record|{
-                (record["id"].as_str()==Some(id.as_str())
-                    ||record["name"].as_str()==Some(id.as_str()))
-                    &&record["enabled"]!=false&&record["status"]!="draft"
-                    &&memory::visible(record,&scope)
-            }).ok_or("활성화된 스킬을 찾을 수 없거나 접근 권한이 없습니다.")?;
+            let record=crate::engine::skills::resolve(ctx.state,&scope,&id)?;
             let instructions=record["instructions"].as_str()
                 .or_else(||record["description"].as_str()).unwrap_or("");
             let lines:Vec<&str>=instructions.lines().collect();
