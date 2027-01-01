@@ -89,5 +89,6 @@
 - 실제 4317 검증: Tailscale Serve `https://gim-yeonsuui-macbookpro-2.tail931e92.ts.net` → 127.0.0.1:4317 활성화, QR 생성, `/api/pair/start` → 관리 승인 → 토큰 1회 수령 → bearer `/api/health` 200 → `/v1/chat/completions` 실제 모델 응답 200 → `/api/pair/revoke` 후 401 `revoked`, 공개 리스너 `/api/pair/approve` 404 확인. 테스트 기기는 해제했다.
 - MD 회상 보완: 기존 `skip_optional_context`가 스킬 이름 일치만으로 일반/능력 질문의 생략을 풀던 회귀를 수정했다. living Markdown 문서 이름이 현재 요청에 나오면 기존 메모리 상위 6개가 오래된 preference로 가득 차도 모델 컨텍스트에 해당 문서가 포함되도록 우선 삽입한다(최대 8개, 문서당 600자 + `notebook read` 안내).
 - 격리 복사 DB에서 실제 `deepseek-v4.1-flash`로 NIVVU 프로젝트 대화 → `projects/nivvu.md` 생성(v1) → 예약금 무료 변경(v2, 이전 1만원 결정 제거) → 새 세션 질문에서 “예약금 없음(무료), 2026년 6월 11일 결정으로 취소” 정확히 회상 확인.
-- 스킬 자동 정제는 실제 검증 성공 실행(파일 생성+읽기)에서 `skill_refine` 작업이 생성·완료되는 것까지 확인했으나, 단순 파일 작업은 모델이 `skip`으로 판단해 새 스킬 생성·다음 업무 재사용은 아직 실제 모델로 입증하지 못했다. 자동 스킬 생성의 실제 사례 검증은 남은 작업이다.
-- `cargo test --bin dominion` 전체, `cargo test --test e2e`, 웹 타입 검사·빌드·184개 테스트, `check-runtime-architecture`, `check-release-contract`를 이번 변경 뒤 다시 실행한다.
+- 스킬 자동 정제: `skill-creator` 기본 스킬이 자동 정제 모드를 명시하도록 보완했고(기존 수정본은 보존, 수정 안 된 v1 기본본만 v2로 갱신), 격리 복사 DB에서 실제 `deepseek-v4.1-flash`로 `result3.txt 파일을 만들고 내용을 hello-world로 저장해` 실행 → `taskOutcome=succeeded` → `skill_refine` 완료 → `create-file-with-verified-readback` 스킬 자동 생성(`observed_verified_execution`) 확인. 새 세션에서 해당 스킬을 `skill_view`로 읽고 같은 절차로 `result4.txt` 생성·재읽기 검증까지 완료했다.
+- 단일 파일 생성 단축 카탈로그에 `skill_view`가 추가돼 E2E가 실패하던 문제를 수정했다(단일 파일 작업에는 스킬 도구를 광고하지 않음).
+- `cargo test --bin dominion` 1121개 통과(1 ignored), `cargo test --test e2e` 137개 통과(3 ignored), 웹 타입 검사·빌드·184개 테스트, `check-runtime-architecture`, `check-release-contract` 통과.

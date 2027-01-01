@@ -13,11 +13,24 @@ pub fn install_builtins(state:&AppState)->Result<(),String>{
         ("distill-spec","프로젝트 대화 정제 · 현재 유효한 요구·결정·미정 사항을 하나의 MD로 정리",include_str!("builtin-distill-spec.md")),
         ("skill-creator","성공한 작업과 사용자 교정에서 재사용할 스킬을 생성·수정",include_str!("builtin-skill-creator.md")),
     ] {
-        let exists=state.store.all(crate::kinds::agent::SKILL).iter().any(|r|r["name"]==name
+        let existing=state.store.all(crate::kinds::agent::SKILL).into_iter().find(|r|r["name"]==name
             && (r["scope"]=="global" || (r["partitionKey"]=="local" && r["agentId"].is_null())));
-        if !exists {
+        if existing.is_none() {
             let instructions=instructions.strip_prefix("---\n").and_then(|s|s.split_once("\n---\n").map(|(_,body)|body)).unwrap_or(instructions);
             author(state,&scope,&json!({"action":"create","name":name,"description":description,"instructions":instructions}),false)?;
+        } else if let Some(record)=existing {
+            // Upgrade only the untouched v1 builtin. A revision above 1 or
+            // edited body is the owner's version and is never overwritten.
+            let legacy = name=="skill-creator" && record["revision"]==1
+                && record["instructions"].as_str().is_some_and(|text|text.starts_with("# 대화에서 재사용할 스킬 만들기"));
+            if legacy {
+                let id=record["id"].as_str().unwrap_or("");
+                let body=instructions.strip_prefix("---\n").and_then(|s|s.split_once("\n---\n").map(|(_,body)|body)).unwrap_or(instructions);
+                let _=author(state,&scope,&json!({
+                    "action":"update","id":id,"expectedRevision":1,
+                    "description":description,"instructions":body
+                }),false);
+            }
         }
     }
     Ok(())

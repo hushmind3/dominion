@@ -33,5 +33,5 @@
 ## 2027-01-02 — 실제 모델 검증과 회상 보완
 
 - 격리 DB에서 실제 deepseek-v4.1-flash로 프로젝트 문서 생성·결정 변경·새 세션 회상 확인. 첫 새 세션 회상 실패 원인은 매우 높은 중요도의 옛 preference/procedure가 `always` 우선으로 상위 6슬롯을 채워 living Markdown 문서가 밀린 것이었다. 문서 이름이 요청에 있으면 해당 문서를 컨텍스트에 우선 삽입하도록 수정하고 mock/실제 모델로 재확인했다.
-- 같은 격리 DB에서 files tool 성공 실행이 `skill_refine` 작업을 만들고 실제 모델이 완료하는 것까지 확인했으나, 단순 write/read 작업은 `skip` 판정되었다. 자동 스킬 생성·재사용의 실제 사례는 추가 검증이 필요하다.
+- 같은 격리 DB에서 files tool 성공 실행이 `skill_refine` 작업을 만들고 실제 모델이 완료하는 것까지 확인했다. 첫 시도는 기본 `skill-creator`가 단순 작업을 skip했으나, 자동 정제 모드 지침을 보완한 뒤 실제 모델이 `create-file-with-verified-readback` 스킬을 생성했고 새 세션에서 `skill_view`로 읽어 재사용해 `result4.txt`를 만들고 재읽기 검증까지 완료했다.
 - PC-모바일 Tailscale 페어링 서버·UI와 Android APK 빌드는 docs/HANDOFF.md의 2027-01-02 절에 기록했다.
