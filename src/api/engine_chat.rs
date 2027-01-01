@@ -51,6 +51,10 @@ struct CompletionRequest {
     /// URLs. Applied to the last user message as OpenAI-compatible content
     /// parts and only routed to a vision-declared provider/model.
     images: Vec<String>,
+    /// Bounded device-local identity Markdown (SOUL.md/USER.md/MEMORY.md).
+    /// Carried into the PC harness or the raw completion so persona persists
+    /// regardless of which engine/model handles the request.
+    identity: Option<String>,
 }
 
 fn valid_image_data_url(value: &str) -> bool {
@@ -158,11 +162,25 @@ fn validate_request(body: &Value) -> Result<CompletionRequest, String> {
             cleaned
         }
     };
+    let identity = match object.get("identity") {
+        None | Some(Value::Null) => None,
+        Some(value) => {
+            let text = value.as_str().ok_or("identity")?.trim();
+            if text.is_empty() {
+                None
+            } else if text.chars().count() > 4_000 {
+                return Err("identity".into());
+            } else {
+                Some(text.to_string())
+            }
+        }
+    };
     Ok(CompletionRequest {
         model,
         messages: cleaned,
         max_tokens,
         images,
+        identity,
     })
 }
 
@@ -298,6 +316,34 @@ fn resolve_route(state: &AppState, request: &CompletionRequest) -> Result<gatewa
     gateway::route_from_provider(state, provider, Some(&request.model))
 }
 
+fn attach_device_identity(mut messages: Vec<Value>, identity: Option<&str>) -> Vec<Value> {
+    let Some(identity) = identity.map(str::trim).filter(|text| !text.is_empty()) else {
+        return messages;
+    };
+    if let Some(first) = messages
+        .first_mut()
+        .filter(|message| message["role"] == "system")
+    {
+        let existing = first["content"].as_str().unwrap_or("");
+        // The phone's own system prompt already carries these documents.
+        if existing.contains(identity) {
+            return messages;
+        }
+        first["content"] = json!(format!(
+            "{existing}\n\n[Device identity documents — persistent across models/engines/APIs]\n{identity}"
+        ));
+    } else {
+        messages.insert(
+            0,
+            json!({
+                "role": "system",
+                "content": format!("[Device identity documents — persistent across models/engines/APIs]\n{identity}")
+            }),
+        );
+    }
+    messages
+}
+
 fn attach_pc_identity_context(mut messages: Vec<Value>, context: Option<&str>) -> Vec<Value> {
     let Some(context) = context.filter(|text| !text.is_empty()) else {
         return messages;
@@ -378,7 +424,7 @@ async fn harness_completion(
         .unwrap_or("")
         .to_string();
     let session_id = ensure_mobile_session(state, device);
-    let input = json!({
+    let mut input = json!({
         "sessionId": session_id,
         "clientTurnId": uuid::Uuid::new_v4().to_string(),
         "input": query,
@@ -388,6 +434,11 @@ async fn harness_completion(
         "autoLearning": false,
         "reasoningLanguage": "ko",
     });
+    // Device-local identity Markdown (SOUL/USER/MEMORY) travels with the
+    // request so the PC harness keeps the phone's persona as well.
+    if let Some(identity) = &request.identity {
+        input["systemOverride"] = json!(identity);
+    }
     let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<Value>();
     let run_state = state.clone();
     tokio::spawn(async move {
@@ -524,6 +575,7 @@ pub async fn chat_completions(
         .unwrap_or("");
     let identity_context = crate::engine::chat::paired_device_context(&state, device_id, query);
     let messages = attach_pc_identity_context(request.messages, identity_context.as_deref());
+    let messages = attach_device_identity(messages, request.identity.as_deref());
     let messages = attach_images(messages, &request.images);
     let mut upstream = json!({
         "model": route.model,
@@ -716,6 +768,8 @@ mod tests {
             json!({"model": "dominion/free-auto", "messages": [{"role": "user", "content": "hi"}], "images": ["https://example.com/a.png"]}),
             json!({"model": "dominion/free-auto", "messages": [{"role": "user", "content": "hi"}], "images": ["data:image/svg+xml;base64,PHN2Zz4="]}),
             json!({"model": "dominion/free-auto", "messages": [{"role": "user", "content": "hi"}], "images": ["data:image/png;base64,not base64!"]}),
+            json!({"model": "dominion/free-auto", "messages": [{"role": "user", "content": "hi"}], "identity": "x".repeat(4001)}),
+            json!({"model": "dominion/free-auto", "messages": [{"role": "user", "content": "hi"}], "identity": 123}),
             json!({"model": "dominion/free-auto", "messages": [{"role": "user", "content": "hi"}], "images": [
                 "data:image/png;base64,aGVsbG8=", "data:image/png;base64,aGVsbG8=", "data:image/png;base64,aGVsbG8=",
                 "data:image/png;base64,aGVsbG8=", "data:image/png;base64,aGVsbG8="
@@ -736,6 +790,15 @@ mod tests {
         });
         let parsed = validate_request(&with_image).unwrap();
         assert_eq!(parsed.images.len(), 1);
+        let with_identity = json!({
+            "model": "dominion/free-auto",
+            "messages": [{"role": "user", "content": "hi"}],
+            "identity": "# SOUL\n- 항상 존댓말"
+        });
+        assert_eq!(
+            validate_request(&with_identity).unwrap().identity.as_deref(),
+            Some("# SOUL\n- 항상 존댓말")
+        );
     }
 
     #[tokio::test]
