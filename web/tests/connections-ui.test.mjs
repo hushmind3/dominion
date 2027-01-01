@@ -164,3 +164,15 @@ test('collaboration map preserves dependency edges without guessing statuses',as
  assert.deepEqual(graph.levels.map(level=>level.map(s=>s.id)),[['a'],['b']])
  assert.deepEqual(graph.unresolved.map(s=>s.id),['c'])
 })
+
+test('email connection handoff reuses the real mailbox form and completes from the popup',()=>{
+ const prompt=readFileSync(resolve(dir,'../src/components/EmailConnectPrompt.tsx'),'utf8')
+ const app=readFileSync(resolve(dir,'../src/App.tsx'),'utf8')
+ const panel=readFileSync(resolve(dir,'../src/pages/operations/EmailAccountsPanel.tsx'),'utf8')
+ assert.match(prompt,/EmailAccountsPanel/)
+ assert.match(prompt,/\/api\/settings\/email-accounts\/connect\//)
+ assert.match(prompt,/완료, 계속 진행/)
+ assert.match(panel,/onChanged\?\.\(\)/)
+ assert.match(app,/EmailConnectPrompt/)
+ assert.match(app,/item\.type==='email_connect'/)
+})

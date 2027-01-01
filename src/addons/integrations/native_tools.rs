@@ -55,6 +55,46 @@ pub(super) async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<
                 }
             }
         }
+        "email_connect" => {
+            let reason = args["reason"].as_str().unwrap_or("");
+            let (info, receiver) = crate::engine::email::start_email_connect_handoff(reason)?;
+            let mut event = info.clone();
+            event["type"] = json!("email_connect");
+            ctx.state.bus.emit(event);
+            let wait = std::env::var("DOMINION_CONNECT_WAIT_SECS").ok()
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or(240).clamp(20, 900);
+            let id = info["id"].as_str().unwrap_or("").to_string();
+            match tokio::time::timeout(std::time::Duration::from_secs(wait), receiver).await {
+                Ok(Ok(true)) => {
+                    let accounts = crate::engine::email::list_accounts(ctx.state);
+                    let connected = !accounts.is_empty();
+                    let message = if connected {
+                        "사용자가 이메일 연결 팝업에서 연동을 마쳤습니다. 연결된 계정은 accounts에 있습니다. 이 연결은 원래 요청을 끝내기 위한 중간 단계입니다. 같은 턴에서 원래 사용자 요청의 남은 작업(메일 검색·읽기·초안 등)을 즉시 계속 수행하고, 완료될 때까지 사용자에게 다음 행동을 되묻지 마십시오. 메일 발송은 별도 승인을 받습니다."
+                    } else {
+                        "사용자가 완료를 눌렀지만 저장된 이메일 계정이 없습니다. 계정이 연결되지 않았음을 짧게 알리고, 다시 연결하도록 안내하십시오."
+                    };
+                    Ok(json!({
+                        "emailConnectCompleted": true,
+                        "connected": connected,
+                        "accounts": accounts,
+                        "message": message,
+                    }))
+                }
+                Ok(Ok(false)) => {
+                    crate::engine::email::cancel_email_connect(&id);
+                    Err("사용자가 이메일 연결을 취소했습니다.".into())
+                }
+                Ok(Err(_)) => {
+                    crate::engine::email::cancel_email_connect(&id);
+                    Err("이메일 연결 대기 연결이 끊어졌습니다.".into())
+                }
+                Err(_) => {
+                    crate::engine::email::cancel_email_connect(&id);
+                    Err("이메일 연결 대기 시간이 초과됐습니다. 다시 요청하면 새 연결 팝업을 엽니다.".into())
+                }
+            }
+        }
         "fill_secret" => {
             let site = crate::engine::site_vault::normalize_site(&required_arg(args, "site")?)?;
             let field = required_arg(args, "field")?;

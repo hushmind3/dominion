@@ -175,7 +175,7 @@ pub(super) fn progressive_tools(definitions: Vec<Value>, query: &str, _pending_a
     let vault=["사이트 로그인","비밀번호","금고","fill_secret","totp","2단계","인증 코드"].iter().any(|term|q.contains(term));
     let login=["로그인","회원가입","가입","인증","sign in","sign up","signup","login"].iter().any(|term|q.contains(term));
     let schedule=["일정","캘린더","calendar","리마인더","알림","스케줄","예약 작업","비서"].iter().any(|term|q.contains(term));
-    let names: &[&str]=if mail {&["mail_search","mail_read","mail_draft","mail_send","assistant_status"]}
+    let names: &[&str]=if mail {&["email_connect","mail_search","mail_read","mail_draft","mail_send","assistant_status"]}
         else if vault {&["browser_control","browser_login","fill_secret","assistant_status"]}
         else if login {&["browser_control","browser_login","fill_secret","assistant_status"]}
         else if schedule {&["assistant_status","calendar_list","calendar_add","calendar_remove","reminder_list","reminder_create","reminder_cancel"]}
@@ -246,7 +246,7 @@ mod bounded_catalog_tests {
         let defs=tools::definitions();
         let mail=progressive_tools(defs.clone(),"이메일 내 대신 보낼 수 있게 설정돼 있나?",false);
         let mail_names=mail.iter().map(tool_name).collect::<Vec<_>>();
-        for name in ["mail_search","mail_read","mail_draft","mail_send"] {
+        for name in ["email_connect","mail_search","mail_read","mail_draft","mail_send"] {
             assert!(mail_names.contains(&name),"missing {name}: {mail_names:?}");
         }
         let vault=progressive_tools(defs.clone(),"사이트 로그인 비밀번호 채워줘",true);

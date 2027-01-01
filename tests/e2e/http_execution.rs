@@ -1416,3 +1416,56 @@ fn assistant_calendar_and_scheduled_tasks_work_through_the_api() {
     assert_eq!(app.get("/api/assistant/events").as_array().unwrap().len(), 0);
     assert_eq!(app.get("/api/assistant/automations").as_array().unwrap().len(), 0);
 }
+
+#[test]
+fn email_connect_tool_opens_owner_popup_and_continues_after_completion() {
+    let _serial = serial();
+    let (port, requests) = scripted_provider(|body| {
+        let completed = body["messages"].as_array().into_iter().flatten().any(|message| {
+            message["role"] == "tool" && message["content"].as_str()
+                .is_some_and(|text| text.contains("emailConnectCompleted"))
+        });
+        if completed {
+            return vec![json!({"choices":[{"delta":{"content":"연결된 메일로 이어서 처리했습니다."},"finish_reason":"stop"}]})];
+        }
+        let arguments = json!({"reason":"네이버 메일 연결이 필요합니다"}).to_string();
+        vec![json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"email-connect-1","type":"function","function":{"name":"email_connect","arguments":arguments}}]},"finish_reason":"tool_calls"}]})]
+    });
+    let app = TestApp::new(port, "native");
+    let session = app.post("/api/sessions", &json!({"title":"email connect handoff"}));
+    let base = app.base.clone();
+    let helper = std::thread::spawn(move || {
+        let client = reqwest::blocking::Client::new();
+        for _ in 0..200 {
+            if let Ok(response) = client.get(format!("{base}/api/settings/email-accounts/connect")).send() {
+                if let Ok(value) = response.json::<Value>() {
+                    if let Some(id) = value["id"].as_str() {
+                        let saved = client.post(format!("{base}/api/settings/email-accounts"))
+                            .json(&json!({"provider":"naver","email":"handoff@naver.com","password":"E2E-HANDOFF-APP-PASSWORD"}))
+                            .send().unwrap();
+                        assert!(saved.status().is_success());
+                        let done = client.post(format!("{base}/api/settings/email-accounts/connect/{id}/complete"))
+                            .json(&json!({})).send().unwrap();
+                        assert!(done.status().is_success());
+                        return;
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        panic!("email connect popup was not announced");
+    });
+    let stream = app.chat(&json!({"sessionId":session["id"],"interactionMode":"auto",
+        "input":"이메일 연결해봐","autoLearning":false}));
+    helper.join().unwrap();
+    assert!(stream.contains("연결된 메일로 이어서 처리했습니다."), "{stream}");
+    assert!(!stream.contains("E2E-HANDOFF-APP-PASSWORD"), "{stream}");
+    let seen = requests.lock().unwrap();
+    let tool_text = seen.iter().flat_map(|body| body["messages"].as_array().cloned().unwrap_or_default())
+        .filter(|message| message["role"] == "tool")
+        .filter_map(|message| message["content"].as_str().map(str::to_string))
+        .collect::<String>();
+    assert!(tool_text.contains("emailConnectCompleted"), "{tool_text}");
+    assert!(tool_text.contains("handoff@naver.com"), "{tool_text}");
+    assert!(!tool_text.contains("E2E-HANDOFF-APP-PASSWORD"), "{tool_text}");
+}

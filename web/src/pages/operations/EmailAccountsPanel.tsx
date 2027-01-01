@@ -37,7 +37,7 @@ const providerHints: Record<string, {ko: string; en: string}> = {
 
 /** IMAP/SMTP account form. App passwords are write-only and sealed in the
  * local Vault; the test button surfaces plain-Korean connection errors. */
-export function EmailAccountsPanel() {
+export function EmailAccountsPanel({onChanged}: {onChanged?: () => void} = {}) {
   const english = useLocale() === 'en'
   const accounts = useRemote<EmailAccount[]>('/api/settings/email-accounts', [])
   const [editingId, setEditingId] = useState('')
@@ -101,6 +101,7 @@ export function EmailAccountsPanel() {
       if (password) body.password = password
       await post('/api/settings/email-accounts', body)
       await accounts.reload()
+      onChanged?.()
       reset()
       setNotice(tr('이메일 계정을 저장했습니다. 앱 비밀번호는 금고에 암호화되어 다시 표시하지 않습니다.', 'Saved the mailbox. The app password is encrypted in the vault and never shown again.', english))
     } catch (cause) {
@@ -124,6 +125,7 @@ export function EmailAccountsPanel() {
       await del('/api/settings/email-accounts/' + encodeURIComponent(account.id))
       if (editingId === account.id) reset()
       await accounts.reload()
+      onChanged?.()
       setNotice(tr('이메일 계정을 삭제했습니다.', 'Removed the email account.', english))
     } catch (cause) {
       setError((cause as Error).message)

@@ -1,6 +1,7 @@
 import {DialogBackdrop} from './components/Dialog'
 import { ContextMenu } from './components/ContextMenu'
 import {BrowserLoginPrompt} from './components/BrowserLoginPrompt'
+import {EmailConnectPrompt} from './components/EmailConnectPrompt'
 import {OwnerProfileProvider} from './components/OwnerProfile'
 import {Component,lazy,Suspense,useCallback,useEffect,useLayoutEffect,useState,type ReactNode} from 'react'
 import {get} from './api'
@@ -197,6 +198,10 @@ export default function App(){
      window.dispatchEvent(new CustomEvent('dominion-browser-login',{detail:item}))
      return
     }
+    if(item.type==='email_connect'){
+     window.dispatchEvent(new CustomEvent('dominion-email-connect',{detail:item}))
+     return
+    }
     // Keep SSE records scoped to their consumers. A busy tool journal should
     // not re-fetch agents, providers or account connections on every receipt.
     const next=classifyRefreshEvent(item)
@@ -251,5 +256,6 @@ export default function App(){
    </div>
   </div></DialogBackdrop>}
   <BrowserLoginPrompt/>
+  <EmailConnectPrompt/>
  </div></OwnerProfileProvider>
 }

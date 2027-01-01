@@ -485,3 +485,7 @@ DuckDuckGo가 캡차/이상 트래픽으로 막으면 10분 동안 그 두 경�
 ## 오래 걸리는 비서 작업의 지속 실행 (2026-12-30)
 
 로그인·회원가입·메일·일정·예약·주문·브라우저·양식 같은 실제 비서 작업에는 기본 8회차 대신 16회차, 새 작업 토큰 허용량 96,000, 최대 실행 시간 20분을 적용합니다. 일반 파일·코드 작업은 기존 8회차·10분을 유지합니다. 로그인 인계 완료 후에는 “이제 무엇을 할까요?”라고 되묻지 않고 원래 요청의 남은 단계를 같은 턴에서 계속 수행하도록 시스템 지침과 `browser_login` 결과 문구를 강화했습니다. 회귀 검사는 `personal_assistant_tasks_get_persistent_rounds`와 기존 8/12회차 E2E 계약으로 확인합니다.
+
+## 이메일 연결 팝업 핸드오프 (2027-01-01)
+
+사용자가 "이메일 연결해봐"처럼 계정 연동을 요청하면 모델이 `email_connect` 도구를 호출합니다. 서버는 SSE `email_connect` 이벤트와 `/api/settings/email-accounts/connect` 대기 상태를 만들고, 웹 UI는 기존 `EmailAccountsPanel`을 담은 연결 팝업을 띄웁니다. 사용자가 Gmail·네이버·Outlook 계정과 앱 비밀번호를 직접 입력·테스트·저장한 뒤 "완료, 계속 진행"을 누르면 같은 턴이 이어지고, 도구 결과에는 비밀번호 없이 공개 계정 정보만 돌아갑니다. 취소·시간 초과는 도구 오류로 처리하며, 회귀 검사는 `email_connect_tool_opens_owner_popup_and_continues_after_completion` E2E와 `connections-ui.test.mjs` 계약입니다.

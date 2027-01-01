@@ -146,6 +146,9 @@ pub fn definitions() -> Vec<Value> {
             "field": json!({"type": "string", "enum": ["password", "totp"], "description": "password: 저장된 비밀번호, totp: 현재 6자리 코드"}),
             "selector": text("현재 페이지에서 비밀 값을 입력할 입력창의 CSS 선택자")
         }), vec!["site", "field", "selector"])),
+        tool("email_connect", "사용자가 이메일 계정 연결·연동을 요청하거나 메일 기능을 쓰려는데 연결된 계정이 없을 때, DOMINION 화면에 이메일 연결 팝업을 띄우고 사용자가 Gmail·네이버·Outlook 계정과 앱 비밀번호를 직접 입력해 연결을 마칠 때까지 기다립니다. 사용자에게 직접 설정하라고 텍스트로만 안내하지 말고 이 도구를 호출해 팝업을 띄우십시오. 완료되면 같은 턴에서 원래 요청의 남은 작업을 즉시 계속 수행하십시오. 비밀번호는 팝업에서만 입력하며 모델에 전달되지 않습니다. (approval required)", object(json!({
+            "reason": text("사용자에게 보여 줄 간단한 연결 이유 (예: 메일 확인을 위해 네이버 메일 연결이 필요합니다)")
+        }), vec![])),
         tool("mail_search", "연결된 이메일 계정의 메일함에서 최근 메일을 검색합니다. 제목·보낸사람·날짜와 uid만 돌려줍니다.", object(json!({
             "account": text("저장된 이메일 주소 또는 계정 ID (하나뿐이면 생략)"),
             "query": text("검색어 (선택)"),
@@ -303,6 +306,7 @@ pub fn requires_approval(name: &str) -> bool {
             | "github_file_replace"
             | "browser_control"
             | "browser_login"
+            | "email_connect"
             | "fill_secret"
             | "mail_send"
             | "calendar_add"
@@ -384,7 +388,7 @@ pub fn risk_class(name: &str, args: &Value) -> RiskClass {
         "shell_exec" | "terminal_exec" | "file_write" | "workspace_write"
         | "workspace_replace" | "workspace_replace_range" | "github_api"
         | "github_file_update" | "github_file_replace" | "task_integrate"
-        | "team_integrate" | "skill_manage" | "fill_secret"
+        | "team_integrate" | "skill_manage" | "fill_secret" | "email_connect"
         | "calendar_add" | "calendar_remove" | "reminder_create" | "reminder_cancel" => RiskClass::Sensitive,
         // Sending mail leaves the machine and reaches other people, so it
         // always surfaces for owner confirmation even at maximum autonomy.
@@ -419,7 +423,7 @@ pub async fn execute(
         return Err("읽기 전용 위임 작업에는 이 도구를 실행할 권한이 없습니다.".into());
     }
     let parent_isolated=ctx.store.get(crate::kinds::session::SESSION,ctx.session_id).is_some_and(|s|s["delegationWorkspace"].is_object());
-    if parent_isolated&&(name.starts_with("mcp__")||matches!(name,"browser_control"|"browser_login"|"computer"|"fill_secret"|"mail_search"|"mail_read"|"mail_draft"|"mail_send"|"assistant_status"|"calendar_list"|"calendar_add"|"calendar_remove"|"reminder_list"|"reminder_create"|"reminder_cancel"|"github_api"|"github_repositories"|"github_file_read"|"github_file_update"|"github_file_replace")){
+    if parent_isolated&&(name.starts_with("mcp__")||matches!(name,"browser_control"|"browser_login"|"computer"|"fill_secret"|"email_connect"|"mail_search"|"mail_read"|"mail_draft"|"mail_send"|"assistant_status"|"calendar_list"|"calendar_add"|"calendar_remove"|"reminder_list"|"reminder_create"|"reminder_cancel"|"github_api"|"github_repositories"|"github_file_read"|"github_file_update"|"github_file_replace")){
         return Err("격리 위임 작업에서는 외부 변경 도구를 실행할 수 없습니다.".into());
     }
     if parent_isolated&&name=="delegate_task"&&args["isolatedWorktree"]!=true{
@@ -1851,10 +1855,12 @@ mod tests {
             .iter()
             .filter_map(|definition| definition["function"]["name"].as_str().map(str::to_string))
             .collect();
-        for name in ["browser_login", "fill_secret", "mail_search", "mail_read", "mail_draft", "mail_send", "assistant_status", "calendar_list", "calendar_add", "calendar_remove", "reminder_create", "reminder_list", "reminder_cancel"] {
+        for name in ["browser_login", "email_connect", "fill_secret", "mail_search", "mail_read", "mail_draft", "mail_send", "assistant_status", "calendar_list", "calendar_add", "calendar_remove", "reminder_create", "reminder_list", "reminder_cancel"] {
             assert!(names.iter().any(|candidate| candidate == name), "missing {name}");
         }
         assert!(requires_approval("browser_login"));
+        assert!(requires_approval("email_connect"));
+        assert_eq!(risk_class("email_connect", &json!({})), RiskClass::Sensitive);
         assert!(requires_approval("calendar_add"));
         assert!(requires_approval("reminder_create"));
         assert!(!requires_approval("calendar_list"));

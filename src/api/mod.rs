@@ -99,6 +99,9 @@ pub fn router(state: AppState) -> Router {
             get(email::list).post(email::save),
         )
         .route("/api/settings/email-accounts/test", post(email::test))
+        .route("/api/settings/email-accounts/connect", get(email::connect_status))
+        .route("/api/settings/email-accounts/connect/:id/complete", post(email::connect_complete))
+        .route("/api/settings/email-accounts/connect/:id/cancel", post(email::connect_cancel))
         .route("/api/settings/email-accounts/:id", axum::routing::delete(email::remove))
         .route("/api/assistant/today", get(assistant::today))
         .route("/api/assistant/events", get(assistant::list_events).post(assistant::save_event))

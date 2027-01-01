@@ -6,8 +6,9 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use encoding_rs::{Encoding, EUC_KR, UTF_8, WINDOWS_1252};
 use serde_json::{json, Value};
 use std::pin::Pin;
+use std::sync::{Mutex, OnceLock};
 use std::task::{Context, Poll};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::TcpStream;
 use tokio_rustls::rustls::pki_types::ServerName;
@@ -18,6 +19,95 @@ const READ_TIMEOUT: Duration = Duration::from_secs(25);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_READ_CHARS: usize = 12_000;
 const MAX_SEND_BODY_CHARS: usize = 100_000;
+
+struct PendingEmailConnect {
+    id: String,
+    reason: String,
+    started_at: Instant,
+    sender: Option<tokio::sync::oneshot::Sender<bool>>,
+}
+
+static PENDING_EMAIL_CONNECT: OnceLock<Mutex<Option<PendingEmailConnect>>> = OnceLock::new();
+
+fn email_connect_cell() -> &'static Mutex<Option<PendingEmailConnect>> {
+    PENDING_EMAIL_CONNECT.get_or_init(|| Mutex::new(None))
+}
+
+/// Current pending email-connection request shown as a popup in the web UI.
+pub fn pending_email_connect() -> Option<Value> {
+    let mut guard = email_connect_cell().lock().ok()?;
+    if guard.as_ref().is_some_and(|pending| pending.started_at.elapsed() > Duration::from_secs(900)) {
+        *guard = None;
+        return None;
+    }
+    guard.as_ref().map(|pending| json!({
+        "id": pending.id,
+        "reason": pending.reason,
+        "visible": true,
+        "startedAt": pending.started_at.elapsed().as_secs(),
+    }))
+}
+
+/// Resolve the pending email-connection popup exactly once and wake the tool.
+pub fn resolve_email_connect(id: &str, allow: bool) -> Result<Value, String> {
+    let mut guard = email_connect_cell().lock().map_err(|_| "이메일 연결 대기 상태를 읽지 못했습니다.".to_string())?;
+    let Some(pending) = guard.as_mut() else {
+        return Err("진행 중인 이메일 연결 요청이 없습니다.".into());
+    };
+    if pending.id != id {
+        return Err("이미 지난 이메일 연결 요청입니다.".into());
+    }
+    let delivered = pending.sender.take().is_some_and(|sender| sender.send(allow).is_ok());
+    *guard = None;
+    Ok(json!({"ok": true, "id": id, "completed": allow, "delivered": delivered}))
+}
+
+fn register_pending_email_connect(
+    id: String,
+    reason: String,
+    sender: tokio::sync::oneshot::Sender<bool>,
+) -> Result<(), String> {
+    let mut guard = email_connect_cell().lock().map_err(|_| "이메일 연결 대기 상태를 저장하지 못했습니다.".to_string())?;
+    if let Some(existing) = guard.as_ref() {
+        if existing.started_at.elapsed() < Duration::from_secs(900) {
+            return Err("이미 진행 중인 이메일 연결 요청이 있습니다. 열린 팝업에서 완료 또는 취소를 눌러 주세요.".into());
+        }
+    }
+    *guard = Some(PendingEmailConnect {
+        id,
+        reason,
+        started_at: Instant::now(),
+        sender: Some(sender),
+    });
+    Ok(())
+}
+
+fn clear_email_connect_if(id: &str) {
+    if let Ok(mut guard) = email_connect_cell().lock() {
+        if guard.as_ref().is_some_and(|pending| pending.id == id) {
+            *guard = None;
+        }
+    }
+}
+
+/// Show the owner-facing email connection popup and wait for Complete/Cancel.
+pub fn start_email_connect_handoff(
+    reason: &str,
+) -> Result<(Value, tokio::sync::oneshot::Receiver<bool>), String> {
+    let reason: String = reason.trim().chars().take(300).collect();
+    let id = uuid::Uuid::new_v4().to_string();
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    register_pending_email_connect(id.clone(), reason.clone(), sender)?;
+    Ok((json!({
+        "id": id,
+        "reason": reason,
+        "visible": true,
+    }), receiver))
+}
+
+pub fn cancel_email_connect(id: &str) {
+    clear_email_connect_if(id);
+}
 
 #[derive(Clone, Copy)]
 pub struct MailPreset {
@@ -1593,6 +1683,22 @@ mod tests {
         for bad in ["", "no-at.example", "a@b", "a b@example.com", "a@example.com\r\nBcc: x@y.com"] {
             assert!(validate_email_address(bad).is_err(), "{bad}");
         }
+    }
+
+    #[tokio::test]
+    async fn email_connect_handoff_resolves_once_and_cancel_wakes_waiter() {
+        let (info, receiver) = start_email_connect_handoff("메일 확인").unwrap();
+        let id = info["id"].as_str().unwrap().to_string();
+        assert_eq!(pending_email_connect().unwrap()["id"], id);
+        let resolved = resolve_email_connect(&id, true).unwrap();
+        assert_eq!(resolved["completed"], true);
+        assert_eq!(receiver.await.unwrap(), true);
+        assert!(resolve_email_connect(&id, true).is_err());
+        assert!(pending_email_connect().is_none());
+        let (info, receiver) = start_email_connect_handoff("다시 연결").unwrap();
+        let id = info["id"].as_str().unwrap().to_string();
+        resolve_email_connect(&id, false).unwrap();
+        assert_eq!(receiver.await.unwrap(), false);
     }
 
     #[test]

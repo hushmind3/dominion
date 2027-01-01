@@ -33,3 +33,21 @@ pub async fn test(State(state): State<AppState>, Json(body): Json<Value>) -> Res
         Err(message) => error(StatusCode::BAD_REQUEST, &message),
     }
 }
+
+pub async fn connect_status() -> Json<Value> {
+    Json(crate::engine::email::pending_email_connect().unwrap_or(Value::Null))
+}
+
+pub async fn connect_complete(Path(id): Path<String>) -> Response {
+    match crate::engine::email::resolve_email_connect(&id, true) {
+        Ok(result) => Json(result).into_response(),
+        Err(message) => (StatusCode::CONFLICT, Json(json!({"error": message}))).into_response(),
+    }
+}
+
+pub async fn connect_cancel(Path(id): Path<String>) -> Response {
+    match crate::engine::email::resolve_email_connect(&id, false) {
+        Ok(result) => Json(result).into_response(),
+        Err(message) => (StatusCode::CONFLICT, Json(json!({"error": message}))).into_response(),
+    }
+}
