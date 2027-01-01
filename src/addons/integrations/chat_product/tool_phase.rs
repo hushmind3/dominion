@@ -373,6 +373,22 @@ pub(super) fn prepare_tool<'a>(
         })
     }
 
+/// Interactive handoffs and discovery-gateway guidance failures already tell
+/// the model exactly what happened. Starting the workspace-probing adaptation
+/// planner there only adds unrelated tool calls (shell/workspace/status) to a
+/// simple user cancellation, timeout or re-search instruction.
+fn skip_model_adaptation(tool: &str, error: &str) -> bool {
+    if matches!(tool, "email_connect" | "browser_login")
+        && (error.contains("취소")
+            || error.contains("시간이 초과")
+            || error.contains("대기 연결"))
+    {
+        return true;
+    }
+    tool == "dominion_tool_call"
+        && (error.contains("현재 스키마로 다시 검색") || error.contains("검색한 도구"))
+}
+
 pub(super) fn dispatch_tool<'a>(
         turn: &'a mut MainTurn<'_>,
         ctx: &'a mut Context<'_>,
@@ -583,6 +599,7 @@ pub(super) fn observe_tool<'a>(
                     &error_text,
                 );
                 if turn.adaptation_attempts < 3
+                    && !skip_model_adaptation(&call.name, &error_text)
                     && crate::addons::runtime_hooks::strategies_enabled(
                         turn.state,turn.session_id,turn.request.agent_id.as_deref(),
                     )
@@ -864,3 +881,17 @@ pub(super) fn reconcile_verified<'a>(
         })
     }
 
+#[cfg(test)]
+mod adaptation_gate_tests {
+    use super::skip_model_adaptation;
+
+    #[test]
+    fn interactive_handoff_cancel_timeout_and_schema_guidance_skip_workspace_adaptation() {
+        assert!(skip_model_adaptation("email_connect", "사용자가 이메일 연결을 취소했습니다."));
+        assert!(skip_model_adaptation("email_connect", "이메일 연결 대기 시간이 초과됐습니다. 다시 요청하면 새 연결 팝업을 엽니다."));
+        assert!(skip_model_adaptation("browser_login", "사용자가 로그인 창 요청을 취소했습니다."));
+        assert!(skip_model_adaptation("dominion_tool_call", "이 도구의 현재 스키마로 다시 검색해야 합니다. 이번 실행에서 dominion_tool_search로 이 도구를 확인한 뒤 dominion_tool_call로 호출하십시오."));
+        assert!(!skip_model_adaptation("workspace_read", "file not found"));
+        assert!(!skip_model_adaptation("shell_exec", "permission denied"));
+    }
+}
