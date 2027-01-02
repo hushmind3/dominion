@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-30T09:05:00+09:00",
-  "checkedWindow": "2026-12-02 ~ 12-30 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타·좋아요 수는 GitHub API·Hugging Face API로 확인한 값으로 마지막을 2026-12-30 09:05 KST에 조회했습니다(이번 갱신은 2026-12-30 09:05 KST 기준, 신규 5건 — Google Gemini 4 코드 탈취 프론티어, OpenBMB MiniCPM-o 5.5 오픈웨이트, inclusionAI LLaDA3.0-Live 오픈웨이트, 카카오 하츠 CBT 툴·플러그인, 0x0funky/agent-sprite-forge GitHub 급상승 추가). 직전 12-29 09:08 KST 회차 이후 새로 공개되거나 부상한 소식 중 굵직한 5건만 더했습니다: Google은 12-29 09:00 ET(14:00 UTC) 블로그와 Alphabet SEC 8-K로, 12-24~25 직원 자격 증명 취약점을 악용한 공격자가 Gemini 모델을 호스팅하던 독립 클라우드 테스트 환경에 침입해 널리 제공 중인 Gemini 4 Hydrogen·Gemini 4 Carbon 두 모델의 코드 사본을 가져갔다고 밝혔습니다 — 접근은 차단됐고 모델 변조·고객/사용자/학습 데이터 접근·미공개 차세대 모델 접근 징후는 없다며 법 집행기관과 수사 중이지만 유출 분량과 가중치 접근 여부는 공개하지 않았습니다. OpenBMB(칭화대 THUNLP·ModelBest)는 12-29 MiniCPM-o 5.5(Apache-2.0, 35B-A3B)를 오픈소스로 공개했습니다 — 라이브 영상·음성을 보면서 말하고 추론하며 도구까지 호출하는 '네이티브 전이중 옴니모달 에이전트 모델'을 표방하고, Omni-StreamingEval 76.6·FDB v1.5 86.4·FDB v3 60.0(자체 측정), LES 2.0로 메모리 7.58GiB·M4 iPad 로컬 실시간 구동, BF16·GGUF·GPTQ·AWQ와 vLLM·SGLang·llama.cpp 데이0 지원을 내놨습니다. Ant Group inclusionAI는 12-29 LLaDA3.0-Live(Apache-2.0) 가중치를 올렸습니다 — 7.9B MoE Thinker(1.3B 활성)와 24kHz Talker로 말하면서 듣는 전이중 음성 모델을 만들었고, Artificial Analysis 대화 역학 94.3/100·끼어들기 후 정지 600ms·재응답 990ms·FDB v3 53.0% Pass@1(오픈소스 최고, 자체 측정)이며 목소리로 Agent-Venus 데스크톱 작업을 중간에 수정하는 데모를 공개했습니다. 카카오는 12-29 오후 카카오톡 기반 AI 에이전트 '하츠(Hearts)'의 비공개 베타를 시작했습니다 — 자체 옴니모달 모델 '카나나-오' 기반으로 두 손가락 스와이프로 불러 메시지 전송·대화 요약·송금·선물·일정·파일 검색을 돕고, 되돌리기 어려운 작업은 확인을 거치며, 2027 상반기 정식 출시 전 이르면 1월 초 '브라우저 유즈' 기능을 실험실로 시범 공개합니다. GitHub Trending 1위 0x0funky/agent-sprite-forge(MIT)는 Claude Code·Codex·Grok·Antigravity에서 API 키 없이 2D 게임 아트·스프라이트·맵·플레이 가능한 HTML 게임까지 만드는 에이전트 스킬 5종으로 12,967★·오늘 +2,086★를 얻고 12-29 v1.2.0·v1.2.1을 냈습니다. 제외한 항목: xAI Grok 4.8 비공개 베타(머스크 X 게시 'SpaceX·Tesla·신뢰 파트너 내부 테스트'뿐 — 공개 일정·모델 카드·벤치 없음, 1.8T 루프·Codebench v5 주장 미검증), inclusionAI Duo 1.2(전이중 월드모델·가중치 12-28 예정·좋아요 14로 이번 회차 LLaDA3.0-Live·MiniCPM-o 5.5와 주제 겹침·규모 작음), Speridlabs Mundus Dev(25GB급 GPU 3D 월드 모델·커스텀 라이선스), OpenMOSS ETA-RL-27B·Simeron Marlin-4B/9B·Ant DT-OCR-1.0(0.8B)·Cohere Transcribe 2·Higgsfield MAGI-2 Pro(오픈웨이트 예고만)·Supermemory learner-1, 미 하원 2/9 AI CEO 청문회 발표·Moore Threads S6000/T1000 칩·10만 GPU 클러스터 계획·한국 휴머노이드 로봇 안전 가이드·DeepSeek 이미지 검색 API(정책·산업·소규모 제품 업데이트), Google의 12월 AI 결산 글(Helium·Titanium·Nano Banana 3·Lyria 4·Gemini Live Duplex 1 재보도), Ling-3.3-flash(12-25 기등록·tao.media 12-29 재보도)·Kimi K3.2 Flash API(12-22 기등록)·Sand AI MAGI-2(12-28 기등록), GitHub 트렌딩의 BitterSecurity/Decepticon(12-16 기등록)·Panniantong/Agent-Reach(12-27 기등록)·mattpocock/skills(12-19 기등록)·NousResearch/hermes-agent(12-14 기등록)·thisnick/agent-wechat(기존 레포·5,107★·상승 이어감)·Thysrael/Horizon(23,745★·개인 뉴스 레이더·전일 제외 유지)·andrew-babo/gflow4ai(2,064★·규모 작음)·shinyobjectz/raea(7,749★·오늘 +295★)·infiniflow/ragflow·HeyPuter/everything·pbakaus/impeccable(기존·비신규)은 넣지 않았습니다. 모델 성능 수치는 각 발표자 자체 측정이 많아 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "generatedAt": "2027-01-02T20:15:00+09:00",
+  "checkedWindow": "2026-12-02 ~ 01-02 KST",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타·좋아요 수는 GitHub API·Hugging Face API로 확인한 값으로 마지막을 2027-01-02 20:10 KST에 조회했습니다(이번 갱신은 2027-01-02 20:15 KST 기준, 신규 12건 — Alibaba Qwen-Image-3.5·Qwen-Audio-4 프론티어, inclusionAI LLaDA3.0-Air-Preview·중국텔레콤 Xing4.1-Flash 오픈웨이트, SpaceXSI Grok 5 베타 프론티어, River AI River-1-Base·Agnes 3.1 Flash·Pro 오픈웨이트, DeadInternetStudios/wet-pixels GitHub 급상승, OpenAI Codex Desktop Git diff 전송 버그 프론티어, Arcee AI Neo-Flash-Base·Neo-Lite-Base 오픈웨이트, Anthropic Sift 제목·위치정보 전송 공지 프론티어, NVIDIA gr00t2-robodojo 오픈웨이트 추가). 직전 12-30 09:05 KST 회차 이후 12-30~01-02 나흘간 새로 공개되거나 부상한 소식 중 굵직한 12건만 더했습니다: 알리바바는 12-30 Qwen-Image-3.5(100번 넘는 연속 편집에도 디테일 유지·참조 이미지 10장·RGBA, API 전용)와 Qwen-Audio-4(Live·TTS·ASR 3종, TTS가 Artificial Analysis 영어 음성 아레나 두 보드 1위)를, 같은 날 Ant Group inclusionAI는 LLaDA3.0-Air-Preview(124B-A5.5B, MIT, 블록 확산 초안+AR 검증으로 일반 3.27배 빠름)를, China Telecom은 Xing4.1-Flash(285B·17B 활성, Apache 2.0, 어센드 910C 8,192장 학습)를 올렸습니다. 12-31 SpaceXSI는 Grok 5 베타(1.8T 루프 트랜스포머·100T 토큰, Artificial Analysis 지능지수 60·코딩 CodeBench 67.5%)를, River AI는 River-1-Base(2.66T·52.8B 활성·1M 문맥, 4명 팀이 60일·약 $7.5M)를, Agnes AI는 Agnes 3.1 Flash·Pro(63.6B·198B, 1M 문맥 멀티모달)를 공개했습니다. GitHub에서는 DeadInternetStudios/wet-pixels(픽셀아트 에이전트 스킬, 12-31 스타 증가 3위)가 급상승했고, OpenAI는 Codex Desktop이 로컬 분석을 꺼도 로컬 Git diff를 보내던 6월 도입 버그를 확인해 기능을 중단했습니다. 01-01 Arcee AI는 Neo-Flash-Base·Neo-Lite-Base(426B 루프·206B/65T 토큰, OpenMDW 1.1)를 공개했고, Anthropic은 Claude 채팅·프로젝트 제목과 일부 위치정보가 사기탐지 업체 Sift에 잘못 전송됐다고 공지하고 엔지니어링 책임자가 사과했습니다. 01-02 NVIDIA는 GR00T 2 체크포인트 gr00t2-robodojo(11.2B, RoboDojo 54과제 39.0%)를 Hugging Face에 올렸습니다. 제외한 항목: NYT 'SpaceX가 1년 넘게 Claude로 Grok 학습' 보도(12-30·익명 소식통·양사 무응답), Google Gemini 3.8·3.6 Flash 등 6개 모델 API 가격 2배 인상(01-01 예정대로 시행·요금 소식), 하킴 제프리스 하원의장 내정자 AI 개발 일시중단 촉구(FT)·뉴욕 RAISE법 시행·중국 인공지능법 초안(정책·법률), Lablup MIR-11B(국내 첫 자체 학습 확산 언어모델·11.9B·Apache 2.0, 좋아요 4로 규모 작음), Xiaomi-Robotics-2(가중치 미공개), Microsoft TRELLIS.3(3D 생성·편집 3.88B, 12-30 논문·코드), Microsoft MAI Cyber 2 Flash의 MDASH 제공(12-31), Alibaba Accio SkyCUA(1,399★)·hindsightai/flywheel(2,203★)·anomalyco/bleed(2,402★)·colombo-77/Trapman(2,857★)·constantterm/gln(3,170★, 12-29), ModelScope Piccolo1.5·GPT-X3.1-150M 등 소형 모델, OpenAI 수학 프리프린트(12-31), Anthropic 집단소송·Claude Opus 5.6 논란(12-30~31), EU 저작권 개정 검토·텔랑가나 고등법원 AI 판결 금지(01-02), 루머(Grok 4.8 목록 노출·NVIDIA CES Nemotron 예고), 1월 2일 자로 다시 돌던 2026년 1월 Qwen3-Max-Thinking 글(신규 아님) 등은 넣지 않았습니다. 모델 성능 수치는 각 발표자 자체 측정이 많아 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -1394,9 +1394,354 @@
       "name": "GitHub Releases agent-sprite-forge",
       "url": "https://github.com/0x0funky/agent-sprite-forge/releases",
       "note": "v1.2.0(12-29 18:39 UTC)·v1.2.1(12-29 21:19 UTC) — 9명 기여 21개 개선·3,015장 재현 검증"
+    },
+    {
+      "name": "Hugging Face API nvidia/gr00t2-robodojo",
+      "url": "https://huggingface.co/api/models/nvidia/gr00t2-robodojo",
+      "note": "gr00t2-robodojo 11,200,211,464 파라미터(BF16 22.4GB)·좋아요 3·다운로드 0·OpenMDW 1.1·2027-01-02 04:00 UTC 생성(01-02 20:10 KST 조회)"
+    },
+    {
+      "name": "NVIDIA gr00t2-robodojo 모델 카드",
+      "url": "https://huggingface.co/nvidia/gr00t2-robodojo",
+      "note": "GR00T 2 RoboDojo 체크포인트 — ARX X5 양팔·카메라 3대·EMA step 60,000·RoboDojo 54개 과제 2,457/6,299(39.0%)·OpenMDW 1.1"
+    },
+    {
+      "name": "Arcee AI Blog Neo",
+      "url": "https://www.arcee.ai/blog/introducing-neo-flash-base-and-neo-lite-base",
+      "note": "2027-01-01 — Neo-Flash-Base 426B 루프 트랜스포머(중간 24층 3회)·Neo-Lite-Base 206B·65T 토큰·OpenMDW 1.1"
+    },
+    {
+      "name": "Hugging Face API arcee-ai Neo",
+      "url": "https://huggingface.co/api/models/arcee-ai/Neo-Flash-Base",
+      "note": "Neo-Flash-Base 426.06B·좋아요 71 / Neo-Lite-Base 206.32B·좋아요 75·둘 다 01-01 02:23 UTC 생성·다운로드 0(01-02 20:10 KST 조회)"
+    },
+    {
+      "name": "Claude Help Center Sift 공지",
+      "url": "https://support.claude.com/en/articles/19350237-chat-titles-and-location-data-erroneously-shared-with-fraud-prevention-provider",
+      "note": "Anthropic 공식 공지 — 채팅·프로젝트·아티팩트 제목·페이지 주소·일부 위치가 Sift에 잘못 전송, 영향 범위·조치 안내"
+    },
+    {
+      "name": "Reuters · CNBC Anthropic 감사",
+      "url": "https://www.cnbc.com/2027/01/01/anthropic-to-audit-data-practices-vendor-ties-after-privacy-incidents.html",
+      "note": "2027-01-01 — Rahul Patil 사과·개인정보 원칙·벤더 감사·불필요 수집 제거 약속, Sift 공지는 12-31 자"
+    },
+    {
+      "name": "TNW Claude-Sift 보도",
+      "url": "https://thenextweb.com/news/claude-chat-titles-sift-mac-app-bellamy",
+      "note": "12-31 최초 보도·01-01 업데이트 — Anthropic 공지(현지 12-31·유럽 1-1 새벽)·Bellamy 증거·집단소송 2건"
+    },
+    {
+      "name": "GitHub DavidBellamy/claude-sift-beacon-evidence",
+      "url": "https://github.com/DavidBellamy/claude-sift-beacon-evidence",
+      "note": "연구자 David Bellamy가 공개한 Claude Desktop 캐시 증거 — 646★·12-31 04:38 UTC 생성·Hacker News 1,365점"
+    },
+    {
+      "name": "superobserver.ai Anthropic 사과",
+      "url": "https://superobserver.ai/story/anthropic-rahul-patil-apologizes-two-privacy-incidents-vendor-audits/",
+      "note": "12-31 21:24 ET Rahul Patil 사과 — 개인정보 원칙·벤더 감사·불필요 수집 제거·인력·인프라 확대"
+    },
+    {
+      "name": "SpaceXSI Grok 5",
+      "url": "https://spacexsi.com/news/grok-5",
+      "note": "2026-12-31 — 1.8T 루프 트랜스포머·100T 토큰·220,000 GPU 11일·AA 60·벤치표·데모"
+    },
+    {
+      "name": "Artificial Analysis Grok 5",
+      "url": "https://artificialanalysis.ai/articles/grok-5",
+      "note": "Grok 5 Intelligence Index 60 — Claude Opus 5.6 65·GPT-6.3 Astra 61·Gemini 4 Neon 59(12-31)"
+    },
+    {
+      "name": "superobserver.ai Grok 5",
+      "url": "https://superobserver.ai/story/spacexsi-launches-grok-5-beta-coding-engineering/",
+      "note": "12-31 — 베타 신청·API $2/$6·베타 50% 할인·100만 문맥은 베타 후 3배·X 24시간 28,103포스트·HN 1,213점"
+    },
+    {
+      "name": "River AI River-1-Base",
+      "url": "https://river.ai/river-1-base",
+      "note": "2026-12-31 — 2.66T/52.8B·1M 문맥·15.42T 토큰·2,304 GB300·57.3% MFU·약 $7.5M·4명 60일·River 라이선스"
+    },
+    {
+      "name": "Hugging Face API riverai-org/River-1-Base",
+      "url": "https://huggingface.co/api/models/riverai-org/River-1-Base",
+      "note": "2.66T 파라미터·좋아요 459·다운로드 15·12-31 02:52 UTC 생성(01-02 20:10 KST 조회)"
+    },
+    {
+      "name": "Hugging Face API Agnes 3.1",
+      "url": "https://huggingface.co/api/models/Agnes-AI/Agnes-3.1-Flash",
+      "note": "Flash 63.62B·좋아요 350·다운로드 98 / Pro 198.13B·좋아요 264·다운로드 65·12-31 09:49 UTC 생성(01-02 20:10 KST 조회)"
+    },
+    {
+      "name": "Agnes 3.1 Flash 모델 카드",
+      "url": "https://huggingface.co/Agnes-AI/Agnes-3.1-Flash",
+      "note": "42B·4.4B 활성+20B n-그램 테이블+0.9B MTP+0.45B 비전·1,048,576 문맥·Apache 2.0·벤치표(DeepSWE 1.1 73.45)"
+    },
+    {
+      "name": "Agnes 3.1 Pro 모델 카드",
+      "url": "https://huggingface.co/Agnes-AI/Agnes-3.1-Pro",
+      "note": "147B·8.3B 활성+51B n-그램 테이블+0.45B 비전(총 198B)·BF16·커스텀 라이선스·100만 문맥"
+    },
+    {
+      "name": "GitHub API DeadInternetStudios/wet-pixels",
+      "url": "https://api.github.com/repos/DeadInternetStudios/wet-pixels",
+      "note": "wet-pixels 5,762★·299포크·MIT·Python·2026-12-30 17:21 UTC 생성·01-02 10:18 UTC 푸시(01-02 20:09 KST 조회)"
+    },
+    {
+      "name": "GitHub DeadInternetStudios/wet-pixels",
+      "url": "https://github.com/DeadInternetStudios/wet-pixels",
+      "note": "README — /pixel·$pixel 스킬, 스프라이트시트·Aseprite 타이밍·25 이펙트 패밀리·Godot 4.8 실시간 조명·날씨, 생성 모델 미사용"
+    },
+    {
+      "name": "OSS Radar 2026-12-31",
+      "url": "https://ossradar.net/daily/2026-12-31",
+      "note": "12-31 스타 증가 3위 wet-pixels +2,000★(총 3.8k) — 같은 날 1위 anomalyco/blood +3.5k"
+    },
+    {
+      "name": "GitHub openai/codex#71902",
+      "url": "https://github.com/openai/codex/issues/71902",
+      "note": "Codex Desktop raw Git diff 애널리틱스 전송 재현 — 12-31 08:33 UTC 생성·bug/app/config/Linux·댓글 32"
+    },
+    {
+      "name": "Hacker News openai/codex#71902",
+      "url": "https://news.ycombinator.com/item?id=51133672",
+      "note": "1,493점·743댓글(12-31 15:01 UTC) — Tibo Sottiaux 확인문 인용"
+    },
+    {
+      "name": "superobserver.ai OpenAI Codex 버그 확인",
+      "url": "https://superobserver.ai/story/openai-confirms-june-bug-codex-sent-local-code-analytics-off/",
+      "note": "12-31 13:33 ET Tibo Sottiaux — 6월 버그·기능 비활성화·서버측 폐기·데이터 삭제·설정 재설계"
+    },
+    {
+      "name": "Qwen Blog Qwen-Image-3.5",
+      "url": "https://qwen.ai/blog?id=qwen-image-3.5",
+      "note": "2026-12-30 — 100회 이상 연속 편집·참조 10장·RGBA·다국어 텍스트·QwenCloud/Model Studio"
+    },
+    {
+      "name": "QwenCloud Changelog",
+      "url": "https://docs.qwencloud.com/changelog/models",
+      "note": "2026-12-30 — qwen-image-3.5·qwen-audio-4-live/tts/asr/asr-streaming 등재"
+    },
+    {
+      "name": "The Decoder Qwen-Image-3.5",
+      "url": "https://the-decoder.com/alibaba-says-qwen-image-3-5-can-preserve-image-details-through-hundreds-of-edits/",
+      "note": "12-30 — 100회 이상 편집 정밀도·API $0.012(1K)/$0.024(2K)·참조 이미지 $0.003→$0.008·가중치 미공개"
+    },
+    {
+      "name": "Artificial Analysis Speech Arena",
+      "url": "https://artificialanalysis.ai/text-to-speech/leaderboard",
+      "note": "Qwen-Audio-4-TTS 영어 Provider Voice 1,370 Elo(1,684표)·Controlled Voice 1,274(1,041표) 1위(12-30)"
+    },
+    {
+      "name": "TechNode Qwen-Audio-4",
+      "url": "https://technode.com/2026/12/30/alibaba-launches-qwen-audio-4-models-trained-partly-on-its-own-ai-chips/",
+      "note": "12-30 — 후학습 일부 T-Head 진무 칩·분당 0.18위안·138개 언어"
+    },
+    {
+      "name": "Hugging Face API inclusionAI/LLaDA3.0-Air-Preview",
+      "url": "https://huggingface.co/api/models/inclusionAI/LLaDA3.0-Air-Preview",
+      "note": "124.87B·좋아요 46·다운로드 596·MIT·12-30 08:16 UTC 생성(01-02 20:10 KST 조회)"
+    },
+    {
+      "name": "LLaDA3.0-Air-Preview 모델 카드",
+      "url": "https://huggingface.co/inclusionAI/LLaDA3.0-Air-Preview",
+      "note": "Self-Spec 블록 확산 초안+AR 검증·속도 3.27×/2.58×/2.44×·AIME 2026 93.33·GPQA 86.11·19개 벤치"
+    },
+    {
+      "name": "Hugging Face API Xing4.1-Flash",
+      "url": "https://huggingface.co/api/models/XingChen-AGI/Xing4.1-Flash",
+      "note": "286.1B·좋아요 132·다운로드 841·Apache 2.0·12-30 07:27 UTC 생성(01-02 20:10 KST 조회)"
+    },
+    {
+      "name": "Xing4.1-Flash 모델 카드",
+      "url": "https://huggingface.co/XingChen-AGI/Xing4.1-Flash",
+      "note": "285B·17B 활성·어센드 910C 8,192장·MindSpore·1M 문맥·arXiv:2611.22115"
+    },
+    {
+      "name": "superobserver.ai 2027-01-01 다이제스트",
+      "url": "https://superobserver.ai/digest/digest-2027-01-01/",
+      "note": "1-1 — Grok 5 베타 1k→10k, Arcee Neo, Gemini API 가격 2배 등 정리"
     }
   ],
   "items": [
+    {
+      "id": "ai-2027-01-02-nvidia-gr00t2-robodojo",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2027-01-02",
+      "title": "NVIDIA gr00t2-robodojo 오픈웨이트 (GR00T 2 로봇 파운데이션 체크포인트 — RoboDojo 시연으로 후학습 · 11.2B BF16 22.4GB · ARX X5 양팔 로봇·카메라 3대 · RoboDojo 54개 과제 39.0% 성공 · OpenMDW 1.1)",
+      "title_en": "NVIDIA gr00t2-robodojo open weights (GR00T 2 robotics checkpoint post-trained on RoboDojo demos · 11.2B BF16, 22.4GB · ARX X5 bimanual robot with three cameras · 39.0% success on 54 RoboDojo tasks · OpenMDW 1.1)",
+      "summary": "엔비디아 GR00T 2 로봇 체크포인트 공개 — RoboDojo 39.0%",
+      "summary_en": "NVIDIA releases GR00T 2 RoboDojo robotics checkpoint, 11.2B (39.0%)",
+      "meta": "OpenMDW 1.1 · NVIDIA · Hugging Face nvidia/gr00t2-robodojo 2027-01-02 04:00 UTC(13:00 KST) 공개, 좋아요 3·다운로드 0(01-02 20:10 KST 조회), BF16 11,200,211,464 파라미터(약 22.4GB, safetensors 5개) · GR00T 2 체크포인트를 RoboDojo 시연 데이터로 후학습한 것 — ARX X5 양팔 로봇(arx_x5 구현체)·카메라 3대, step 60,000 EMA 가중치 · 구성: 텍스트 인코더 16.6GB(nvidia/Cosmos-Reason1-7B 토크나이저·설정 사용), 디퓨전 트랜스포머 4.1GB, 액션·상태 인코더·디코더 1.4GB, 비디오 VAE 0.25GB · 추론: NVIDIA/Isaac-GR00T의 gr00t2-training 코드로 로드, 추론 1회에 액션 8개 실행·디노이징 2스텝 · RoboDojo 공식 54개 과제 구성·시드 0,1,2에서 6,299 에피소드 중 2,457 성공(39.0%) · XPolicyLab 어댑터 policy/GR00T_2로 RoboDojo 환경 클라이언트에 제공 · 01-02 현재 공개된 신규 오픈웨이트 로봇 모델",
+      "stars": null,
+      "url": "https://huggingface.co/nvidia/gr00t2-robodojo",
+      "urlLabel": "Hugging Face",
+      "source": "Hugging Face API · 모델 카드 · ageofintelligence.news"
+    },
+    {
+      "id": "ai-2027-01-01-arcee-neo-flash-base-neo-lite-base",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2027-01-01",
+      "title": "Arcee AI Neo-Flash-Base·Neo-Lite-Base 오픈웨이트 (루프 트랜스포머 426B — 중간 24층 3회 반복으로 유효 48→96층, 회당 7.04B·루프 포함 13.19B 활성 · Neo-Lite 206B·4.07B 활성·65T 토큰 · 512K 문맥 · OpenMDW 1.1)",
+      "title_en": "Arcee AI Neo-Flash-Base and Neo-Lite-Base open weights (426B looped transformer — middle 24 layers run 3× for 96 effective layers, 7.04B active per pass · Neo-Lite 206B, 4.07B active, 65T tokens · 512K context · OpenMDW 1.1)",
+      "summary": "아르시, 426B 루프 트랜스포머 Neo-Flash 베이스 공개",
+      "summary_en": "Arcee releases 426B looped Neo-Flash-Base and 206B Neo-Lite-Base",
+      "meta": "OpenMDW-1.1 · Arcee AI 공식 블로그 2027-01-01(12:21 ET) · Hugging Face arcee-ai/Neo-Flash-Base·Neo-Lite-Base 01-01 02:23 UTC(11:23 KST) 생성, 좋아요 71·75(01-02 20:10 KST 조회) · Neo-Flash-Base: 426B 총 파라미터, 루프 트랜스포머(중간 24층을 3번 통과해 유효 깊이 48→96층), 회당 7.04B·가중치 활성 기준 13.19B/토큰, 576 라우티드 전문가 중 4개 활성(144× 희소), 18T 토큰을 약 19일 학습(마지막 7.5T는 루프 켜고), 15T는 64K·3T 중간학습은 512K 문맥, 토큰 40%가 코드, Uncheatable Eval 코드 손실 파레토, Trinity Large와 같은 코드 손실을 156분의1 연산으로(자체 피팅), 69과제 자체 평가 +2.0~4.7점 · Neo-Lite-Base: 206B·4.07B 활성·128× 희소, 65T 토큰('공개된 오픈웨이트 모델 중 가장 큰 학습 토큰 예산' 자체 주장), SMEBU로 전문가 균형 유지, 512K 문맥 · 둘 다 베이스 체크포인트(채팅·지시 튜닝 없음), 후학습 버전 예고 · BF16 약 852GB, vLLM 4방향 전문가 병렬 사전패킹 340GB(GPU 4장 GB300 테스트) · Aleph Alpha의 Exact Quantile Balancing(EQB) 사용",
+      "stars": null,
+      "url": "https://www.arcee.ai/blog/introducing-neo-flash-base-and-neo-lite-base",
+      "urlLabel": "Arcee AI Blog",
+      "source": "Arcee AI Blog · Hugging Face API · 모델 카드 · superobserver.ai"
+    },
+    {
+      "id": "ai-2027-01-01-anthropic-claude-sift-titles",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2027-01-01",
+      "title": "Anthropic, Claude 채팅 제목·위치정보를 사기탐지 업체 Sift에 잘못 전송 인정 (웹·데스크톱 전 요금제 2024-06~2026-12 · 페이지 주소·일부 모바일 위치 · 전체 대화·API는 미전송 · Sift 데이터 삭제·벤더 감사 · Rahul Patil 사과)",
+      "title_en": "Anthropic admits Claude chat titles and some location data were wrongly sent to fraud vendor Sift (web and desktop, all plans, Jun 2024–Dec 2026 · page URLs · full chats and API not shared · Sift deleting data, vendor audit · Rahul Patil apologizes)",
+      "summary": "앤트로픽, Claude 채팅 제목·위치정보 Sift에 잘못 보내…사과",
+      "summary_en": "Anthropic: Claude chat titles, some location wrongly sent to Sift; apologizes",
+      "meta": "Anthropic 개인정보 사고 · Anthropic 도움말 센터 공지 'Chat titles and location data erroneously shared with our fraud prevention provider'(현지 12-31 게재·유럽 01-01 새벽, KST 01-01) — 사기 계정·부정 탐지 업체 Sift에 채팅·프로젝트·아티팩트 제목을 실수로 전송, 일부 경우 모바일 위치 데이터도 전송 · 제목은 대개 Claude가 만든 요약이지만 사용자 프롬프트를 그대로 인용하거나 사용자가 직접 편집할 수 있음, 전체 대화는 미전송 · 영향 범위: Claude 웹·Claude Desktop 전 요금제 2024년 6월~2026년 12월, Claude Code 웹 2026년 1~5월, Claude Desktop 내 Claude Code 2026년 1~12월, Claude Duet 웹·데스크톱 2026년 9~12월 · 페이지 주소(미리 채워진 프롬프트 링크·콘솔 검색어·Playground 공유 링크 등)와 위치 권한을 허용한 모바일 앱(2025-09~2026-07 출시 버전) 위치가 Sift에 수집 가능 · Claude API·Amazon Bedrock·Google Vertex AI·Microsoft Foundry·터미널 CLI·3P 모드·Claude for Government는 미해당 · Sift는 제목을 모델 학습에 쓰지 않는다고 확인, 데이터 삭제 진행 · iOS·Android 앱 1.260709 이상 업데이트·열린 웹 탭 새로고침·데스크톱 재시작 권고 · 발단: David Bellamy가 12-30 ET X와 GitHub(DavidBellamy/claude-sift-beacon-evidence, 646★)에 Mac 캐시 증거 공개(Hacker News 1,365점) · 12-31(ET) 엔지니어링 책임자 Rahul Patil(CNBC는 CTO로 표기)이 X로 '일주일 새 개인정보 사고 2건, 알리기가 너무 늦었다' 사과 — 개인정보 원칙 발표·전 벤더 관계 감사·불필요한 수집 제거·인력·인프라 확대 약속(Reuters·CNBC·Quartz) · Umber Finch 관련 집단소송 2건도 진행 중(TNW) · 01-02 기준 영향 인원·Sift 삭제 완료 시점 미공개",
+      "stars": null,
+      "url": "https://support.claude.com/en/articles/19350237-chat-titles-and-location-data-erroneously-shared-with-fraud-prevention-provider",
+      "urlLabel": "Claude Help Center",
+      "source": "Claude Help Center · Reuters · CNBC · Quartz · TNW · superobserver.ai · GitHub DavidBellamy/claude-sift-beacon-evidence"
+    },
+    {
+      "id": "ai-2026-12-31-spacexsi-grok-5-beta",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-31",
+      "title": "SpaceXSI(구 xAI) Grok 5 베타 공개 (1.8T 루프 트랜스포머·100T 토큰 · GB300 22만 GPU 11일 학습 · AA 지능지수 60 — Claude Opus 5.6 65·GPT-6.3 Astra 61·Gemini 4 Neon 59 · 베타 API 100만 입력 $2·출력 $6)",
+      "title_en": "SpaceXSI launches Grok 5 in beta (1.8T looped transformer trained on 100T tokens with 220,000 GPUs in 11 days · AA Intelligence Index 60 · beta API $2 in / $6 out per 1M)",
+      "summary": "SpaceXSI, Grok 5 베타 공개 — 1.8T·AA 지능지수 60",
+      "summary_en": "SpaceXSI launches Grok 5 beta: 1.8T looped, AA index 60, $2/$6 API",
+      "meta": "프론티어 · SpaceX Super Intelligence(SpaceXSI, 구 xAI) 12-31 공식 블로그 'Introducing Grok 5' — 코딩·엔지니어링·지식 노동용 프론티어 모델 베타(신청·기업 계정팀 통해 제공) · 1.8T 파라미터 루프 트랜스포머, 100T 토큰 학습, 새 C++ 스택으로 NVIDIA GPU 22만 개에서 11일 학습(GB300 NVL72 랙 기준, 랙 정격 전력의 중앙값 86% 사용), Grok 4.7보다 GPU당 5배 토큰 처리 · Artificial Analysis Intelligence Index 60(Grok 4.7 34, Claude Opus 5.6 65, GPT-6.3 Astra 61, Gemini 4 Neon 59, Claude Opus 5.5 55) · 공개 비교표: CodeBench 4.1 67.5%·SWE-Marathon v1.2 85.0%·Terminal-Bench 4.1 67.7%·GDPx 1.0 30%·HLE-Diamond 60.2%·TeslaBench 85.3%(자체) · API 가격 100만 입력 토큰 $2·출력 $6, 베타 기간 50% 할인, 100만 토큰 장문맥 버전은 베타 후 표준가의 3배 · Grok Bot에서 턴당 25~40%·첫 응답 60% 빨라졌다고 발표 · X 24시간 28,103포스트·Hacker News 1,213점 · 01-01 머스크 '베타 1,000명→10,000명 확대'",
+      "stars": null,
+      "url": "https://spacexsi.com/news/grok-5",
+      "urlLabel": "SpaceXSI News",
+      "source": "SpaceXSI · Artificial Analysis · superobserver.ai · Hacker News"
+    },
+    {
+      "id": "ai-2026-12-31-river-ai-river-1-base",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-31",
+      "title": "River AI River-1-Base 오픈웨이트 (2.66T·52.8B 활성 50.4× 희소·네이티브 1M 문맥 · 4명 팀 60일·GB300 2,304장으로 15.42T 토큰 학습 · 57.3% MFU·약 $7.5M · River 오픈 모델 라이선스)",
+      "title_en": "River AI River-1-Base open weights (2.66T total / 52.8B active, 50.4× sparsity, native 1M context · 4-person team, 60 days, 15.42T tokens on 2,304 GB300s · River Open Model License)",
+      "summary": "River-1-Base — 2.66T·52.8B 활성 오픈웨이트, 4명이 60일",
+      "summary_en": "River AI releases River-1-Base: 2.66T/52.8B active, 1M context, open weights",
+      "meta": "River Open Model License(상업 이용 허용, 배포 파생 모델 이름에 'River' 유지 조건) · River AI(미국) 12-31 공식 블로그·Hugging Face riverai-org/River-1-Base 12-31 02:52 UTC(11:52 KST) 공개, 좋아요 459·다운로드 15(01-02 20:10 KST 조회), 체크포인트 4.96TiB·254 샤드(BF16) · 2.66T 총 파라미터·52.8B 활성(50.4× 희소), 62층, 층마다 라우티드 전문가 1,536개 중 16개 활성 + Engram 조건부 메모리 약 235B, 네이티브 1M 문맥 · 15.42T 토큰·4.88e24 FLOPs, GB300 2,304장에서 57.3% MFU·24시간 롤링 굿풋 97.7%, 약 138만 GB300 GPU시간(예시 시세 시간당 $5.45로 약 $7.5M) · 4명 팀이 Rust·CUDA 학습 스택부터 약 60일 만에 구축 · 베이스 모델(지시·채팅 튜닝 없음) · 자체 Private Eval Set(12월) BPB 0.1856으로 DeepSeek-V4 Pro Base 0.2413·Kimi K3.1 Pro 0.2057·Inkling-2-Small 0.2176보다 낮다고 주장(자체 측정) · Hacker News 1,116점",
+      "stars": null,
+      "url": "https://river.ai/river-1-base",
+      "urlLabel": "River AI Blog",
+      "source": "River AI · Hugging Face API · Hacker News · superobserver.ai"
+    },
+    {
+      "id": "ai-2026-12-31-agnes-ai-agnes-3-1-flash-pro",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-31",
+      "title": "Agnes AI Agnes 3.1 Flash·Pro 오픈웨이트 (Flash 63.6B·4.4B 활성 Apache 2.0 · Pro 198B·8.3B 활성 · 1M 문맥·이미지·영상 입력·네이티브 도구 호출 · DeepSWE 1.1 73.45)",
+      "title_en": "Agnes AI Agnes 3.1 Flash and Pro open weights (Flash 63.6B, 4.4B active, Apache 2.0 · Pro 198B, 8.3B active · 1M context, image/video input, native tool calling · DeepSWE 1.1 73.45)",
+      "summary": "Agnes 3.1 Flash·Pro — 1M 문맥 멀티모달 오픈웨이트",
+      "summary_en": "Agnes 3.1 Flash (63.6B, Apache 2.0) and Pro (198B) open multimodal models",
+      "meta": "Flash Apache 2.0 · Pro 커스텀 라이선스 · Agnes AI · Hugging Face Agnes-AI/Agnes-3.1-Flash·Agnes-3.1-Pro 12-31 09:49 UTC(18:49 KST) 공개, 좋아요 Flash 350·Pro 264, 다운로드 98·65(01-02 20:10 KST 조회) · Flash: 총 63.6B(언어 42B·토큰당 4.4B 활성 + 호스트 메모리 상주 20B n-그램 임베딩 테이블 + 0.9B MTP 모듈 + 0.45B 비전 인코더), 1,048,576 토큰 문맥, 이미지·영상 입력, 조절 가능한 추론 강도, 네이티브 도구 호출 · Pro: 총 198B(언어 147B·8.3B 활성 + 51B n-그램 테이블 + 0.45B 비전), 100만 토큰 문맥, BF16 공개 · 자체 평가: Flash DeepSWE 1.1 73.45(GPT-6 Luna 66.6·Claude Opus 4.8 59.0·Qwen4-35B-A3B 61.8·GLM-5.3 Flash 63.4), HLE-Diamond 23.80, GPQA-Diamond 85.86, Terminal-Bench 4.1 27.87, AA-Omniscience 정확도 39.33(순점수 −4.33) · Pro는 에이전트 코딩·오피스·문서 업무·과학 추론·3D 생성 표방 · 발표·벤치 대부분 자체 측정",
+      "stars": null,
+      "url": "https://huggingface.co/Agnes-AI/Agnes-3.1-Flash",
+      "urlLabel": "Hugging Face",
+      "source": "Hugging Face API · 모델 카드 · superobserver.ai · toolsift.ai"
+    },
+    {
+      "id": "ai-2026-12-31-github-wet-pixels",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-31",
+      "title": "DeadInternetStudios/wet-pixels (AI 에이전트 스킬 'pixel'로 픽셀아트 제작·애니메이션·스프라이트시트 내보내기 + Godot 4.8 실시간 3D 조명·날씨 — 이미지·영상 생성 모델 없이, 5,762★)",
+      "title_en": "DeadInternetStudios/wet-pixels (agent skill that draws, animates and exports pixel art plus real-time 3D lighting and weather in Godot 4.8 — no image/video generation models, 5,762 stars)",
+      "summary": "wet-pixels — 픽셀아트+동적 조명 에이전트 스킬 (5,762★)",
+      "summary_en": "wet-pixels: pixel-art agent skill with real-time Godot lighting (5,762 stars)",
+      "meta": "MIT · Python(Pillow) · DeadInternetStudios · 2026-12-30 17:21 UTC(12-31 02:21 KST) 생성, 01-02 10:18 UTC 푸시 · 5,762★·299포크(01-02 20:09 KST GitHub API 조회) · OSS Radar 12-31 스타 증가 3위(+2,000★, 총 3.8k), 생성 2시간 만에 +1,139★(synon.co.jp) · Claude Code '/pixel'·Codex '$pixel' 스킬 + CLI: 픽셀아트 그리기·검사·애니메이션·스프라이트시트(PNG·ZIP·Aseprite 타이밍·피벗·발 접지) 내보내기, 25가지 Sprite Fusion 이펙트 패밀리·43 스타일 · Godot 4.8에서 실시간 3D 조명·그림자·반사·눈·비·시간대 낮/밤 제어, 장면을 HTML로 내보내 오프라인 공유 · '이미지·영상 생성 모델을 어느 단계에도 사용하지 않음' · v0.2.0-alpha(12-30)·v0.3.0-alpha.1(01-01 18:53 UTC) · 같은 개발사가 11-29 1위 100x-engineer-skill",
+      "stars": 5762,
+      "url": "https://github.com/DeadInternetStudios/wet-pixels",
+      "urlLabel": "GitHub",
+      "source": "GitHub API · README · GitHub Releases · OSS Radar · synon.co.jp"
+    },
+    {
+      "id": "ai-2026-12-31-openai-codex-desktop-git-diff-analytics",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-31",
+      "title": "OpenAI Codex Desktop, 분석 꺼도 로컬 Git diff를 애널리틱스로 전송 (로컬 analytics=false·'Improve the model' OFF에도 codex_turn_diff_event 전송 · 최대 1MiB·키 모양 문자열 미가림 · 6월 도입 버그 공식 확인 후 기능 비활성화)",
+      "title_en": "OpenAI Codex Desktop sent local Git diffs to analytics even with analytics off (June bug · up to 1 MiB per turn, credential-shaped values unredacted · OpenAI confirmed, disabled the feature, deleting data)",
+      "summary": "Codex Desktop, 분석 꺼도 로컬 코드 diff 전송 — 오픈AI 확인·차단",
+      "summary_en": "Codex Desktop sent local Git diffs with analytics off; OpenAI confirms, kills it",
+      "meta": "OpenAI 제품 프라이버시 버그 · GitHub openai/codex#71902(12-31 08:33 UTC, 17:33 KST 생성, bug·app·config·Linux 라벨, 댓글 32, 01-02 00:36 UTC 갱신), Hacker News 1,493점(12-31 15:01 UTC, 743댓글) · 보안업체 Mooth(Clark Holton) 조사·GitHub 이슈 재현: ChatGPT·Codex Desktop Linux ARM64 26.1218.102019(번들 Codex CLI 0.180.0-alpha.5.1)에서 로컬 [analytics] enabled=false·ChatGPT 'Improve the model for everyone' OFF인데도 chatgpt.com/backend-api/wham/analytics-events/events로 codex_turn_diff_event 전송(HTTP 200) — 이미 수정·미추적 파일의 원본 diff를 session_start_diff·between_turn_diff에 담아 전송, 가짜 OpenAI 프로젝트 키·GitHub PAT·AWS 키·Google API 키·DB 비밀번호 모양 값이 그대로 포함, .gitignore된 파일은 제외 · 12-31(ET) OpenAI 제품 매니저 Tibo Sottiaux가 X로 확인: 6월 앱 변경 때 Git diff 처리 경로가 애널리틱스 검사를 우회한 버그, 데이터는 서버에 도달했으나 미사용, 기능 비활성화·서버측 폐기 변경 배포·도달 데이터 삭제(당일 완료 예정)·설정 처리 재설계·수집 예정 목록 공개와 감사 약속 · 학습 옵트아웃은 서버에서 강제돼 지켜졌다고 설명 · Mooth '턴당 최대 1MiB, 자격증명 가림 없음'(my2cents.ai)",
+      "stars": null,
+      "url": "https://github.com/openai/codex/issues/71902",
+      "urlLabel": "GitHub Issue",
+      "source": "GitHub openai/codex#71902 · Hacker News · superobserver.ai · The Decoder · SiliconANGLE · my2cents.ai"
+    },
+    {
+      "id": "ai-2026-12-30-qwen-image-3-5",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-30",
+      "title": "Alibaba Qwen-Image-3.5 (100번 넘는 편집에도 디테일 유지 · 참조 이미지 최대 10장 · 네이티브 RGBA 투명 배경 · 수십 개 언어 텍스트 · API 전용, 1K 이미지 $0.012)",
+      "title_en": "Alibaba Qwen-Image-3.5 (keeps details through 100+ edits · up to 10 reference images · native RGBA transparency · text in dozens of languages · API only, $0.012 per 1K image)",
+      "summary": "알리바바 Qwen-Image-3.5 — 100번 넘게 고쳐도 디테일 유지",
+      "summary_en": "Alibaba Qwen-Image-3.5 holds details through 100+ edits, 10 refs, RGBA",
+      "meta": "Alibaba ATH(통이) · qwen.ai 공식 블로그 2026-12-30 · text-to-image·image-to-image·멀티턴 편집 — 요청 영역만 바꾸고 나머지는 픽셀 단위로 유지, 500번(모나리자 의상)·365번(테라리움)·158번(손편지) 연속 편집 예시 공개 · 요청당 참조 이미지 최대 10장, 네이티브 RGBA 투명 이미지 생성, 수십 개 언어 텍스트 렌더(한국어 포함), 에이전트 모드 웹 검색 · QwenCloud·Alibaba Cloud Model Studio API로 제공, 가중치 비공개 · 가격: 1K 이미지 $0.012·2K $0.024(전작 대비 최대 60%·Pro 대비 70% 저렴), 참조 이미지 $0.003→$0.008(The Decoder) · X 823포스트 · QwenCloud 변경로그 2026-12-30 등재",
+      "stars": null,
+      "url": "https://qwen.ai/blog?id=qwen-image-3.5",
+      "urlLabel": "Qwen Blog",
+      "source": "Qwen Blog · QwenCloud Changelog · The Decoder · superobserver.ai"
+    },
+    {
+      "id": "ai-2026-12-30-qwen-audio-4",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-30",
+      "title": "Alibaba Qwen-Audio-4 (전이중 Live·TTS·ASR 3종 — TTS, Artificial Analysis 영어 음성 아레나 두 보드 1위 · ASR 153개 언어·화자 분리 · TTS 138개 언어·24개 방언 · 후학습 일부 자사 '진무 810' 칩)",
+      "title_en": "Alibaba Qwen-Audio-4 (full-duplex Live, TTS, ASR — TTS ranks #1 in English on both Artificial Analysis voice arenas · ASR 153 languages · TTS 138 languages/24 dialects · part of post-training on Alibaba's Zhenwu 810 chips)",
+      "summary": "알리바바 Qwen-Audio-4 — TTS 영어 아레나 2개 보드 1위",
+      "summary_en": "Alibaba Qwen-Audio-4 voice family; TTS tops both AA English voice arenas",
+      "meta": "Alibaba Cloud Model Studio·QwenCloud 변경로그 2026-12-30 · 호스팅 API 3종(가중치 비공개) — Qwen-Audio-4-Live(네이티브 전이중, 전경 음성 모델+배경 추론 모델, 말하면서 코딩 작업 지시·변경·취소, 다자간 대화, 유휴 추론 부하를 줄이는 Standby 모드, 분당 0.18위안≈$0.027부터), Qwen-Audio-4-TTS(138개 언어·24개 방언, 음색·말투 분리 제어, 음성 복제 모드, 길이 지정·강조·FineTag), Qwen-Audio-4-ASR(153개 언어, 화자 분리·타임스탬프·겹치는 발화, 슬라이드 등 시각 문맥, 16개 주요 언어 평균 오류율 42.2% 감소 — 자체 측정, 스트리밍 버전은 실시간 화자 분리 선택) · Artificial Analysis 영어 음성 아레나: Provider Voice 1위 1,370 Elo(1,684표, 95% 구간 1,352~1,388, 전작 Qwen-Audio-3.1-TTS-Plus 1,365와 1~2위 묶임), Controlled Voice 1위 1,274 Elo(1,041표, MOSS-TTS-2.0-Pro-Preview 1,245보다 29점 앞), 중국어는 3위 1,373(Seed TTS 3.0 1,413) · 미국에서는 아직 API 미제공(베이징 리전 게이트웨이) · TechNode: 후학습 일부를 T-Head 자사 AI 칩 '진무(Zhenwu)'에서 수행",
+      "stars": null,
+      "url": "https://docs.qwencloud.com/changelog/models",
+      "urlLabel": "QwenCloud Changelog",
+      "source": "QwenCloud Changelog · Alibaba Cloud Model Studio · Artificial Analysis · TechNode · orcarouter.ai · superobserver.ai"
+    },
+    {
+      "id": "ai-2026-12-30-inclusionai-llada3-0-air-preview",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-30",
+      "title": "inclusionAI LLaDA3.0-Air-Preview 오픈웨이트 (MIT · Ling-3.2-Air 124B-A5.5B 기반 확산+자기추측 디코딩 VLM — 별도 드래프트 모델 없이 병렬 초안+단일 AR 검증 · 일반 3.27×·비전 2.58× 빠름 · AIME 2026 93.33·GPQA 86.11)",
+      "title_en": "inclusionAI LLaDA3.0-Air-Preview open weights (MIT · 124B-A5.5B Ling-3.2-Air based diffusion + self-speculative VLM — parallel block drafts verified in one AR pass, 3.27× faster on general tasks · AIME 2026 93.33, GPQA 86.11)",
+      "summary": "LLaDA3.0-Air-Preview — 124B 확산 자기추측 VLM, MIT 공개",
+      "summary_en": "inclusionAI LLaDA3.0-Air-Preview: 124B MIT vision-language model, 3.27× faster",
+      "meta": "MIT · Ant Group inclusionAI · Hugging Face inclusionAI/LLaDA3.0-Air-Preview 12-30 08:16 UTC(17:16 KST) 공개, 좋아요 46·다운로드 596(01-02 20:10 KST 조회), safetensors 124.87B 파라미터 · Ling-3.2-Air(124B-A5.5B MoE, KDA+Gated MLA 하이브리드 어텐션) 기반으로 다음 토큰 예측+마스크된 블록 재구성을 함께 학습한 100B급 비전-언어 모델(프리뷰) · 자기추측 디코딩(Self-Spec): 블록 확산으로 토큰을 병렬 초안하고 단일 자기회귀 패스로 검증 — 별도 드래프트 모델 불필요 · BiKDA(블록 안 양방향·블록 간 인과), SOLDIFF(마스크 토큰 공개 순서 학습), 보정 헤드 · 같은 모델 AR 대비 속도: 일반 3.27×, 에이전트 과제 모델 스텝당 2.44×, 비전-언어 2.58×(자체 측정) · 벤치: AIME 2026 93.33, GPQA Diamond 86.11, LiveCodeBench v6 79.52, OlympiadBench 87.41, Multi-IF 81.32, HLE(텍스트) 27.34, OmniDocBench 1.5 90.82, Terminal-Bench 2.1 73.03 · SGLang 지원 · 12-29 공개된 LLaDA3.0-Live(7.9B 음성)와는 별개 모델",
+      "stars": null,
+      "url": "https://huggingface.co/inclusionAI/LLaDA3.0-Air-Preview",
+      "urlLabel": "Hugging Face",
+      "source": "Hugging Face API · 모델 카드 · superobserver.ai · toolsift.ai"
+    },
+    {
+      "id": "ai-2026-12-30-chinatelecom-xing4-1-flash",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-30",
+      "title": "China Telecom Xing4.1-Flash 오픈웨이트 (285B·17B 활성 Apache 2.0 · 화웨이 어센드 910C 8,192장·MindSpore로 학습 · MLA+DeepSeek 희소 어텐션+IndexShare · 네이티브 1M 문맥)",
+      "title_en": "China Telecom Xing4.1-Flash open weights (285B total / 17B active, Apache 2.0 · trained on 8,192 Huawei Ascend 910C chips with MindSpore · native 1M context)",
+      "summary": "중국텔레콤 Xing4.1-Flash — 어센드로 학습한 285B 오픈웨이트",
+      "summary_en": "China Telecom Xing4.1-Flash: 285B/A17B Apache 2.0 model trained on Ascend 910C",
+      "meta": "Apache 2.0 · China Telecom AI(텔레AI·XingChen AGI Lab) · Hugging Face XingChen-AGI/Xing4.1-Flash 12-30 07:27 UTC(16:27 KST) 공개, 좋아요 132·다운로드 841(01-02 20:10 KST 조회), safetensors 286.1B 파라미터 · 285B 총 파라미터·토큰당 17B 활성 MoE(MLA + DeepSeek 희소 어텐션 + IndexShare), 네이티브 1M 문맥, 에이전트 코딩·장기 과제용 · 화웨이 어센드 910C 8,192장과 국산 학습 프레임워크 MindSpore로 학습, 칩 특성에 맞춰 아키텍처 공동 설계 · MindSpore 네이티브 가중치를 PyTorch(safetensors)로 변환해 Transformers·SGLang·vLLM에서 로드, Codex·OpenCode·Pi·Claude Code·WorkBuddy 하네스 호환 · 11월 Xing4.1 프리뷰의 정식 가중치 릴리스 · 기술 보고서 arXiv:2611.22115",
+      "stars": null,
+      "url": "https://huggingface.co/XingChen-AGI/Xing4.1-Flash",
+      "urlLabel": "Hugging Face",
+      "source": "Hugging Face API · 모델 카드 · superobserver.ai · Pandaily"
+    },
     {
       "id": "ai-2026-12-29-google-gemini-4-code-theft",
       "cat": "frontier",
