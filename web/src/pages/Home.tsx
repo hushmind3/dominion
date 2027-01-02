@@ -7,7 +7,7 @@ import {useOwnerProfile} from '../components/OwnerProfile'
 import {StatusPill} from '../components/StatusPill'
 import {t,useLocale,formatDateTime,jobKindLabel} from '../i18n'
 import type {Agent,ChatSession,Provider} from '../api'
-type Destination='chat'|'models'|'agents'|'rooms'|'connections'|'memory'|'activity'
+type Destination='chat'|'agents'|'rooms'|'connections'|'memory'|'activity'
 export function HomePage({navigate,pendingApprovals=0}:{navigate:(page:Destination,sessionId?:string)=>void;pendingApprovals?:number}){
  const en=useLocale()==='en'
  const {profile:ownerProfile}=useOwnerProfile()
@@ -28,13 +28,13 @@ export function HomePage({navigate,pendingApprovals=0}:{navigate:(page:Destinati
  const busy=jobs.value.filter(j=>['queued','running','planning','reviewing','repairing'].includes(j.status)).length
  const metrics=[
   {name:'dashboard.metric.chat',value:sessions.value.length,icon:MessageSquare,page:'chat' as const},
-  {name:'dashboard.metric.providers',value:enabledProviders.length,icon:Cpu,page:'models' as const},
+  {name:'dashboard.metric.providers',value:enabledProviders.length,icon:Cpu,page:'connections' as const},
   {name:'dashboard.metric.agents',value:agents.value.length,icon:Bot,page:'agents' as const},
   {name:'dashboard.metric.jobs',value:busy,icon:Activity,page:'activity' as const}
  ]
  const shortcuts=[
   {title:'dashboard.shortcut.chat',desc:'dashboard.shortcut.chat.desc',icon:MessageSquare,page:'chat' as const},
-  {title:'dashboard.shortcut.models',desc:'dashboard.shortcut.models.desc',icon:Cpu,page:'models' as const},
+  {title:'dashboard.shortcut.models',desc:'dashboard.shortcut.models.desc',icon:Cpu,page:'connections' as const},
   {title:'dashboard.shortcut.agents',desc:'dashboard.shortcut.agents.desc',icon:Bot,page:'agents' as const}
  ]
  const hello=ownerProfile.name&&ownerProfile.name!=='나'?(en?`Hi, ${ownerProfile.name}`:`${ownerProfile.name}님, 안녕하세요`):(en?'Hi, I am DOMINION':'안녕하세요, DOMINION입니다')
@@ -56,7 +56,7 @@ export function HomePage({navigate,pendingApprovals=0}:{navigate:(page:Destinati
      <p className="mt-2 max-w-2xl text-ui-sm leading-6 text-muted">{en?'Chat, ask for work, or just talk. Your conversations, memory and settings continue across PC and phone.':'수다도 떨고 일도 맡기세요. 대화·기억·설정이 PC와 휴대폰에서 그대로 이어집니다.'}</p>
      <div className="home-hero-actions">
       <Button type="button" variant="primary" onClick={()=>navigate('chat')} className="flex h-10 items-center gap-2 rounded-full px-5 text-ui-xs font-semibold"><MessageSquare size={15}/> {en?'Talk to DOMINION':'DOMINION과 대화하기'} <ArrowRight size={14}/></Button>
-      <Button type="button" variant="secondary" onClick={()=>navigate('models')} className="flex h-10 items-center gap-2 rounded-full px-4 text-ui-xs font-semibold"><Cpu size={15}/> {en?'Models & local AI':'모델·로컬 AI 설정'}</Button>
+      <Button type="button" variant="secondary" onClick={()=>navigate('connections')} className="flex h-10 items-center gap-2 rounded-full px-4 text-ui-xs font-semibold"><Cpu size={15}/> {en?'Models & local AI':'모델·로컬 AI 설정'}</Button>
      </div>
     </div>
    </div>
@@ -77,8 +77,8 @@ export function HomePage({navigate,pendingApprovals=0}:{navigate:(page:Destinati
      <section className="rounded-xl border border-divider bg-white">
       <div className="border-b border-divider-soft px-4 py-3"><h2 className="text-ui-sm font-bold">{t('dashboard.connections')}</h2></div>
       <div className="divide-y divide-surface-cool px-4">
-       <Button onClick={()=>navigate('models')} className="flex w-full items-center gap-3 py-3 text-left text-ui-xs"><Cpu size={16} className="text-muted"/><span className="flex-1">{t('dashboard.providers')}</span><span className="text-ui-tiny text-muted">{t('dashboard.providers.count',{count:enabledProviders.length,ready:authenticatedProviders})}</span><ArrowRight size={13}/></Button>
-       <Button onClick={()=>navigate('models')} className="flex w-full items-center gap-3 py-3 text-left text-ui-xs"><Cpu size={16} className="text-muted"/><span className="flex-1">{t('dashboard.local')}</span><span className="text-ui-tiny text-muted">{runtime.value.status==='ready'?t('dashboard.local.ready',{engine:runtime.value.engine||'ready'}):t('dashboard.local.idle')}</span><ArrowRight size={13}/></Button>
+       <Button onClick={()=>navigate('connections')} className="flex w-full items-center gap-3 py-3 text-left text-ui-xs"><Cpu size={16} className="text-muted"/><span className="flex-1">{t('dashboard.providers')}</span><span className="text-ui-tiny text-muted">{t('dashboard.providers.count',{count:enabledProviders.length,ready:authenticatedProviders})}</span><ArrowRight size={13}/></Button>
+       <Button onClick={()=>navigate('connections')} className="flex w-full items-center gap-3 py-3 text-left text-ui-xs"><Cpu size={16} className="text-muted"/><span className="flex-1">{t('dashboard.local')}</span><span className="text-ui-tiny text-muted">{runtime.value.status==='ready'?t('dashboard.local.ready',{engine:runtime.value.engine||'ready'}):t('dashboard.local.idle')}</span><ArrowRight size={13}/></Button>
        <Button onClick={()=>navigate('connections')} className="flex w-full items-center gap-3 py-3 text-left text-ui-xs"><RadioTower size={16} className="text-muted"/><span className="flex-1">{t('dashboard.channels')}</span><span className="text-ui-tiny text-muted">{t('dashboard.channels.count',{count:channels.value.length})}</span><ArrowRight size={13}/></Button>
        <Button onClick={()=>navigate('agents')} className="flex w-full items-center gap-3 py-3 text-left text-ui-xs"><Bot size={16} className="text-muted"/><span className="flex-1">{t('dashboard.agents')}</span><span className="text-ui-tiny text-muted">{t('dashboard.agents.count',{count:agents.value.length})}</span><ArrowRight size={13}/></Button>
       </div>

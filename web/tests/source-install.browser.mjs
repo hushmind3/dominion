@@ -140,10 +140,10 @@ try{
  await page.screenshot({path:join(results,'02-chat-desktop.png'),fullPage:true})
  for(const width of [1440,1280]){
   await page.setViewportSize({width,height:1000})
-  for(const route of ['models','rooms','chat']){
+  for(const route of ['connections','rooms','chat']){
    await page.goto(base+'/#/'+route+(route==='chat'?'?session='+sessionId:''))
    if(route==='chat')await page.locator('textarea.conversation-composer-input').waitFor()
-   else if(route==='models')await page.getByRole('dialog',{name:'설정',exact:true}).waitFor()
+   else if(route==='connections')await page.getByRole('dialog',{name:'설정',exact:true}).waitFor()
    else await page.locator('.rooms-app').waitFor()
    await page.screenshot({path:join(results,route+'-'+width+'.png'),fullPage:true})
   }

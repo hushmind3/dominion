@@ -17,7 +17,7 @@ const tokens=source('src/design-system/tokens.css')
 
 test('connection tabs mount the requested view and preserve plugin CSS scope',()=>{
  assert.match(connections,/<ExtensionsPage key=\{section\} section=\{section\} embedded\/>/)
- assert.match(connections,/section==='plugins'&&<SdkIntegrationPanel\/>/)
+ assert.doesNotMatch(connections,/SdkIntegrationPanel|CapabilitiesPage/)
  assert.match(extensions,/if\(embedded\)return <div className="dominion-plugin-workspace/)
  assert.match(extensions,/initialInstalledOnly=\{section==='installed'\}/)
  assert.match(style,/\.dominion-plugin-workspace \.plugin-catalog-grid/)

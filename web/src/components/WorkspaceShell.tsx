@@ -4,11 +4,11 @@ import {Activity,BookOpenText,Bot,Cpu,House,MessageSquare,MonitorSmartphone,Radi
 import {Button} from './Primitives'
 import {t,type LocaleKey,useLocale} from '../i18n'
 
-export type PageId='home'|'chat'|'models'|'agents'|'rooms'|'pairing'|'peers'|'memory'|'capabilities'|'extensions'|'connections'|'activity'|'settings'
+export type PageId='home'|'chat'|'agents'|'rooms'|'pairing'|'peers'|'memory'|'capabilities'|'extensions'|'connections'|'activity'|'settings'
 type NavItem={id:PageId;label:LocaleKey;icon:typeof House;advanced?:boolean}
 export const navigation:{title:LocaleKey;items:NavItem[];collapsible?:boolean}[]=[
- {title:'nav.group.workspace',items:[{id:'home',label:'nav.home',icon:House,advanced:true},{id:'chat',label:'nav.chat',icon:MessageSquare},{id:'rooms',label:'nav.rooms',icon:UsersRound},{id:'pairing',label:'nav.pairing',icon:Smartphone},{id:'peers',label:'nav.peers',icon:MonitorSmartphone},{id:'models',label:'nav.models',icon:Cpu,advanced:true},{id:'agents',label:'nav.agents',icon:Bot,advanced:true}]},
- {title:'nav.group.extensions',items:[{id:'connections',label:'nav.connections',icon:RadioTower,advanced:true},{id:'memory',label:'nav.memory',icon:BookOpenText,advanced:true}]},
+ {title:'nav.group.workspace',items:[{id:'home',label:'nav.home',icon:House,advanced:true},{id:'chat',label:'nav.chat',icon:MessageSquare},{id:'rooms',label:'nav.rooms',icon:UsersRound},{id:'pairing',label:'nav.pairing',icon:Smartphone},{id:'peers',label:'nav.peers',icon:MonitorSmartphone},{id:'agents',label:'nav.agents',icon:Bot,advanced:true}]},
+ {title:'nav.group.extensions',items:[{id:'connections',label:'nav.connections',icon:RadioTower},{id:'memory',label:'nav.memory',icon:BookOpenText,advanced:true}]},
  {title:'nav.group.operations',items:[{id:'activity',label:'nav.activity',icon:Activity,advanced:true},{id:'settings',label:'nav.settings',icon:Settings2}]}
 ]
 const items=navigation.flatMap(g=>g.items)

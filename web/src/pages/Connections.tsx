@@ -1,7 +1,7 @@
 import {useMemo,useState} from 'react'
 import {
- Activity,Blocks,BookOpenText,Check,ExternalLink,Filter,Globe2,
- Link2,LoaderCircle,Mail,MessageCircle,PackagePlus,Plus,RadioTower,
+ Activity,Blocks,BookOpenText,Check,Cpu,ExternalLink,Filter,Globe2,
+ Link2,LoaderCircle,MessageCircle,PackagePlus,Plus,RadioTower,
  Search,Send,Server,Settings2,ShieldCheck,Sparkles,Trash2,UsersRound,X,
 } from 'lucide-react'
 import {DialogBackdrop,DialogPanel} from '../components/Dialog'
@@ -11,16 +11,15 @@ import {del,post} from '../api'
 import {Action,FormField,Notice,Panel,useRemote} from '../components/UI'
 import {t,useLocale,type LocaleKey} from '../i18n'
 import {ExtensionsPage,type ExtensionTab} from './Extensions'
-import {SdkIntegrationPanel} from './extensions/SdkIntegrationPanel'
-import {CapabilitiesPage} from './Capabilities'
+import {ModelHub} from './Models'
 import {ConnectedAccounts} from '../components/ConnectedAccounts'
-import {PersonalConnectionsDialog} from '../components/PersonalConnectionsDialog'
+import {PersonalConnectionsPanel} from '../components/PersonalConnectionsPanel'
 import {
  type ChannelEntry,type ChannelBinding,type ChannelDraft,channelsByKind,
  visibleChannelCatalog,channelDraftMissing,channelStatusTone,
 } from '../utils/connectionState'
 
-type Section='channels'|'quick-connect'|'capabilities'|ExtensionTab
+type Section='ai'|'accounts'|'channels'|'capabilities'|ExtensionTab
 type Editor={entry:ChannelEntry;record:ChannelDraft}
 const groups=[
  {id:'all',name:'conn.group.all'},
@@ -246,7 +245,7 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
  const agents=useRemote<any[]>('/api/agents',[])
  const rooms=useRemote<any[]>('/api/rooms',[])
  const providers=useRemote<any[]>('/api/providers',[])
- const [section,setSection]=useState<Section>('channels')
+ const [section,setSection]=useState<Section>(kind?'channels':'ai')
  const [query,setQuery]=useState('')
  const [category,setCategory]=useState('all')
  const [onlyConfigured,setOnlyConfigured]=useState(false)
@@ -257,7 +256,6 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
  const [probing,setProbing]=useState<string|null>(null)
  const [deleting,setDeleting]=useState<string|null>(null)
  const [saving,setSaving]=useState(false)
- const [personalOpen,setPersonalOpen]=useState(false)
  const byKind=useMemo(()=>channelsByKind(channels.value),[channels.value])
  const filtered=useMemo(()=>
   visibleChannelCatalog(registry.value.filter(entry=>!kind||entry.id===kind),byKind,query,category,onlyConfigured),
@@ -266,13 +264,10 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
  const outbound=channels.value.filter(channel=>channel.status==='outbound_ready').length
  const ready=registry.value.filter(entry=>entry.available).length
  const tabs=[
-  {id:'channels',label:t('conn.tab.channels'),icon:RadioTower},
-  {id:'quick-connect',label:t('conn.tab.quickConnect'),icon:Link2},
-  {id:'market',label:'MCP 마켓',icon:Blocks},
-  {id:'installed',label:t('ext.tab.installed'),icon:Server},
+  {id:'ai',label:t('conn.tab.ai'),icon:Cpu},
+  {id:'accounts',label:t('conn.tab.accounts'),icon:Link2},
+  {id:'plugins',label:t('conn.tab.tools'),icon:PackagePlus},
   {id:'skills',label:t('ext.tab.skills'),icon:BookOpenText},
-  {id:'plugins',label:t('ext.tab.plugins'),icon:PackagePlus},
-  {id:'capabilities',label:english?'Built-in tools':'기본 도구',icon:Sparkles},
  ] as const
  const openEditor=(entry:ChannelEntry,existing?:ChannelBinding)=>{
   if(!entry.available)return
@@ -322,9 +317,6 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
    <p className="mt-1 text-ui-xs text-muted">{t('conn.description')}</p>
   </div>
   <div className="flex flex-wrap gap-2">
-   <Button variant="secondary" onClick={()=>setPersonalOpen(true)}>
-    <Mail size={15}/>{english?'Personal assistant':'개인 비서 연결'}
-   </Button>
    {section==='channels'&&<Button variant="secondary" disabled={registry.loading||channels.loading}
      onClick={()=>{void registry.reload();void channels.reload();setInfo('');setError('')}}>
     <Activity size={15}/>{t('conn.refresh')}
@@ -339,10 +331,9 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
     <Icon size={15}/>{label}
    </Button>)}
   </nav>}
-  {section==='quick-connect'&&<ConnectedAccounts/>}
-  {section==='capabilities'&&<CapabilitiesPage embedded navigate={page=>setSection(page==='extensions'?'market':'channels')}/>}
-  {!embedded&&section==='plugins'&&<SdkIntegrationPanel/>}
-  {section!=='channels'&&section!=='quick-connect'&&section!=='capabilities'&&<ExtensionsPage key={section} section={section} embedded/>}
+  {section==='ai'&&<ModelHub embedded/>}
+  {section==='accounts'&&<div className="grid gap-4"><PersonalConnectionsPanel/><ConnectedAccounts/></div>}
+  {(section==='plugins'||section==='skills')&&<ExtensionsPage key={section} section={section} embedded/>}
   {section==='channels'&&<>
    <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
     {[
@@ -405,6 +396,5 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
    onClose={()=>{if(!saving){setEditor(null);setError('')}}}
    onSave={()=>{void save()}}
    onUpdate={record=>setEditor(current=>current?{...current,record}:current)}/>}
-  <PersonalConnectionsDialog open={personalOpen} onClose={()=>setPersonalOpen(false)}/>
  </div>
 }
