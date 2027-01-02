@@ -331,7 +331,7 @@ pub async fn app_update_status() -> Value {
         })
         .unwrap_or_default();
     let preferred = if cfg!(target_os = "macos") {
-        assets.iter().find(|asset| asset["name"].as_str().is_some_and(|name| name.ends_with(".dmg") && name.contains("arm64"))).cloned()
+        assets.iter().find(|asset| asset["name"].as_str().is_some_and(|name| name.ends_with(".dmg") && (name.contains("arm64") || name.contains("aarch64")))).cloned()
     } else if cfg!(target_os = "windows") {
         assets.iter().find(|asset| asset["name"].as_str().is_some_and(|name| name.ends_with(".exe"))).cloned()
     } else {
