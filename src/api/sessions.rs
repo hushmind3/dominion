@@ -243,8 +243,11 @@ pub async fn compact_session(
 }
 
 pub async fn checkpoint(State(state):State<AppState>,Path(id):Path<String>)->StatusCode {
-    crate::addons::continuity::flush(&state,Some(&id));
-    StatusCode::NO_CONTENT
+    if crate::addons::continuity::flush(&state,Some(&id)) {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    }
 }
 
 pub async fn archive_session(

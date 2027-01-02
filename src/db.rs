@@ -17,6 +17,7 @@ mod room_cursor;
 mod room_events;
 mod team_dag;
 mod messages;
+pub(crate) use messages::MemoryCheckpoint;
 mod sessions;
 mod backup;
 mod events;
@@ -927,8 +928,20 @@ impl Store {
     /// same SQLite transaction. The callback must not re-enter this Store.
     pub fn mutate_record<F>(&self,kind:&str,id:&str,initial:Value,mutate:F)->Result<Value,String>
     where F:FnOnce(&mut Value)->Result<Vec<(String,Value)>,String> {
+        self.mutate_record_if_pending(kind,id,initial,None,mutate)
+    }
+
+    /// A checkpoint is consumed in the same commit as its document and revision.
+    /// Returning an error from mutate rolls the acknowledgement back as well.
+    pub(crate) fn mutate_record_if_pending<F>(
+        &self,kind:&str,id:&str,initial:Value,checkpoint:Option<&MemoryCheckpoint>,mutate:F
+    )->Result<Value,String>
+    where F:FnOnce(&mut Value)->Result<Vec<(String,Value)>,String> {
         let mut conn=self.conn.lock().map_err(|e|e.to_string())?;
         let tx=conn.transaction().map_err(|e|e.to_string())?;
+        if let Some(checkpoint)=checkpoint {
+            if !checkpoint.consume(&tx)? { return Err("checkpoint_superseded".into()); }
+        }
         let raw:Option<String>=tx.query_row("SELECT data FROM records WHERE kind=?1 AND id=?2",
             params![kind,id],|row|row.get(0)).optional().map_err(|e|e.to_string())?;
         let mut value=match raw {Some(raw)=>serde_json::from_str(&raw).map_err(|e|e.to_string())?,None=>initial};

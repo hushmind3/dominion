@@ -8,7 +8,59 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 
+/// The slot belongs to a topic within a single assistant's private scope.
+/// message_id is the generation token, independent of wall clock precision.
+pub(crate) struct MemoryCheckpoint<'a> {
+    pub slot: &'a str,
+    pub message_id: &'a str,
+}
+
+impl MemoryCheckpoint<'_> {
+    pub(super) fn consume(&self, conn: &rusqlite::Connection) -> Result<bool,String> {
+        conn.execute(
+            "DELETE FROM records WHERE kind='pending_owner_memory' AND id=?1
+             AND coalesce(json_extract(data,'$.messageId'),id)=?2",
+            params![self.slot,self.message_id],
+        ).map(|n|n==1).map_err(|e|e.to_string())
+    }
+}
+
 impl Store {
+    pub(crate) fn write_owner_checkpoint(&self, message:&Value, slot:&str)->Option<Value>{
+        let mut conn=self.conn.lock().ok()?;
+        let tx=conn.transaction().ok()?;
+        let id=insert_message(&tx,message)?;
+        let saved=query_message(&tx,&id)?;
+        super::upsert_tx(&tx,"pending_owner_memory",&serde_json::json!({
+            "id":slot,"messageId":id,"sessionId":saved["session_id"]
+        })).ok()?;
+        tx.commit().ok()?;
+        Some(saved)
+    }
+
+    pub(crate) fn discard_checkpoint(&self,checkpoint:&MemoryCheckpoint)->Result<bool,String>{
+        let conn=self.conn.lock().map_err(|e|e.to_string())?;
+        checkpoint.consume(&conn)
+    }
+
+    pub(crate) fn pending_checkpoints(&self,session:Option<&str>)->Result<Vec<Value>,String>{
+        let conn=self.conn.lock().map_err(|e|e.to_string())?;
+        let mut stmt=conn.prepare(
+            "SELECT data,id,created_at,updated_at FROM records
+             WHERE kind='pending_owner_memory' AND (?1 IS NULL OR json_extract(data,'$.sessionId')=?1)
+             ORDER BY updated_at,rowid"
+        ).map_err(|e|e.to_string())?;
+        let rows=stmt.query_map([session],record_from_row).map_err(|e|e.to_string())?;
+        rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())
+    }
+
+    pub(crate) fn checkpoint_message(&self,id:&str)->Result<Option<Value>,String>{
+        use rusqlite::OptionalExtension;
+        let conn=self.conn.lock().map_err(|e|e.to_string())?;
+        conn.query_row("SELECT id,session_id,role,content,reasoning,agent_id,tool_calls,tool_call_id,created_at,metadata FROM messages WHERE id=?1",[id],message_from_row)
+            .optional().map_err(|e|e.to_string())
+    }
+
     pub fn write_message(&self, message: &Value) -> Option<Value> {
         let mut conn = self.conn.lock().unwrap();
         let tx=conn.transaction().ok()?;
@@ -233,5 +285,37 @@ impl Store {
     pub fn clear_messages(&self, session_id: &str) {
         let conn = self.conn.lock().unwrap();
         let _ = conn.execute("DELETE FROM messages WHERE session_id=?1", [session_id]);
+    }
+}
+
+#[cfg(test)]
+mod checkpoint_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn correction_fences_stale_writer_and_failed_revision_remains_pending(){
+        let store=Store::open(std::path::Path::new(":memory:")).unwrap();
+        let save=|session:&str,content:&str|store.write_owner_checkpoint(
+            &json!({"role":"user","session_id":session,"content":content,"metadata":{"authorKind":"owner"}}),"topic").unwrap();
+        let old=save("s1","A 목표: 이전");
+        let new=save("s2","A 목표: 최신");
+        let stale=MemoryCheckpoint{slot:"topic",message_id:old["id"].as_str().unwrap()};
+        let latest=MemoryCheckpoint{slot:"topic",message_id:new["id"].as_str().unwrap()};
+        assert!(!store.discard_checkpoint(&stale).unwrap());
+        assert!(store.pending_checkpoints(Some("s1")).unwrap().is_empty());
+        let write=|claim:&MemoryCheckpoint,fail:bool|store.mutate_record_if_pending(
+            "test_note","doc",json!({"id":"doc"}),Some(claim),|doc|{
+                doc["text"]=json!(claim.message_id);
+                Ok(vec![("test_revision".into(),if fail{json!({})}else{json!({"id":"rev"})})])
+            });
+        assert_eq!(write(&stale,false).unwrap_err(),"checkpoint_superseded");
+        assert!(write(&latest,true).is_err());
+        assert!(store.get("test_note","doc").is_none());
+        assert_eq!(store.pending_checkpoints(None).unwrap().len(),1);
+        assert_eq!(write(&latest,false).unwrap()["text"],new["id"]);
+        assert!(store.pending_checkpoints(None).unwrap().is_empty());
+        assert_eq!(write(&latest,false).unwrap_err(),"checkpoint_superseded");
+        assert!(store.message(stale.message_id).is_some());
     }
 }

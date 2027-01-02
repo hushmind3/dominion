@@ -86,9 +86,9 @@ pub fn relevant(state:&AppState,scope:&MemoryScope,query:&str)->bool {
     !matching_documents(state,scope,query).is_empty()
 }
 pub fn operate(state: &AppState, scope: &MemoryScope, args: &Value, from_agent: bool) -> Result<Value, String> {
-    operate_with_source(state,scope,args,from_agent,None)
+    operate_with_source(state,scope,args,from_agent,None,None)
 }
-fn operate_with_source(state:&AppState,scope:&MemoryScope,args:&Value,from_agent:bool,source_id:Option<&str>)->Result<Value,String>{
+fn operate_with_source(state:&AppState,scope:&MemoryScope,args:&Value,from_agent:bool,source_id:Option<&str>,checkpoint:Option<&crate::db::MemoryCheckpoint>)->Result<Value,String>{
     let action = args["action"].as_str().unwrap_or("list");
     if action == "list" {
         let docs=documents(state,scope);
@@ -150,7 +150,7 @@ fn operate_with_source(state:&AppState,scope:&MemoryScope,args:&Value,from_agent
     let evidence = if from_agent { Some(source(state,scope,args["evidenceQuote"].as_str().unwrap_or(""))?) } else { None };
     let expected=args["expectedRevision"].as_u64().ok_or("먼저 문서를 읽고 expectedRevision을 지정하세요. 새 문서는 0입니다.")?;
     let initial=json!({"id":id,"revision":0});
-    let saved=state.store.mutate_record(crate::kinds::memory::MEMORY,&id,initial,|r| {
+    let saved=state.store.mutate_record_if_pending(crate::kinds::memory::MEMORY,&id,initial,checkpoint,|r| {
         if r["revision"].as_u64().unwrap_or(0)!=expected { return Err("문서가 변경됐습니다. 최신 내용을 읽고 다시 정제하세요.".into()); }
         if r["text"].as_str()==Some(text) { return Err("unchanged".into()); }
         let revision=expected+1;
@@ -222,7 +222,7 @@ pub fn after_turn(state:&AppState, request:&crate::engine::chat::TurnRequest, se
         "throughMessageId":user["id"],"path":binding,"executionId":execution,"cancellationGeneration":state.cancellation_generation(session)
     }));
 }
-pub(super) fn append(state:&AppState,session:&str,agent:Option<&str>,path:&str,entry:&str,source:Option<&str>)->Result<(),String>{
+pub(super) fn append(state:&AppState,session:&str,agent:Option<&str>,path:&str,entry:&str,source:Option<&str>,checkpoint:Option<&crate::db::MemoryCheckpoint>)->Result<(),String>{
     let scope=MemoryScope::for_session(&state.store,session,agent);
     if scope.partition_key!="local" { return Ok(()); }
     for _ in 0..3 {
@@ -232,7 +232,8 @@ pub(super) fn append(state:&AppState,session:&str,agent:Option<&str>,path:&str,e
         let Some(next)=super::continuity::merge(if old.is_empty(){&heading}else{old},entry) else {return Ok(());};
         if next.chars().count()>11000 {return Err("자동 저장 한도 초과".into());}
         let args=json!({"action":"write","path":path,"text":next,"expectedRevision":read["revision"]});
-        match operate_with_source(state,&scope,&args,false,source){
+        match operate_with_source(state,&scope,&args,false,source,checkpoint){
+            Err(e) if e=="checkpoint_superseded"=>return Ok(()),
             Ok(_)=>return Ok(()),
             Err(e) if e.starts_with("문서가 변경")=>continue,
             Err(e)=>return Err(e),

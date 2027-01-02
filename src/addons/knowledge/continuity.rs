@@ -1,6 +1,7 @@
 //! Only durable references travel through the queue. Never replay arbitrary
 //! history on startup (in particular, cleared memories must stay cleared).
 use crate::{
+    db::MemoryCheckpoint,
     engine::{
         extensions::{enabled, Extension},
         memory,
@@ -8,8 +9,6 @@ use crate::{
     state::AppState,
 };
 use serde_json::{json, Value};
-
-const PENDING: &str = "pending_owner_memory";
 
 fn allowed(state: &AppState, session: &str, agent: Option<&str>) -> bool {
     state
@@ -26,6 +25,7 @@ fn allowed(state: &AppState, session: &str, agent: Option<&str>) -> bool {
 fn category(input: &str) -> Option<(&'static str, &'static str)> {
     let text = input.trim().to_lowercase();
     if !(5..=400).contains(&text.chars().count())
+        || text.ends_with(['?', '？'])
         || memory::contains_secret(input)
         || [
             "기억하지",
@@ -39,6 +39,13 @@ fn category(input: &str) -> Option<(&'static str, &'static str)> {
         .any(|m| text.contains(m))
     {
         return None;
+    }
+    if let Some(key) = subject(&text) {
+        return if key.ends_with(" 목표") || key.ends_with(" goal") {
+            Some(("GOALS.md", "목표"))
+        } else {
+            Some(("MEMORY.md", "사용자 결정"))
+        };
     }
     for (path, label, markers) in [
         (
@@ -85,15 +92,34 @@ fn category(input: &str) -> Option<(&'static str, &'static str)> {
 // Only a named subject can supersede a prior automatic entry. A bare
 // "goal:" could refer to another project and must not discard its context.
 fn subject(body: &str) -> Option<String> {
-    let (key, value) = body.split_once(':')?;
-    let key = key.trim().to_lowercase();
+    let normalized = body
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    let (key, value) = normalized
+        .split_once([':', '：'])
+        .or_else(|| {
+            normalized
+                .split_once(" 목표는 ")
+                .map(|(name, v)| (&normalized[..name.len() + " 목표".len()], v))
+        })
+        .or_else(|| {
+            normalized
+                .split_once(" 결정은 ")
+                .map(|(name, v)| (&normalized[..name.len() + " 결정".len()], v))
+        })?;
+    let key = key
+        .trim()
+        .trim_start_matches("정정 ")
+        .trim_start_matches("변경 ");
     if !value.trim().is_empty()
         && key.chars().count() <= 80
         && [" 목표", " 결정", " goal", " decision"]
             .iter()
             .any(|suffix| key.ends_with(suffix))
     {
-        Some(key)
+        Some(key.to_owned())
     } else {
         None
     }
@@ -143,57 +169,103 @@ fn revisions_keep_other_goals_and_manual_notes() {
     assert!(merge(&next, "- [목표 2027-01-03] A 목표: new").is_none());
 }
 
-pub fn record(state: &AppState, mut message: Value, direct: bool) -> Option<Value> {
+#[test]
+fn named_corrections_do_not_confuse_topics_or_questions() {
+    assert_eq!(
+        category("A 결정: 다음 작업은 로컬 검증"),
+        Some(("MEMORY.md", "사용자 결정"))
+    );
+    assert_eq!(category("A 목표는 뭐야?"), None);
+    assert_eq!(subject("목표: 출시"), None);
+    let old = "- [목표 2027-01-01] A 목표: 기획";
+    let new = "- [목표 2027-01-02] 정정 A 목표는 출시";
+    assert_eq!(merge(old, new).as_deref(), Some(new));
+}
+
+pub fn record(state: &AppState, message: Value, direct: bool) -> Option<Value> {
     let session = message["session_id"].as_str()?;
+    let agent = message["agent_id"].as_str();
+    let text = message["content"].as_str()?;
     if direct
-        || category(message["content"].as_str()?).is_none()
-        || !allowed(state, session, message["agent_id"].as_str())
+        || message["role"] != "user"
+        || message["metadata"]["authorKind"] != "owner"
+        || !allowed(state, session, agent)
     {
         return state.store.write_message(&message);
     }
-    let id = uuid::Uuid::new_v4().to_string();
-    let marker = json!({"id":id,"sessionId":session});
-    message["id"] = json!(id);
-    state
-        .store
-        .write_message_with_record(&message, PENDING, &marker)
-        .map(|pair| pair.0)
+    let Some((path, label)) = category(text) else {
+        return state.store.write_message(&message);
+    };
+    let slot = match subject(text) {
+        Some(key) => memory::stable_id(&[
+            "owner-checkpoint-v1",
+            &json!(agent).to_string(),
+            path,
+            label,
+            &key,
+        ]),
+        None => uuid::Uuid::new_v4().to_string(),
+    };
+    state.store.write_owner_checkpoint(&message, &slot)
 }
 
-pub fn flush(state: &AppState, only: Option<&str>) {
-    for marker in state.store.all(PENDING).into_iter().rev() {
-        let (Some(id), Some(session)) = (marker["id"].as_str(), marker["sessionId"].as_str())
-        else {
-            continue;
-        };
-        if only.is_some_and(|s| s != session) {
-            continue;
-        }
-        if let Some(m) = state.store.message(id) {
-            let agent = m["agent_id"].as_str();
-            let text = m["content"].as_str().unwrap_or("").trim();
-            if m["session_id"] == session
-                && m["role"] == "user"
-                && m["metadata"]["authorKind"] == "owner"
-                && allowed(state, session, agent)
-            {
-                if let Some((path, label)) = category(text) {
-                    let date = m["created_at"]
-                        .as_str()
-                        .and_then(|s| s.get(..10))
-                        .unwrap_or("");
-                    let line = format!(
-                        "- [{label} {date}] {}",
-                        text.split_whitespace().collect::<Vec<_>>().join(" ")
-                    );
-                    if append(state, session, agent, path, &line, Some(id)).is_err() {
-                        continue;
-                    }
-                }
+fn flush_one(state: &AppState, marker: &Value) -> Result<(), String> {
+    let slot = marker["id"].as_str().ok_or("missing checkpoint slot")?;
+    let session = marker["sessionId"]
+        .as_str()
+        .ok_or("missing checkpoint session")?;
+    // Old queue rows used the original message ID as the record ID.
+    let id = marker["messageId"].as_str().unwrap_or(slot);
+    let checkpoint = MemoryCheckpoint {
+        slot,
+        message_id: id,
+    };
+    if let Some(m) = state.store.checkpoint_message(id)? {
+        let agent = m["agent_id"].as_str();
+        let text = m["content"].as_str().unwrap_or("").trim();
+        if m["session_id"] == session
+            && m["role"] == "user"
+            && m["metadata"]["authorKind"] == "owner"
+            && allowed(state, session, agent)
+        {
+            if let Some((path, label)) = category(text) {
+                let date = m["created_at"]
+                    .as_str()
+                    .and_then(|s| s.get(..10))
+                    .unwrap_or("");
+                let line = format!(
+                    "- [{label} {date}] {}",
+                    text.split_whitespace().collect::<Vec<_>>().join(" ")
+                );
+                append(
+                    state,
+                    session,
+                    agent,
+                    path,
+                    &line,
+                    Some(id),
+                    Some(&checkpoint),
+                )?;
             }
         }
-        state.store.remove(PENDING, id);
     }
+    // No-op/disabled/cleared messages still need acknowledgement. The same
+    // compare-and-delete cannot remove a later correction queued meanwhile.
+    state.store.discard_checkpoint(&checkpoint)?;
+    Ok(())
+}
+
+pub fn flush(state: &AppState, only: Option<&str>) -> bool {
+    let Ok(markers) = state.store.pending_checkpoints(only) else {
+        return false;
+    };
+    let mut complete = true;
+    for marker in markers {
+        if flush_one(state, &marker).is_err() {
+            complete = false;
+        }
+    }
+    complete
 }
 
 pub fn compact(state: &AppState, session: &str, summary: &str, through: &Value) {
@@ -221,7 +293,15 @@ pub fn compact(state: &AppState, session: &str, summary: &str, through: &Value) 
         chrono::Utc::now().format("%Y-%m-%d"),
         excerpt.trim()
     );
-    let _ = append(state, session, agent, "MEMORY.md", &line, through.as_str());
+    let _ = append(
+        state,
+        session,
+        agent,
+        "MEMORY.md",
+        &line,
+        through.as_str(),
+        None,
+    );
 }
 
 use super::notebook::append;
