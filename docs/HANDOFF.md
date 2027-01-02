@@ -174,3 +174,4 @@
 - **사이드 세션에 작업 결과 누적**: 위임 작업 완료 시 `side_chat::append_outcome`이 결과를 `(상위 대화, 비서)` 지속 사이드 세션에 assistant 메시지로 1회 기록(`metadata.sideJobId` 중복 방지). 이제 사이드 채팅을 다시 열어도 수행한 작업 내용이 남고 같은 비서와 대화가 이어진다. side_chat 테스트 5/5.
 - **팀 워커 결과도 사이드 세션에 누적**: `team_orchestrator`의 워커 보고 생성 시 `side_chat::append_outcome`으로 각 워커의 `(상위 대화, 비서)` 지속 사이드 세션에 결과를 1회 기록(중복 방지). 단일 위임뿐 아니라 팀 작업 결과도 비서 사이드 스레드에 남는다.
 - **PC 전용(localOnly) 요청 차단 1단계**: `/v1/chat/completions` 요청에 `localOnly:true`가 오면 `resolve_route` 공급자 후보를 `local:true`(로컬 엔진)로만 제한하고, 하네스 경로에는 선택된 로컬 providerId/model을 고정 전달한다. 로컬 공급자가 없으면 외부 API로 대체하지 않고 기존 `model_unavailable`/`no_model_configured` 오류. engine_chat 테스트 10개 통과. (폰이 localOnly를 보내도록 하는 클라이언트 변경·로컬 provider 판별 강화는 다음.)
+- **모델 자유도 원칙(사용자)**: 모델 선택은 자유로워야 한다. 비서·대화·턴마다 서로 다른 모델, 전부 같은 모델, 번갈아 쓰는 것 모두 가능해야 하며 전역 단일 모델 강제·과도한 제한 금지. draft 단독 차단은 진짜 보조(draft) 파일에만 적용하고 일반 모델 선택·변경·혼용은 막지 않는다. localOnly는 "PC 전용 요청"에만 쓰는 범위 제한이며 PC 사용자의 모델 자유를 제한하지 않는다.
