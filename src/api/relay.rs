@@ -22,6 +22,11 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
+use base64::{engine::general_purpose::STANDARD, Engine};
+use chacha20poly1305::{
+    aead::{Aead, KeyInit, Payload},
+    ChaCha20Poly1305, Nonce,
+};
 use rand::RngCore;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -51,10 +56,8 @@ struct Room {
 
 struct PendingRequest {
     id: String,
-    method: String,
-    path: String,
-    headers: Value,
-    body: String,
+    /// Opaque end-to-end encrypted phone envelope (the relay never decrypts it).
+    ciphertext: String,
     timeout_ms: u64,
 }
 
@@ -141,10 +144,7 @@ fn authorize(state: &RelayState, headers: &HeaderMap, room: &str) -> Result<(), 
 fn poll_payload(request: PendingRequest) -> Response {
     Json(json!({
         "id": request.id,
-        "method": request.method,
-        "path": request.path,
-        "headers": request.headers,
-        "body": request.body,
+        "ciphertext": request.ciphertext,
         "timeoutMs": request.timeout_ms,
     }))
     .into_response()
@@ -200,32 +200,11 @@ async fn request(
     if let Err(code) = authorize(&state, &headers, &room) {
         return (code, Json(json!({"error": "unauthorized"}))).into_response();
     }
-    let method = match body["method"].as_str() {
-        Some("GET") => "GET",
-        Some("POST") => "POST",
-        _ => return (StatusCode::BAD_REQUEST, Json(json!({"error": "method"}))).into_response(),
-    };
-    let path = match body["path"].as_str() {
-        Some(path) if path.starts_with('/') && path.len() <= 400 && !path.contains("..") => path.to_string(),
-        _ => return (StatusCode::BAD_REQUEST, Json(json!({"error": "path"}))).into_response(),
-    };
-    let payload_body = body["body"].as_str().unwrap_or("").to_string();
-    if payload_body.len() > 10 * 1024 * 1024 {
-        return (StatusCode::PAYLOAD_TOO_LARGE, Json(json!({"error": "too_large"}))).into_response();
-    }
-    let forwarded_headers = match &body["headers"] {
-        Value::Object(map) => {
-            let mut out = serde_json::Map::new();
-            for (key, value) in map {
-                if let Some(text) = value.as_str() {
-                    if text.len() <= 4096 {
-                        out.insert(key.to_lowercase(), json!(text));
-                    }
-                }
-            }
-            Value::Object(out)
-        }
-        _ => json!({}),
+    // The request body is an opaque end-to-end encrypted envelope; the relay
+    // only needs the ciphertext and the caller's wait budget.
+    let ciphertext = match body["ciphertext"].as_str() {
+        Some(text) if !text.is_empty() && text.len() <= 10 * 1024 * 1024 => text.to_string(),
+        _ => return (StatusCode::BAD_REQUEST, Json(json!({"error": "ciphertext"}))).into_response(),
     };
     let timeout_ms = body["timeoutMs"]
         .as_u64()
@@ -234,14 +213,7 @@ async fn request(
     let id = uuid::Uuid::new_v4().to_string();
     let (tx, rx) = oneshot::channel::<RelayResponse>();
     state.waiting.lock().unwrap().insert(id.clone(), tx);
-    let pending = PendingRequest {
-        id: id.clone(),
-        method: method.to_string(),
-        path,
-        headers: forwarded_headers,
-        body: payload_body,
-        timeout_ms,
-    };
+    let pending = PendingRequest { id: id.clone(), ciphertext, timeout_ms };
     let delivered = {
         let mut rooms = state.rooms.lock().unwrap();
         match rooms.get_mut(&room) {
@@ -455,19 +427,182 @@ fn relay_path_allowed(path: &str) -> bool {
     false
 }
 
+fn relay_key(token_hash_hex: &str) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"dominion-relay-key-v1");
+    hasher.update(token_hash_hex.as_bytes());
+    let digest = hasher.finalize();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&digest);
+    out
+}
+
+fn request_aad(req_id: &str) -> String {
+    format!("dominion-relay-v1:req:{req_id}")
+}
+
+fn response_aad(req_id: &str) -> String {
+    format!("dominion-relay-v1:resp:{req_id}")
+}
+
+fn encrypt_payload(key: &[u8; 32], aad: &str, plaintext: &[u8]) -> Option<String> {
+    let cipher = ChaCha20Poly1305::new(key.into());
+    let mut nonce = [0u8; 12];
+    rand::rngs::OsRng.fill_bytes(&mut nonce);
+    let ciphertext = cipher
+        .encrypt(
+            Nonce::from_slice(&nonce),
+            Payload { msg: plaintext, aad: aad.as_bytes() },
+        )
+        .ok()?;
+    let mut out = nonce.to_vec();
+    out.extend_from_slice(&ciphertext);
+    Some(STANDARD.encode(out))
+}
+
+fn decrypt_payload(key: &[u8; 32], aad: &str, encoded: &str) -> Option<Vec<u8>> {
+    let bytes = STANDARD.decode(encoded).ok()?;
+    if bytes.len() < 13 {
+        return None;
+    }
+    let (nonce, ciphertext) = bytes.split_at(12);
+    ChaCha20Poly1305::new(key.into())
+        .decrypt(
+            Nonce::from_slice(nonce),
+            Payload { msg: ciphertext, aad: aad.as_bytes() },
+        )
+        .ok()
+}
+
+fn valid_req_id(value: &str) -> bool {
+    value.len() == 36
+        && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        && value.bytes().filter(|b| *b == b'-').count() == 4
+}
+
+/// Opens an E2E relay request sealed with the paired device's token hash.
+/// The relay only ever saw the ciphertext; the PC derives the same key the
+/// phone derived from its own device token and authenticates the envelope.
+fn open_request(
+    state: &AppState,
+    raw: &str,
+    now_ms: i64,
+) -> Result<(Value, [u8; 32], String), &'static str> {
+    let outer: Value = serde_json::from_str(raw).map_err(|_| "invalid_envelope")?;
+    let req_id = outer["reqId"]
+        .as_str()
+        .filter(|value| valid_req_id(value))
+        .ok_or("invalid_envelope")?
+        .to_string();
+    let data = outer["data"].as_str().ok_or("invalid_envelope")?;
+    let aad = request_aad(&req_id);
+    // The phone seals requests with a key derived from its own device token;
+    // the PC stores only token hashes, so try active paired devices (usually
+    // one) and let AEAD authentication pick the matching key.
+    for device in state.store.all(crate::kinds::engine::DEVICE) {
+        if !device["revoked_at"].is_null() {
+            continue;
+        }
+        let Some(token_hash) = device["token_hash"].as_str() else { continue };
+        let key = relay_key(token_hash);
+        let Some(plain) = decrypt_payload(&key, &aad, data) else { continue };
+        let inner: Value = serde_json::from_slice(&plain).map_err(|_| "invalid_request")?;
+        if inner["v"].as_u64() != Some(1) {
+            return Err("invalid_request");
+        }
+        let ts = inner["ts"].as_i64().ok_or("invalid_request")?;
+        if (now_ms - ts).abs() > 300_000 {
+            return Err("stale_request");
+        }
+        return Ok((inner, key, req_id));
+    }
+    Err("decrypt_failed")
+}
+
+/// Seals a PC response with the same device token hash and request id.
+fn seal_response(key: &[u8; 32], req_id: &str, status: u16, body: &str) -> Option<String> {
+    let inner = json!({"status": status, "body": body}).to_string();
+    let data = encrypt_payload(key, &response_aad(req_id), inner.as_bytes())?;
+    Some(json!({"reqId": req_id, "data": data}).to_string())
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+fn open_response(key: &[u8; 32], req_id: &str, raw: &str) -> Option<(u16, String)> {
+    let outer: Value = serde_json::from_str(raw).ok()?;
+    if outer["reqId"].as_str() != Some(req_id) {
+        return None;
+    }
+    let plain = decrypt_payload(key, &response_aad(req_id), outer["data"].as_str()?)?;
+    let inner: Value = serde_json::from_slice(&plain).ok()?;
+    let status = inner["status"].as_u64()? as u16;
+    Some((status, inner["body"].as_str().unwrap_or("").to_string()))
+}
+
+/// Returns false for a replayed request id within the freshness window.
+fn check_replay(replay: &Mutex<HashMap<String, i64>>, req_id: &str, now_ms: i64) -> bool {
+    let mut seen = replay.lock().unwrap();
+    seen.retain(|_, at| now_ms - *at < 600_000);
+    if seen.contains_key(req_id) {
+        return false;
+    }
+    seen.insert(req_id.to_string(), now_ms);
+    true
+}
+
+async fn respond_relay(
+    client: &reqwest::Client,
+    relay_url: &str,
+    room: &str,
+    secret: &str,
+    token: Option<&str>,
+    relay_id: &str,
+    status: u16,
+    body: &str,
+) {
+    let mut request = client
+        .post(format!("{relay_url}/relay/{room}/respond/{relay_id}"))
+        .header("x-relay-secret", secret)
+        .json(&json!({"status": status, "body": body}));
+    if let Some(token) = token {
+        request = request.header("x-relay-token", token);
+    }
+    let _ = request.send().await;
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn handle_relayed(
+    state: &AppState,
     client: &reqwest::Client,
     local_port: u16,
     relay_url: &str,
     room: &str,
     secret: &str,
     token: Option<&str>,
+    replay: &Mutex<HashMap<String, i64>>,
     payload: Value,
 ) {
-    let Some(id) = payload["id"].as_str().filter(|id| !id.is_empty()) else { return };
-    let method = payload["method"].as_str().unwrap_or("GET");
-    let path = payload["path"].as_str().unwrap_or("");
-    let timeout_ms = payload["timeoutMs"]
+    let Some(relay_id) = payload["id"].as_str().filter(|id| !id.is_empty()).map(str::to_string) else {
+        return;
+    };
+    let Some(ciphertext) = payload["ciphertext"].as_str() else {
+        respond_relay(client, relay_url, room, secret, token, &relay_id, 403, "").await;
+        return;
+    };
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let (inner, key, req_id) = match open_request(state, ciphertext, now_ms) {
+        Ok(opened) => opened,
+        Err(_) => {
+            respond_relay(client, relay_url, room, secret, token, &relay_id, 403, "").await;
+            return;
+        }
+    };
+    if !check_replay(replay, &req_id, now_ms) {
+        respond_relay(client, relay_url, room, secret, token, &relay_id, 409, "").await;
+        return;
+    }
+    let method = inner["method"].as_str().unwrap_or("GET");
+    let path = inner["path"].as_str().unwrap_or("");
+    let timeout_ms = inner["timeoutMs"]
         .as_u64()
         .unwrap_or(30_000)
         .clamp(1_000, MAX_REQUEST_TIMEOUT_MS);
@@ -483,10 +618,11 @@ async fn handle_relayed(
             client
                 .post(&target)
                 .header("content-type", "application/json")
-                .body(payload["body"].as_str().unwrap_or("").to_string())
+                .body(inner["body"].as_str().unwrap_or("").to_string())
         };
-        if let Some(headers) = payload["headers"].as_object() {
+        if let Some(headers) = inner["headers"].as_object() {
             for (name, value) in headers {
+                let name = name.to_ascii_lowercase();
                 if !matches!(name.as_str(), "authorization" | "accept" | "content-type") {
                     continue;
                 }
@@ -494,7 +630,7 @@ async fn handle_relayed(
                 if name == "content-type" && method == "POST" {
                     continue;
                 }
-                request = request.header(name, text);
+                request = request.header(name.as_str(), text);
             }
         }
         match request.timeout(Duration::from_millis(timeout_ms + 5_000)).send().await {
@@ -506,14 +642,11 @@ async fn handle_relayed(
             Err(_) => (502, json!({"error": "pc_upstream_failed"}).to_string()),
         }
     };
-    let mut request = client
-        .post(format!("{relay_url}/relay/{room}/respond/{id}"))
-        .header("x-relay-secret", secret)
-        .json(&json!({"status": result.0, "body": result.1}));
-    if let Some(token) = token {
-        request = request.header("x-relay-token", token);
-    }
-    let _ = request.send().await;
+    let Some(sealed) = seal_response(&key, &req_id, result.0, &result.1) else {
+        respond_relay(client, relay_url, room, secret, token, &relay_id, 500, "").await;
+        return;
+    };
+    respond_relay(client, relay_url, room, secret, token, &relay_id, 200, &sealed).await;
 }
 
 /// Outbound relay loop: long-polls the configured relay while enabled.
@@ -527,6 +660,7 @@ pub fn start_client(state: AppState, local_port: u16) {
             .timeout(Duration::from_secs(140))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
+        let replay: Arc<Mutex<HashMap<String, i64>>> = Arc::new(Mutex::new(HashMap::new()));
         loop {
             let config = state
                 .store
@@ -550,14 +684,17 @@ pub fn start_client(state: AppState, local_port: u16) {
             match poll.send().await {
                 Ok(response) if response.status() == StatusCode::OK => {
                     let Ok(payload) = response.json::<Value>().await else { continue };
+                    let state = state.clone();
                     let forward = forward_client.clone();
                     let url = url.clone();
                     let room = room.clone();
                     let secret = secret.clone();
                     let token = token.clone();
+                    let replay = replay.clone();
                     tokio::spawn(async move {
                         handle_relayed(
-                            &forward, local_port, &url, &room, &secret, token.as_deref(), payload,
+                            &state, &forward, local_port, &url, &room, &secret,
+                            token.as_deref(), &replay, payload,
                         )
                         .await;
                     });
@@ -678,14 +815,15 @@ mod tests {
                 .unwrap();
             assert_eq!(response.status(), 200);
             let poll: Value = response.json().await.unwrap();
-            assert_eq!(poll["path"], "/v1/identity");
-            assert_eq!(poll["headers"]["authorization"], "Bearer test-token");
+            assert_eq!(poll["ciphertext"], "opaque-request-envelope");
             assert_eq!(poll["timeoutMs"], 5000);
+            assert!(poll.get("path").is_none());
+            assert!(poll.get("headers").is_none());
             let id = poll["id"].as_str().unwrap().to_string();
             let reply = client_pc
                 .post(format!("{base_pc}/relay/{room}/respond/{id}"))
                 .header("x-relay-secret", &secret_pc)
-                .json(&json!({"status": 200, "body": "{\"ok\":true}"}))
+                .json(&json!({"status": 200, "body": "opaque-response-envelope"}))
                 .send()
                 .await
                 .unwrap();
@@ -694,28 +832,33 @@ mod tests {
         let response = client
             .post(format!("{base}/relay/{room}/request"))
             .header("x-relay-secret", &secret)
-            .json(&json!({
-                "method": "GET", "path": "/v1/identity",
-                "headers": {"Authorization": "Bearer test-token"},
-                "body": "", "timeoutMs": 5000
-            }))
+            .json(&json!({"ciphertext": "opaque-request-envelope", "timeoutMs": 5000}))
             .send()
             .await
             .unwrap();
         assert_eq!(response.status(), 200);
         let payload: Value = response.json().await.unwrap();
         assert_eq!(payload["status"], 200);
-        assert_eq!(payload["body"], "{\"ok\":true}");
+        assert_eq!(payload["body"], "opaque-response-envelope");
         pc.await.unwrap();
         // A different secret cannot use the room.
         let bad = client
             .post(format!("{base}/relay/{room}/request"))
             .header("x-relay-secret", "b".repeat(64))
-            .json(&json!({"method": "GET", "path": "/api/health", "headers": {}, "body": "", "timeoutMs": 2000}))
+            .json(&json!({"ciphertext": "x", "timeoutMs": 2000}))
             .send()
             .await
             .unwrap();
         assert_eq!(bad.status(), 401);
+        // A request without an opaque ciphertext is rejected at the relay.
+        let plaintext = client
+            .post(format!("{base}/relay/{room}/request"))
+            .header("x-relay-secret", &secret)
+            .json(&json!({"method": "GET", "path": "/v1/identity"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(plaintext.status(), 400);
         // Unknown request id on respond is reported, not silently accepted.
         let expired = client
             .post(format!("{base}/relay/{room}/respond/missing-id"))
@@ -725,5 +868,95 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(expired.status(), 404);
+    }
+
+    fn device_state(token: &str) -> (AppState, std::path::PathBuf, String) {
+        let (state, dir) = test_state();
+        let token_hash = hex_encode(&sha256(token.as_bytes()));
+        state.store.put(crate::kinds::engine::DEVICE, &json!({
+            "id": "dev-phone-1", "device_id": "dev-phone-1", "device_name": "Phone",
+            "token_hash": token_hash, "revoked_at": null, "created_at": 1, "last_seen_at": 1
+        })).unwrap();
+        (state, dir, token_hash)
+    }
+
+    #[test]
+    fn relay_envelope_is_end_to_end_encrypted_and_authenticated() {
+        let token = format!("deng_{}", "a".repeat(43));
+        let (state, dir, token_hash) = device_state(&token);
+        let key = relay_key(&token_hash);
+        // Cross-checked with the Kotlin RelayCrypto test vector.
+        assert_eq!(
+            hex_encode(&key),
+            "6df3e811c7386235fa020d3bd3c957ef76d0b6770d751ebfe60d912b2fd559b8"
+        );
+        let now = chrono::Utc::now().timestamp_millis();
+        let req_id = uuid::Uuid::new_v4().to_string();
+        let inner = json!({
+            "v": 1, "ts": now, "method": "GET", "path": "/v1/identity",
+            "headers": {"authorization": "Bearer secret-device-token"},
+            "body": "", "timeoutMs": 5000
+        });
+        let data = encrypt_payload(&key, &request_aad(&req_id), inner.to_string().as_bytes()).unwrap();
+        let outer = json!({"reqId": req_id, "data": data}).to_string();
+        // The relay-visible envelope leaks neither the path nor the token.
+        assert!(!outer.contains("/v1/identity"));
+        assert!(!outer.contains("secret-device-token"));
+        let (opened, opened_key, opened_id) = open_request(&state, &outer, now).unwrap();
+        assert_eq!(opened["path"], "/v1/identity");
+        assert_eq!(opened_id, req_id);
+        assert_eq!(opened_key, key);
+        // Freshness window.
+        assert!(open_request(&state, &outer, now + 301_000).is_err());
+        assert!(open_request(&state, &outer, now - 301_000).is_err());
+        // Tampering with ciphertext, reqId/AAD, or device fails.
+        let tampered = outer.replace(&req_id, &uuid::Uuid::new_v4().to_string());
+        assert!(open_request(&state, &tampered, now).is_err());
+        // Revoked devices cannot use the relay path even with a valid envelope.
+        state.store.put(crate::kinds::engine::DEVICE, &json!({
+            "id": "dev-phone-1", "device_id": "dev-phone-1", "device_name": "Phone",
+            "token_hash": token_hash, "revoked_at": 5, "created_at": 1, "last_seen_at": 1
+        })).unwrap();
+        assert!(open_request(&state, &outer, now).is_err());
+        // A second active device with its own token hash works after the first is revoked.
+        let token_b = format!("deng_{}", "b".repeat(43));
+        let hash_b = hex_encode(&sha256(token_b.as_bytes()));
+        state.store.put(crate::kinds::engine::DEVICE, &json!({
+            "id": "dev-phone-2", "device_id": "dev-phone-2", "device_name": "Phone B",
+            "token_hash": hash_b, "revoked_at": null, "created_at": 2, "last_seen_at": 2
+        })).unwrap();
+        let key_b = relay_key(&hash_b);
+        let req_b = uuid::Uuid::new_v4().to_string();
+        let inner_b = json!({"v": 1, "ts": now, "method": "GET", "path": "/api/health", "headers": {}, "body": "", "timeoutMs": 3000});
+        let data_b = encrypt_payload(&key_b, &request_aad(&req_b), inner_b.to_string().as_bytes()).unwrap();
+        let outer_b = json!({"reqId": req_b, "data": data_b}).to_string();
+        let (opened_b, opened_key_b, _) = open_request(&state, &outer_b, now).unwrap();
+        assert_eq!(opened_b["path"], "/api/health");
+        assert_eq!(opened_key_b, key_b);
+        // Replay protection rejects a second use of the same request id.
+        let replay = Mutex::new(HashMap::new());
+        assert!(check_replay(&replay, "req-1", now));
+        assert!(!check_replay(&replay, "req-1", now + 1000));
+        assert!(check_replay(&replay, "req-1", now + 601_000));
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn relay_response_round_trips_and_rejects_wrong_key_or_request_id() {
+        let token = format!("deng_{}", "a".repeat(43));
+        let (_state, dir, token_hash) = device_state(&token);
+        let key = relay_key(&token_hash);
+        let req_id = uuid::Uuid::new_v4().to_string();
+        let sealed = seal_response(&key, &req_id, 200, "{\"ok\":true}").unwrap();
+        assert!(!sealed.contains("ok"));
+        let (status, body) = open_response(&key, &req_id, &sealed).unwrap();
+        assert_eq!(status, 200);
+        assert_eq!(body, "{\"ok\":true}");
+        let wrong_key = relay_key(&"0".repeat(64));
+        assert!(open_response(&wrong_key, &req_id, &sealed).is_none());
+        let other_id = uuid::Uuid::new_v4().to_string();
+        assert!(open_response(&key, &other_id, &sealed).is_none());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

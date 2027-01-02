@@ -27,6 +27,8 @@ use sha2::{Digest, Sha256};
 const SECRET_NAME: &str = "key_sync:key";
 const META_ID: &str = "meta";
 const CHECK_LABEL: &[u8] = b"dominion-key-sync-v1";
+const RECOVERY_LABEL: &[u8] = b"dominion-recovery-key-v1";
+const CROCKFORD: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 fn timestamp() -> String {
     chrono::Utc::now().to_rfc3339()
@@ -50,6 +52,35 @@ fn key_bytes(state: &AppState) -> Option<[u8; 32]> {
     let raw = state.read_secret(SECRET_NAME)?;
     let bytes = hex_decode(raw.trim())?;
     bytes.try_into().ok()
+}
+
+/// Recovery key display format: 256-bit key + 3-byte truncated SHA-256
+/// checksum (35 bytes = 56 Crockford Base32 characters), grouped in fours.
+/// The checksum catches typos before any decryption is attempted.
+pub(crate) fn format_recovery_key(key: &[u8; 32]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(RECOVERY_LABEL);
+    hasher.update(key);
+    let digest = hasher.finalize();
+    let mut bytes = Vec::with_capacity(35);
+    bytes.extend_from_slice(key);
+    bytes.extend_from_slice(&digest[..3]);
+    let mut code = String::with_capacity(56);
+    let mut buffer: u32 = 0;
+    let mut bits = 0;
+    for byte in &bytes {
+        buffer = (buffer << 8) | *byte as u32;
+        bits += 8;
+        while bits >= 5 {
+            bits -= 5;
+            code.push(CROCKFORD[((buffer >> bits) & 31) as usize] as char);
+        }
+    }
+    code.as_bytes()
+        .chunks(4)
+        .map(|chunk| std::str::from_utf8(chunk).unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("-")
 }
 
 fn check_for(key: &[u8; 32]) -> String {
@@ -226,9 +257,13 @@ pub(crate) fn status_payload(state: &AppState) -> Value {
     }
     let count = reconcile(state);
     let key_hex = state.read_secret(SECRET_NAME).unwrap_or_default();
+    let recovery_key = hex_decode(key_hex.trim())
+        .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
+        .map(|key| format_recovery_key(&key))
+        .unwrap_or_default();
     json!({
         "enabled": true,
-        "recoveryKey": key_hex,
+        "recoveryKey": recovery_key,
         "itemCount": count,
         "updatedAt": meta["updatedAt"].as_str().unwrap_or(""),
     })
@@ -373,8 +408,11 @@ mod tests {
         let status = enable(&state);
         assert_eq!(status["enabled"], true);
         assert_eq!(status["itemCount"], 1);
-        let key_hex = status["recoveryKey"].as_str().unwrap().to_string();
+        let key_hex = state.read_secret(SECRET_NAME).unwrap();
         assert_eq!(key_hex.len(), 64);
+        let raw: [u8; 32] = hex_decode(&key_hex).unwrap().try_into().unwrap();
+        assert_eq!(status["recoveryKey"], format_recovery_key(&raw));
+        assert_eq!(status["recoveryKey"].as_str().unwrap().len(), 69);
         let item = state.store.get(crate::kinds::sync::SYNC_KEY, "provider:p1").unwrap();
         let ciphertext = item["ciphertext"].as_str().unwrap();
         assert!(!ciphertext.contains("sk-or-secret"));
@@ -401,7 +439,7 @@ mod tests {
         let status = enable(&state);
         // Only the https non-local provider is exported (p2 is http).
         assert_eq!(status["itemCount"], 1);
-        let key_hex = status["recoveryKey"].as_str().unwrap().to_string();
+        let key_hex = state.read_secret(SECRET_NAME).unwrap();
         let first = state.store.get(crate::kinds::sync::SYNC_KEY, "provider:p1").unwrap();
         let lamport = first["lamport"].as_u64().unwrap();
         // Unchanged secret: reconcile is idempotent.
@@ -443,6 +481,21 @@ mod tests {
         assert_eq!(second["itemCount"], 1);
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn recovery_key_format_matches_crockford_checksum_vector() {
+        let mut key = [0u8; 32];
+        for (index, byte) in key.iter_mut().enumerate() {
+            *byte = index as u8;
+        }
+        assert_eq!(
+            format_recovery_key(&key),
+            "000G-40R4-0M30-E209-185G-R38E-1W81-24GK-2GAH-C5RR-34D1-P70X-3RFR-52TJ"
+        );
+        let mut other = key;
+        other[0] = 1;
+        assert_ne!(format_recovery_key(&other), format_recovery_key(&key));
     }
 
     #[test]
