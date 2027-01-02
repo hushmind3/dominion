@@ -382,7 +382,7 @@ mod private_prompt_preview_tests {
             "코드 확인",false,true
         ).unwrap();
         let content=preview["systemPrompt"].as_str().unwrap();
-        assert!(content.contains("DOMINION 지속 에이전트"));
+        assert!(content.contains("개인 AI 비서"));
         assert!(content.contains("TEST_AGENT_PROMPT_256"));
         assert!(content.contains("TEST_OWNER_RULE_384"));
         assert!(content.contains("도구가 비활성화"));

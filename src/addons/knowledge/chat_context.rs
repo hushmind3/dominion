@@ -33,13 +33,9 @@ fn owner_identity(state:&AppState)->(String,Vec<Value>){
 
 /// The established private chat prefix does not change: persona then owner.
 pub(super) fn identity_prefix(state:&AppState,request:&TurnRequest)->(String,Vec<Value>){
-    let mut text=if request.auto_mode || request.lightweight_context() {
-        crate::engine::chat::harness_prompts::effective(state,"chat.lightweight")
-    } else { crate::engine::chat::harness_prompts::effective(state,"identity.agent") };
-    if request.direct_chat {
-        text.push('\n');
-        text.push_str(&crate::engine::chat::harness_prompts::effective(state,"identity.chat"));
-    }
+    // One assistant contract for every private turn: chat, work, owner and
+    // delegated/selected personas share the same identity and behavior spec.
+    let mut text=crate::engine::chat::harness_prompts::effective(state,"chat.lightweight");
     let (persona,mut items)=persona_identity(state,request);
     let (owner,owner_items)=owner_identity(state);
     text.push_str(&persona);
@@ -51,7 +47,7 @@ pub(super) fn identity_prefix(state:&AppState,request:&TurnRequest)->(String,Vec
 /// Shared cacheable room contract precedes all nine participant personas.
 pub(super) fn shared_room_identity(state:&AppState)->(String,Vec<Value>){
     let (owner,items)=owner_identity(state);
-    let mut text=crate::engine::chat::harness_prompts::effective(state,"identity.agent");
+    let mut text=crate::engine::chat::harness_prompts::effective(state,"chat.lightweight");
     text.push_str(&owner);
     (text,items)
 }
@@ -123,25 +119,14 @@ pub(super) fn system_prompt_with_manifest_at(
         prompt=String::from("당신은 DOMINION입니다. 사용자 언어로 자연스럽고 짧게 답하십시오.");
     }
     if custom_prompt.is_none() && !social {
-        if request.direct_chat {
-            prompt.push_str("\n");
-            prompt.push_str(&crate::engine::chat::harness_prompts::effective(state,"chat.direct_no_tools"));
-        } else if request.auto_mode || request.lightweight_context() {
-            prompt.push('\n');
-            prompt.push_str(&crate::engine::chat::harness_prompts::effective(state,
-                if request.tools_enabled && request.tools_execution_enabled {"chat.auto_tools"} else {"chat.no_tools"}));
-            if request.auto_mode {prompt.push_str(&format!("\n작업 공간 루트: {}",state.config.workspace.display()));}
-        } else {
-            prompt.push_str("\n");
-            prompt.push_str(&crate::engine::chat::harness_prompts::effective(state,"agent.general"));
-            if request.tools_enabled && request.tools_execution_enabled {
-                prompt.push(' ');
-                prompt.push_str(&crate::engine::chat::harness_prompts::effective(state,"agent.tools"));
-            } else {
-                prompt.push(' ');
-                prompt.push_str(&crate::engine::chat::harness_prompts::effective(state,"chat.no_tools"));
-            }
+        // One behavior policy for every turn: converse naturally and use tools
+        // (or internal workers) automatically. No separate chat/agent modes.
+        prompt.push('\n');
+        if request.tools_enabled && request.tools_execution_enabled {
+            prompt.push_str(&crate::engine::chat::harness_prompts::effective(state,"chat.auto_tools"));
             prompt.push_str(&format!("\n작업 공간 루트: {}",state.config.workspace.display()));
+        } else {
+            prompt.push_str(&crate::engine::chat::harness_prompts::effective(state,"chat.no_tools"));
         }
     }
     // Social turns can use the short prompt path, but must still state the
@@ -854,7 +839,7 @@ mod tests {
     }
 
     #[test]
-    fn direct_chat_gets_conversational_identity_without_agent_or_workspace_instructions() {
+    fn direct_chat_uses_unified_identity_without_agent_or_workspace_instructions() {
         let (state, dir)=state();
         let request=TurnRequest::from_value(&json!({
             "input":"반갑습니다","agentId":"worker","directChat":true,
@@ -862,9 +847,9 @@ mod tests {
         })).unwrap();
         let built=system_prompt_with_manifest_at(
             &state,&request,"private:direct-chat","일반 대화 해요",None,None);
-        assert!(built.prompt.contains("DOMINION 대화형 AI"));
+        assert!(built.prompt.contains("개인 AI 비서"));
         assert!(built.prompt.contains(&crate::engine::chat::harness_prompts::effective(
-            &state,"chat.direct_no_tools")));
+            &state,"chat.no_tools")));
         assert!(!built.prompt.contains("에이전트형 AI 작업 공간"));
         assert!(!built.prompt.contains("작업 공간 루트:"));
         assert!(!built.prompt.contains("활성 에이전트:"));
