@@ -53,11 +53,11 @@ export function preferredServerModelFormat(
  gguf:{available?:boolean}|null|undefined
 ):ServerModelFormat|null{
  if(!platform)return null
- // MLX only targets Apple Silicon on the actual Rust server.
- // Prefer an installed execution engine over requiring a fresh install.
+ // MLX only targets Apple Silicon on the actual Rust server. On Apple Silicon
+ // MLX is the native runtime (installable on demand), so it wins even when a
+ // GGUF engine is already installed elsewhere; GGUF is the fallback.
  const appleSilicon=platform==='macos'&&(arch==='aarch64'||arch==='arm64')
- if(!appleSilicon)return 'gguf'
- if(mlx?.available===true)return 'mlx'
+ if(appleSilicon&&(mlx?.available===true||mlx?.installable===true))return 'mlx'
  if(gguf?.available===true)return 'gguf'
  return mlx?.installable===true?'mlx':'gguf'
 }

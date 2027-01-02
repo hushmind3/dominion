@@ -54,7 +54,7 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
  const [runtime,setRuntime]=useState<Runtime>({status:'idle'})
  const [runtimes,setRuntimes]=useState<any[]>([])
  const [q,setQ]=useState('')
- const [format,setFormat]=useState('gguf')
+ const [format,setFormat]=useState('all')
  const userChoseFormat=useRef(false)
  const preferredFormat=preferredServerModelFormat(runtime.capabilities?.memory.platform,runtime.capabilities?.memory.arch,runtime.capabilities?.mlx,runtime.capabilities?.gguf)
  useEffect(()=>{if(preferredFormat&&!userChoseFormat.current)setFormat(preferredFormat)},[preferredFormat])
