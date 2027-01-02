@@ -364,6 +364,9 @@ pub(super) fn task_payload(ctx: &ToolContext<'_>, args: &Value, with_result: boo
     payload[crate::fields::identity::SESSION_ID] = json!(session_id);
     if let Some(side) = job.pointer("/input/sideSessionId") {
         payload["sideSessionId"] = side.clone();
+        if let (Some(side_id), Some(job_id)) = (side.as_str(), job["id"].as_str()) {
+            crate::addons::side_chat::append_outcome(ctx.state, side_id, job_id, &answer);
+        }
     }
     payload["content"] = json!(answer);
     payload["operations"] = json!(operations);
