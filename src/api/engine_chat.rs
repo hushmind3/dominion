@@ -15,7 +15,7 @@ use crate::api::engine_pair::{authorize_engine, error_json, json_response, touch
 use crate::engine::gateway;
 use crate::state::AppState;
 use axum::{
-    extract::State,
+    extract::{Path, State},
     http::{header, HeaderMap, StatusCode},
     response::Response,
     Json,
@@ -55,6 +55,10 @@ struct CompletionRequest {
     /// Carried into the PC harness or the raw completion so persona persists
     /// regardless of which engine/model handles the request.
     identity: Option<String>,
+    /// Optional PC conversation session to continue. Must be a canonical UUID
+    /// so a paired phone can open and continue any of this PC's own chat
+    /// sessions (and create a new shared one for phone-originated chats).
+    session_id: Option<String>,
 }
 
 fn valid_image_data_url(value: &str) -> bool {
@@ -175,9 +179,21 @@ fn validate_request(body: &Value) -> Result<CompletionRequest, String> {
             }
         }
     };
+    let session_id = match object.get("session_id") {
+        None | Some(Value::Null) => None,
+        Some(value) => {
+            let raw = value.as_str().ok_or("session_id")?;
+            let parsed = uuid::Uuid::parse_str(raw).map_err(|_| "session_id")?;
+            if parsed.to_string() != raw {
+                return Err("session_id".into());
+            }
+            Some(raw.to_string())
+        }
+    };
     Ok(CompletionRequest {
         model,
         messages: cleaned,
+        session_id,
         max_tokens,
         images,
         identity,
@@ -406,10 +422,58 @@ fn ensure_mobile_session(state: &AppState, device: &Value) -> String {
     session_id
 }
 
+/// A phone may continue and create ordinary PC chat sessions (canonical UUID).
+/// It can never attach to a room-bound transcript or legacy `mobile-*` record.
+fn valid_chat_session_id(value: &str) -> bool {
+    uuid::Uuid::parse_str(value)
+        .map(|parsed| parsed.to_string() == value)
+        .unwrap_or(false)
+}
+
+fn ensure_phone_session(
+    state: &AppState,
+    device: &Value,
+    session_id: Option<&str>,
+    first_message: &str,
+) -> Result<String, &'static str> {
+    let Some(session_id) = session_id else {
+        return Ok(ensure_mobile_session(state, device));
+    };
+    if !valid_chat_session_id(session_id) {
+        return Err("invalid_session");
+    }
+    if let Some(existing) = state.store.get(crate::kinds::session::SESSION, session_id) {
+        if existing.get(crate::fields::identity::ROOM_ID).is_some_and(|value| !value.is_null()) {
+            return Err("invalid_session");
+        }
+        return Ok(session_id.to_string());
+    }
+    let title = first_message
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(40)
+        .collect::<String>();
+    state.store.put_if_absent(
+        crate::kinds::session::SESSION,
+        &json!({
+            "id": session_id,
+            "title": if title.is_empty() { "새 대화".to_string() } else { title },
+            "agentId": null,
+            "providerId": null,
+            "model": null,
+            "archived": false,
+        }),
+    );
+    Ok(session_id.to_string())
+}
+
 /// Text turns from a paired phone run through the owner's PC chat harness:
 /// the same session engine, memory/living documents, skills and PC tools /
-/// MCP / API connectors as the PC web chat. The conversation is stored in a
-/// per-device PC session named `휴대폰 · <device>`, so the PC UI can see it.
+/// MCP / API connectors as the PC web chat. With `session_id` the turn runs in
+/// that PC chat session (phone and PC continue one transcript); legacy clients
+/// without the field keep the per-device `휴대폰 · <device>` session.
 /// Image turns keep the vision completion bridge; gated tool approvals are
 /// not silently auto-approved from the phone.
 async fn harness_completion(
@@ -423,7 +487,10 @@ async fn harness_completion(
         .and_then(|message| message["content"].as_str())
         .unwrap_or("")
         .to_string();
-    let session_id = ensure_mobile_session(state, device);
+    let session_id = match ensure_phone_session(state, device, request.session_id.as_deref(), &query) {
+        Ok(session_id) => session_id,
+        Err(code) => return error_json(StatusCode::BAD_REQUEST, code),
+    };
     let mut input = json!({
         "sessionId": session_id,
         "clientTurnId": uuid::Uuid::new_v4().to_string(),
@@ -531,8 +598,127 @@ fn apply_thinking_options(route: &gateway::Route, body: &mut Value) {
     }
 }
 
-/// `GET /v1/identity` — paired devices receive the owner's PC persona (SOUL)
-/// automatically; bearer-authenticated like completions.
+fn flattened_excerpt(text: &str, max_chars: usize) -> String {
+    let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    one_line.chars().take(max_chars).collect()
+}
+
+fn clamp_chars(mut text: String, max_chars: usize) -> String {
+    if text.chars().count() <= max_chars {
+        return text;
+    }
+    text.chars().take(max_chars.saturating_sub(1)).collect::<String>() + "…"
+}
+
+fn paired_user_doc(state: &AppState) -> String {
+    let profile = state
+        .store
+        .get(crate::kinds::infrastructure::OWNER_PROFILE, "global")
+        .unwrap_or(Value::Null);
+    let name = profile["name"].as_str().unwrap_or("").trim();
+    if name.is_empty() || matches!(name, "나" | "me" | "Me" | "user" | "User" | "DOMINION") {
+        return String::new();
+    }
+    format!("# USER\n\n- 이름: {}", flattened_excerpt(name, 60))
+}
+
+/// Bounded PC memory summary for the phone's local MEMORY.md.
+fn paired_memory_doc(state: &AppState) -> String {
+    let mut records: Vec<Value> = state
+        .store
+        .all(crate::kinds::memory::MEMORY)
+        .into_iter()
+        .filter(|record| record["format"].as_str() != Some("markdown"))
+        .filter(crate::engine::memory::retrieval_eligible)
+        .filter(|record| {
+            record["text"]
+                .as_str()
+                .is_some_and(|text| !text.trim().is_empty() && !crate::engine::memory::contains_secret(text))
+        })
+        .collect();
+    records.sort_by(|left, right| {
+        let left_importance = left["importance"].as_f64().unwrap_or(0.0);
+        let right_importance = right["importance"].as_f64().unwrap_or(0.0);
+        right_importance
+            .partial_cmp(&left_importance)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| {
+                right["updatedAt"]
+                    .as_str()
+                    .unwrap_or("")
+                    .cmp(left["updatedAt"].as_str().unwrap_or(""))
+            })
+    });
+    if records.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("# MEMORY\n");
+    for record in records.iter().take(12) {
+        out.push_str("\n- ");
+        out.push_str(&flattened_excerpt(record["text"].as_str().unwrap_or(""), 170));
+    }
+    clamp_chars(out, 2_100)
+}
+
+/// Enabled PC skills summary for the phone's local SKILLS.md.
+fn paired_skills_doc(state: &AppState) -> String {
+    let scope = crate::engine::memory::MemoryScope::for_session(&state.store, "paired-device", None);
+    let mut skills: Vec<Value> = state
+        .store
+        .all(crate::kinds::agent::SKILL)
+        .into_iter()
+        .filter(|record| record["enabled"] != false && record["status"] != "draft")
+        .filter(|record| crate::engine::memory::visible(record, &scope))
+        .collect();
+    skills.sort_by_key(|record| record["name"].as_str().unwrap_or("").to_lowercase());
+    if skills.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("# SKILLS\n");
+    for record in skills.iter().take(20) {
+        let name = record["name"]
+            .as_str()
+            .filter(|name| !name.trim().is_empty())
+            .or_else(|| record["id"].as_str())
+            .unwrap_or("skill");
+        out.push_str("\n- ");
+        out.push_str(&flattened_excerpt(name, 60));
+        if let Some(description) = record["description"]
+            .as_str()
+            .filter(|description| !description.trim().is_empty())
+        {
+            out.push_str(": ");
+            out.push_str(&flattened_excerpt(description, 110));
+        }
+    }
+    clamp_chars(out, 2_400)
+}
+
+/// Living project documents summary for the phone's local DOCS.md.
+fn paired_docs_doc(state: &AppState) -> String {
+    let scope = crate::engine::memory::MemoryScope::for_session(&state.store, "paired-device", None);
+    let documents = crate::addons::notebook::documents(state, &scope);
+    if documents.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("# DOCS\n");
+    for document in documents.iter().take(8) {
+        let path = document["path"].as_str().unwrap_or("document.md");
+        let text = document["text"].as_str().unwrap_or("");
+        out.push_str("\n- ");
+        out.push_str(&flattened_excerpt(path, 80));
+        let excerpt = flattened_excerpt(text, 260);
+        if !excerpt.is_empty() {
+            out.push_str(": ");
+            out.push_str(&excerpt);
+        }
+    }
+    clamp_chars(out, 3_200)
+}
+
+/// `GET /v1/identity` — paired devices receive the owner's PC persona and
+/// bounded documents (SOUL/USER/MEMORY/skills/project docs) automatically.
+/// Bearer-authenticated like completions.
 pub async fn paired_identity(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let mut device = match authorize_engine(&state, &headers) {
         Ok(device) => device,
@@ -545,10 +731,143 @@ pub async fn paired_identity(State(state): State<AppState>, headers: HeaderMap) 
         .unwrap_or(Value::Null);
     let soul = settings["instructions"].as_str().unwrap_or("").trim().to_string();
     let updated_at = settings["updatedAt"].as_str().unwrap_or("").to_string();
+    let user = paired_user_doc(&state);
+    let memory = paired_memory_doc(&state);
+    let skills = paired_skills_doc(&state);
+    let docs = paired_docs_doc(&state);
     touch_device(&state, &mut device);
     json_response(
         StatusCode::OK,
-        json!({"soul": soul, "updatedAt": updated_at}),
+        json!({
+            "soul": soul,
+            "user": user,
+            "memory": memory,
+            "skills": skills,
+            "docs": docs,
+            "updatedAt": updated_at,
+        }),
+    )
+}
+
+fn timestamp_millis(raw: &str) -> i64 {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return 0;
+    }
+    if let Ok(parsed) = chrono::DateTime::parse_from_rfc3339(raw) {
+        return parsed.timestamp_millis();
+    }
+    for format in ["%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%dT%H:%M:%S"] {
+        if let Ok(parsed) = chrono::NaiveDateTime::parse_from_str(raw, format) {
+            return parsed.and_utc().timestamp_millis();
+        }
+    }
+    0
+}
+
+/// `GET /v1/pc/conversations` — the owner's PC chat sessions (no room-bound or
+/// legacy mobile-device sessions) so the paired phone can list and continue
+/// the same conversations in its own UI.
+pub async fn paired_conversations(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let mut device = match authorize_engine(&state, &headers) {
+        Ok(device) => device,
+        Err(response) => return response,
+    };
+    let mut conversations: Vec<Value> = Vec::new();
+    for session in state.store.all(crate::kinds::session::SESSION) {
+        let Some(id) = session["id"].as_str() else { continue };
+        if !valid_chat_session_id(id) || id.starts_with("mobile-") {
+            continue;
+        }
+        if session
+            .get(crate::fields::identity::ROOM_ID)
+            .is_some_and(|value| !value.is_null())
+            || session["archived"].as_bool() == Some(true)
+        {
+            continue;
+        }
+        let title = session["title"]
+            .as_str()
+            .filter(|title| !title.trim().is_empty())
+            .unwrap_or("새 대화")
+            .chars()
+            .take(200)
+            .collect::<String>();
+        conversations.push(json!({
+            "id": id,
+            "title": title,
+            "updatedAt": timestamp_millis(session["updatedAt"].as_str().unwrap_or("")),
+        }));
+        if conversations.len() >= 200 {
+            break;
+        }
+    }
+    touch_device(&state, &mut device);
+    json_response(StatusCode::OK, json!({"conversations": conversations}))
+}
+
+/// `GET /v1/pc/conversations/{id}/messages` — transcript of one PC chat session
+/// for the paired phone. Only user/assistant text messages are projected.
+pub async fn paired_conversation_messages(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(session_id): Path<String>,
+) -> Response {
+    let mut device = match authorize_engine(&state, &headers) {
+        Ok(device) => device,
+        Err(response) => return response,
+    };
+    if !valid_chat_session_id(&session_id) || session_id.starts_with("mobile-") {
+        return error_json(StatusCode::BAD_REQUEST, "invalid_request");
+    }
+    let Some(session) = state.store.get(crate::kinds::session::SESSION, &session_id) else {
+        return error_json(StatusCode::NOT_FOUND, "not_found");
+    };
+    if session
+        .get(crate::fields::identity::ROOM_ID)
+        .is_some_and(|value| !value.is_null())
+    {
+        return error_json(StatusCode::NOT_FOUND, "not_found");
+    }
+    let raw = match state.store.try_messages(&session_id) {
+        Ok(messages) => messages,
+        Err(_) => return error_json(StatusCode::INTERNAL_SERVER_ERROR, "storage_unavailable"),
+    };
+    let mut messages: Vec<Value> = Vec::new();
+    for message in raw {
+        let role = message["role"].as_str().unwrap_or("");
+        if !matches!(role, "user" | "assistant") {
+            continue;
+        }
+        let content = message["content"].as_str().unwrap_or("");
+        if content.trim().is_empty() {
+            continue;
+        }
+        let Some(id) = message["id"].as_str() else { continue };
+        messages.push(json!({
+            "id": id,
+            "role": role,
+            "content": content,
+            "createdAt": timestamp_millis(message["created_at"].as_str().unwrap_or("")),
+        }));
+    }
+    if messages.len() > 300 {
+        messages = messages.split_off(messages.len() - 300);
+    }
+    let title = session["title"]
+        .as_str()
+        .filter(|title| !title.trim().is_empty())
+        .unwrap_or("새 대화")
+        .chars()
+        .take(200)
+        .collect::<String>();
+    touch_device(&state, &mut device);
+    json_response(
+        StatusCode::OK,
+        json!({"session_id": session_id, "title": title, "messages": messages}),
     )
 }
 
@@ -1275,4 +1594,234 @@ mod tests {
         assert_eq!(response.status(), 503);
         assert_eq!(response.json::<Value>().await.unwrap()["error"], "no_model_configured");
     }
+
+    #[tokio::test]
+    async fn identity_includes_bounded_user_memory_skills_and_docs() {
+        let state = test_state();
+        let token = issue_device(&state);
+        state
+            .store
+            .put(
+                crate::kinds::infrastructure::OWNER_PROFILE,
+                &json!({"id": "global", "name": "아인즈"}),
+            )
+            .unwrap();
+        state
+            .store
+            .put(
+                crate::kinds::memory::MEMORY,
+                &json!({"id": "mem-1", "text": "사용자는 존댓말과 짧은 답을 선호한다", "importance": 0.9, "status": "active"}),
+            )
+            .unwrap();
+        state
+            .store
+            .put(
+                crate::kinds::agent::SKILL,
+                &json!({"id": "skill-1", "name": "정리 스킬", "description": "회의록을 요약한다", "enabled": true}),
+            )
+            .unwrap();
+        state
+            .store
+            .put(
+                crate::kinds::memory::MEMORY,
+                &json!({
+                    "id": "md-1", "format": "markdown", "path": "projects/orion.md",
+                    "text": "# 오리온 계획\n마감은 3월 31일이다", "revision": 1,
+                    "partitionKey": "local", "scope": "shared"
+                }),
+            )
+            .unwrap();
+        let public = spawn_public(&state).await;
+        let ok = reqwest::Client::new()
+            .get(format!("{public}/v1/identity"))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(ok.status(), 200);
+        let value: Value = ok.json().await.unwrap();
+        assert!(value["user"].as_str().unwrap().contains("아인즈"));
+        assert!(value["memory"].as_str().unwrap().contains("존댓말"));
+        assert!(value["skills"].as_str().unwrap().contains("정리 스킬"));
+        assert!(value["docs"].as_str().unwrap().contains("projects/orion.md"));
+    }
+
+    #[tokio::test]
+    async fn phone_lists_and_continues_pc_conversations_with_session_id() {
+        let state = test_state();
+        let seen = Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+        let captured = seen.clone();
+        let app = Router::new().route(
+            "/chat/completions",
+            post(move |Json(body): Json<Value>| {
+                let captured = captured.clone();
+                async move {
+                    use axum::response::IntoResponse;
+                    let stream = body["stream"].as_bool().unwrap_or(false);
+                    captured.lock().unwrap().push(body);
+                    if stream {
+                        let chunk = json!({
+                            "id": "chatcmpl-shared", "model": "mock/model-a",
+                            "choices": [{"delta": {"content": "이어쓴 PC 세션 응답"}}]
+                        });
+                        let sse = format!("data: {chunk}\n\ndata: [DONE]\n\n");
+                        ([(header::CONTENT_TYPE, "text/event-stream")], sse).into_response()
+                    } else {
+                        Json(json!({
+                            "id": "chatcmpl-shared", "model": "mock/model-a",
+                            "choices": [{"message": {"role": "assistant", "content": "이어쓴 PC 세션 응답"}}]
+                        }))
+                        .into_response()
+                    }
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        add_provider(&state, &format!("http://127.0.0.1:{port}"));
+        let token = issue_device(&state);
+        let session_id = uuid::Uuid::new_v4().to_string();
+        state
+            .store
+            .put(
+                crate::kinds::session::SESSION,
+                &json!({"id": session_id, "title": "PC 대화", "archived": false}),
+            )
+            .unwrap();
+        state.store.write_message(&json!({
+            "session_id": session_id, "role": "user", "content": "PC에서 하던 질문"
+        }));
+        // A legacy per-device session, a room-bound session and an archived
+        // session must not be listed as continuable phone conversations.
+        state
+            .store
+            .put(crate::kinds::session::SESSION, &json!({"id": "mobile-device-1", "title": "휴대폰 · phone"}))
+            .unwrap();
+        let room_session = uuid::Uuid::new_v4().to_string();
+        state
+            .store
+            .put(
+                crate::kinds::session::SESSION,
+                &json!({"id": room_session, "title": "방", "roomId": "room-1"}),
+            )
+            .unwrap();
+        let archived_session = uuid::Uuid::new_v4().to_string();
+        state
+            .store
+            .put(
+                crate::kinds::session::SESSION,
+                &json!({"id": archived_session, "title": "보관", "archived": true}),
+            )
+            .unwrap();
+        let public = spawn_public(&state).await;
+        let http = reqwest::Client::new();
+        let listed = http
+            .get(format!("{public}/v1/pc/conversations"))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(listed.status(), 200);
+        let value: Value = listed.json().await.unwrap();
+        let ids: Vec<&str> = value["conversations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item["id"].as_str())
+            .collect();
+        assert!(ids.contains(&session_id.as_str()), "{value}");
+        assert!(!ids.contains(&"mobile-device-1"), "{value}");
+        assert!(!ids.contains(&room_session.as_str()), "{value}");
+        assert!(!ids.contains(&archived_session.as_str()), "{value}");
+
+        let transcript = http
+            .get(format!("{public}/v1/pc/conversations/{session_id}/messages"))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(transcript.status(), 200);
+        let transcript: Value = transcript.json().await.unwrap();
+        assert!(transcript["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|message| message["content"] == "PC에서 하던 질문"));
+        let room_messages = http
+            .get(format!("{public}/v1/pc/conversations/{room_session}/messages"))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(room_messages.status(), 404);
+
+        let continued = http
+            .post(format!("{public}/v1/chat/completions"))
+            .bearer_auth(&token)
+            .json(&json!({
+                "model": "dominion/free-auto",
+                "session_id": session_id,
+                "messages": [{"role": "user", "content": "폰에서 이어서 질문"}]
+            }))
+            .send()
+            .await
+            .unwrap();
+        let status = continued.status();
+        let text = continued.text().await.unwrap();
+        assert_eq!(status, 200, "{text}");
+        let answer: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(answer["choices"][0]["message"]["content"], "이어쓴 PC 세션 응답");
+        let messages = state.store.messages(&session_id);
+        assert!(messages.iter().any(|message| message["role"] == "user"
+            && message["content"] == "폰에서 이어서 질문"));
+        assert!(messages.iter().any(|message| message["role"] == "assistant"
+            && message["content"].as_str().is_some_and(|text| text.contains("이어쓴 PC 세션"))));
+        assert!(state.store.get(crate::kinds::session::SESSION, "mobile-device-1").is_some());
+        assert!(state.store.messages("mobile-device-1").is_empty());
+
+        // A paired phone can create its own new shared PC session with a UUID.
+        let fresh_id = uuid::Uuid::new_v4().to_string();
+        let fresh = http
+            .post(format!("{public}/v1/chat/completions"))
+            .bearer_auth(&token)
+            .json(&json!({
+                "model": "dominion/free-auto",
+                "session_id": fresh_id,
+                "messages": [{"role": "user", "content": "폰에서 시작한 새 대화"}]
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(fresh.status(), 200);
+        let fresh_session = state
+            .store
+            .get(crate::kinds::session::SESSION, &fresh_id)
+            .expect("phone-created PC session");
+        assert_eq!(fresh_session["title"], "폰에서 시작한 새 대화");
+
+        // Non-UUID and room-bound session ids are rejected by the phone bridge.
+        for bad in [room_session.as_str(), "mobile-device-1", "not-a-uuid"] {
+            let rejected = http
+                .post(format!("{public}/v1/chat/completions"))
+                .bearer_auth(&token)
+                .json(&json!({
+                    "model": "dominion/free-auto",
+                    "session_id": bad,
+                    "messages": [{"role": "user", "content": "거부"}]
+                }))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(rejected.status(), 400, "{bad}");
+        }
+        // The conversation endpoints also require the device bearer.
+        assert_eq!(
+            http.get(format!("{public}/v1/pc/conversations")).send().await.unwrap().status(),
+            401
+        );
+    }
+
 }

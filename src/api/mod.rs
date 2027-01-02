@@ -188,6 +188,11 @@ pub fn router(state: AppState) -> Router {
                 .layer(axum::extract::DefaultBodyLimit::max(10 * 1024 * 1024)),
         )
         .route("/v1/identity", get(engine_chat::paired_identity))
+        .route("/v1/pc/conversations", get(engine_chat::paired_conversations))
+        .route(
+            "/v1/pc/conversations/:id/messages",
+            get(engine_chat::paired_conversation_messages),
+        )
         // Cloud-free PC-to-PC linking and sync on the local network.
         .route("/api/peer/pair/start", post(peer_sync::pair_start))
         .route("/api/peer/pair/status", get(peer_sync::pair_status))
@@ -626,10 +631,10 @@ pub(crate) fn is_engine_public_path(path: &str) -> bool {
     matches!(
         path,
         "/api/health" | "/api/pair/start" | "/api/pair/status" | "/api/pair/revoke"
-            | "/v1/chat/completions" | "/v1/identity"
+            | "/v1/chat/completions" | "/v1/identity" | "/v1/pc/conversations"
             | "/api/peer/pair/start" | "/api/peer/pair/status"
             | "/api/peer/sync" | "/api/peer/unlink"
-    )
+    ) || path.starts_with("/v1/pc/conversations/")
 }
 /// Pairing/admin namespaces must fall through to the router's 404 on the
 /// public listener instead of being rejected as an untrusted Host. Admin

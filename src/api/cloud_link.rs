@@ -20,11 +20,13 @@ use std::time::Duration;
 const CLOUD: &str = "https://dominion-cloud.dominion-hushmind.workers.dev";
 const SESSION_SECRET: &str = "cloud_link_session";
 const STATE_FILE: &str = "cloud-link.json";
-const SYNC_KINDS: [&str; 4] = [
+const SYNC_KINDS: [&str; 6] = [
     crate::kinds::session::SESSION,
     crate::kinds::agent::AGENT,
+    crate::kinds::agent::SKILL,
     crate::kinds::memory::MEMORY,
     crate::kinds::infrastructure::ASSISTANT_SETTINGS,
+    crate::kinds::infrastructure::OWNER_PROFILE,
 ];
 const STRATA_BASE: &str = "http://127.0.0.1:8080/v1";
 const SYNC_LIMIT_BYTES: usize = 1_850_000;
