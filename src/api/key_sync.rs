@@ -220,9 +220,11 @@ pub(crate) fn reconcile(state: &AppState) -> usize {
         });
         let _ = state.store.put(crate::kinds::sync::SYNC_KEY, &item);
     }
-    // Anything left in `heads` is no longer a live provider key: drop it.
+    // Anything left in `heads` that came from a PC provider is no longer a
+    // live provider key: drop it. Phone-uploaded source items (`phone:*`) are
+    // kept as-is; they mirror keys that were imported into PC providers.
     for (id, head) in heads {
-        if head["deleted"].as_bool() == Some(true) {
+        if !id.starts_with("provider:") || head["deleted"].as_bool() == Some(true) {
             continue;
         }
         lamport += 1;
@@ -246,6 +248,135 @@ fn clear_items(state: &AppState) {
             let _ = state.store.remove(crate::kinds::sync::SYNC_KEY, id);
         }
     }
+}
+
+fn valid_push_id(id: &str) -> bool {
+    id.starts_with("phone:")
+        && id.len() <= 80
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b':' || b == b'.')
+}
+
+fn hash_hex(value: &[u8]) -> String {
+    hex_encode(&Sha256::digest(value))
+}
+
+/// Imports a phone-uploaded, end-to-end encrypted Direct-AI key. The ciphertext
+/// uses the same AAD/id scheme as PC items; the PC validates the payload,
+/// updates an existing provider at the same endpoint or creates a new
+/// `phone-*` provider, and keeps the sealed source item for the ledger.
+fn import_phone_key(state: &AppState, id: &str, ciphertext: &str) -> Result<(), &'static str> {
+    if !valid_push_id(id) || ciphertext.len() > 16 * 1024 {
+        return Err("invalid_id");
+    }
+    let key = key_bytes(state).ok_or("no_key")?;
+    let plain = decrypt(&key, id, ciphertext).ok_or("decrypt_failed")?;
+    let payload: Value = serde_json::from_slice(&plain).map_err(|_| "invalid_payload")?;
+    if payload["v"].as_u64() != Some(1) {
+        return Err("invalid_payload");
+    }
+    let provider_id = payload["providerId"].as_str().unwrap_or("").trim();
+    if provider_id.is_empty()
+        || provider_id.len() > 40
+        || !provider_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return Err("invalid_provider");
+    }
+    let name: String = payload["name"].as_str().unwrap_or("").trim().chars().take(80).collect();
+    let base_url = payload["baseUrl"].as_str().unwrap_or("").trim().trim_end_matches('/').to_string();
+    if !base_url.starts_with("https://")
+        || base_url.len() > 300
+        || base_url.contains("..")
+        || base_url.contains("dominion-cloud")
+        || base_url.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err("invalid_base_url");
+    }
+    let model = payload["model"].as_str().unwrap_or("").trim().to_string();
+    if model.is_empty()
+        || model.len() > 160
+        || !model.chars().all(|c| c.is_ascii_alphanumeric() || "@._:/-".contains(c))
+    {
+        return Err("invalid_model");
+    }
+    let api_key = payload["apiKey"].as_str().unwrap_or("").trim();
+    if api_key.len() < 8
+        || api_key.len() > 512
+        || api_key.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err("invalid_key");
+    }
+    let now = timestamp();
+    // Prefer an enabled provider at the same endpoint over disabled test or
+    // leftover records (several providers may share one API base URL).
+    let candidates: Vec<Value> = state
+        .store
+        .all(crate::kinds::provider::PROVIDER)
+        .into_iter()
+        .filter(|record| {
+            record["local"].as_bool() != Some(true)
+                && record["baseUrl"]
+                    .as_str()
+                    .is_some_and(|url| url.trim_end_matches('/').eq_ignore_ascii_case(&base_url))
+        })
+        .collect();
+    let existing = candidates
+        .iter()
+        .find(|record| record["enabled"].as_bool() == Some(true))
+        .cloned()
+        .or_else(|| candidates.into_iter().next());
+    if let Some(mut record) = existing {
+        let pid = record["id"].as_str().ok_or("invalid_provider")?.to_string();
+        state.save_secret(&format!("provider:{pid}"), api_key);
+        if record["model"].as_str().unwrap_or("").trim().is_empty() {
+            record["model"] = json!(model);
+            let _ = state.store.put(crate::kinds::provider::PROVIDER, &record);
+        }
+    } else {
+        let slug: String = provider_id
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+            .collect();
+        let pid = format!("phone-{}-{}", slug.trim_matches('-'), &hash_hex(base_url.as_bytes())[..8]);
+        let display = if name.is_empty() { format!("폰 동기화 · {provider_id}") } else { name };
+        let record = json!({
+            "id": pid,
+            "name": display,
+            "baseUrl": base_url,
+            "model": model,
+            "kind": "openai",
+            "enabled": true,
+            "local": false,
+            "learning": false,
+            "reflection": false,
+            "toolMode": "auto",
+            "maxTokens": 4096,
+            "source": "phone-sync",
+            "createdAt": now,
+            "updatedAt": now,
+        });
+        let _ = state.store.put(crate::kinds::provider::PROVIDER, &record);
+        state.save_secret(&format!("provider:{pid}"), api_key);
+    }
+    let current = state.store.get(crate::kinds::sync::SYNC_KEY, id);
+    if current.as_ref().and_then(|head| head["ciphertext"].as_str()) == Some(ciphertext) {
+        return Ok(());
+    }
+    let mut meta_value = meta(state);
+    let lamport = meta_value["lamport"].as_u64().unwrap_or(0) + 1;
+    meta_value["lamport"] = json!(lamport);
+    save_meta(state, meta_value);
+    let _ = state.store.put(
+        crate::kinds::sync::SYNC_KEY,
+        &json!({
+            "id": id,
+            "ciphertext": ciphertext,
+            "lamport": lamport,
+            "opId": uuid::Uuid::new_v4().to_string(),
+            "updatedAt": now,
+            "source": "phone",
+        }),
+    );
+    Ok(())
 }
 
 /// Owner settings view: status plus the recovery key (only while enabled).
@@ -331,6 +462,7 @@ pub async fn settings_set(
 pub async fn sync(
     State(state): State<AppState>,
     headers: HeaderMap,
+    Json(body): Json<Value>,
 ) -> Response {
     let mut device = match authorize_engine(&state, &headers) {
         Ok(device) => device,
@@ -340,6 +472,17 @@ pub async fn sync(
     if meta["enabled"].as_bool() != Some(true) {
         touch_device(&state, &mut device);
         return json_response(StatusCode::OK, json!({"enabled": false, "items": []}));
+    }
+    if let Some(push) = body["push"].as_array() {
+        if push.len() > 5 {
+            return error_json(StatusCode::PAYLOAD_TOO_LARGE, "too_many_ops");
+        }
+        for item in push {
+            let (Some(id), Some(ciphertext)) = (item["id"].as_str(), item["ciphertext"].as_str()) else {
+                continue;
+            };
+            let _ = import_phone_key(&state, id, ciphertext);
+        }
     }
     reconcile(&state);
     let mut items: Vec<Value> = state
@@ -496,6 +639,87 @@ mod tests {
         let mut other = key;
         other[0] = 1;
         assert_ne!(format_recovery_key(&other), format_recovery_key(&key));
+    }
+
+    #[test]
+    fn phone_pushed_key_imports_creates_or_updates_pc_provider() {
+        let (state, dir) = test_state();
+        let status = enable(&state);
+        let key_hex = state.read_secret(SECRET_NAME).unwrap();
+        let key: [u8; 32] = hex_decode(&key_hex).unwrap().try_into().unwrap();
+        let _ = status;
+        let push_id = "phone:abcdef123456";
+        let seal = |id: &str, payload: &Value| encrypt(&key, id, payload.to_string().as_bytes()).unwrap();
+        // New endpoint -> a phone-* provider is created with the decrypted key.
+        let first = json!({
+            "v": 1, "providerId": "custom", "name": "내 사내 LLM",
+            "baseUrl": "https://llm.example.com/v1/", "model": "model-x",
+            "apiKey": "phone-secret-12345678"
+        });
+        import_phone_key(&state, push_id, &seal(push_id, &first)).unwrap();
+        let providers = state.store.all(crate::kinds::provider::PROVIDER);
+        assert_eq!(providers.len(), 1);
+        let pid = providers[0]["id"].as_str().unwrap().to_string();
+        assert!(pid.starts_with("phone-custom-"), "{pid}");
+        assert_eq!(providers[0]["name"], "내 사내 LLM");
+        assert_eq!(providers[0]["baseUrl"], "https://llm.example.com/v1");
+        assert_eq!(state.read_secret(&format!("provider:{pid}")).unwrap(), "phone-secret-12345678");
+        // The source ciphertext is kept and reconcile exports the new provider too.
+        let source = state.store.get(crate::kinds::sync::SYNC_KEY, push_id).unwrap();
+        assert_eq!(source["source"], "phone");
+        assert_eq!(reconcile(&state), 1);
+        assert!(state.store.get(crate::kinds::sync::SYNC_KEY, &format!("provider:{pid}")).is_some());
+        // A second push for the same endpoint updates the secret (and rotates the export).
+        let lamport_before = state.store.get(crate::kinds::sync::SYNC_KEY, &format!("provider:{pid}")).unwrap()["lamport"].as_u64().unwrap();
+        let second = json!({
+            "v": 1, "providerId": "custom", "name": "내 사내 LLM",
+            "baseUrl": "https://llm.example.com/v1", "model": "model-x",
+            "apiKey": "phone-secret-rotated-999"
+        });
+        import_phone_key(&state, push_id, &seal(push_id, &second)).unwrap();
+        assert_eq!(state.store.all(crate::kinds::provider::PROVIDER).len(), 1);
+        assert_eq!(state.read_secret(&format!("provider:{pid}")).unwrap(), "phone-secret-rotated-999");
+        reconcile(&state);
+        let rotated = state.store.get(crate::kinds::sync::SYNC_KEY, &format!("provider:{pid}")).unwrap();
+        assert!(rotated["lamport"].as_u64().unwrap() > lamport_before);
+        // Existing PC provider at the same baseUrl is updated in place instead of duplicated.
+        add_provider(&state, "pc-groq", "Groq", "https://api.groq.com/openai/v1", "gsk-old-pc-key-1234");
+        let groq = json!({
+            "v": 1, "providerId": "groq", "name": "Groq (phone)",
+            "baseUrl": "https://api.groq.com/openai/v1", "model": "openai/gpt-oss-120b",
+            "apiKey": "gsk-phone-new-key-5678"
+        });
+        import_phone_key(&state, "phone:groqsource1", &seal("phone:groqsource1", &groq)).unwrap();
+        assert_eq!(state.store.all(crate::kinds::provider::PROVIDER).len(), 2);
+        assert_eq!(state.read_secret("provider:pc-groq").unwrap(), "gsk-phone-new-key-5678");
+        // With duplicate endpoints, an enabled provider wins over a disabled one.
+        state.store.put(crate::kinds::provider::PROVIDER, &json!({
+            "id": "aa-disabled-copy", "name": "Old copy", "baseUrl": "https://api.groq.com/openai/v1",
+            "enabled": false, "local": false, "model": "old"
+        })).unwrap();
+        state.save_secret("provider:aa-disabled-copy", "gsk-disabled-copy-1234");
+        let groq2 = json!({
+            "v": 1, "providerId": "groq", "name": "Groq (phone)",
+            "baseUrl": "https://api.groq.com/openai/v1", "model": "openai/gpt-oss-120b",
+            "apiKey": "gsk-enabled-wins-9999"
+        });
+        import_phone_key(&state, "phone:groqsource2", &seal("phone:groqsource2", &groq2)).unwrap();
+        assert_eq!(state.read_secret("provider:pc-groq").unwrap(), "gsk-enabled-wins-9999");
+        assert_eq!(state.read_secret("provider:aa-disabled-copy").unwrap(), "gsk-disabled-copy-1234");
+        state.store.remove(crate::kinds::provider::PROVIDER, "aa-disabled-copy");
+        state.store.remove_secret("provider:aa-disabled-copy");
+        // Invalid payloads (non-https, short key, wrong id prefix) are rejected.
+        let bad_url = json!({"v":1,"providerId":"custom","name":"x","baseUrl":"http://insecure.example/v1","model":"m","apiKey":"long-enough-key-123"});
+        assert!(import_phone_key(&state, "phone:bad1", &seal("phone:bad1", &bad_url)).is_err());
+        let bad_key = json!({"v":1,"providerId":"custom","name":"x","baseUrl":"https://ok.example/v1","model":"m","apiKey":"short"});
+        assert!(import_phone_key(&state, "phone:bad2", &seal("phone:bad2", &bad_key)).is_err());
+        assert!(import_phone_key(&state, "provider:pc-groq", &seal("provider:pc-groq", &groq)).is_err());
+        assert_eq!(state.store.all(crate::kinds::provider::PROVIDER).len(), 2);
+        // Tampered ciphertext fails authentication and changes nothing.
+        let tampered = seal("phone:groqsource2", &groq).chars().rev().collect::<String>();
+        assert!(import_phone_key(&state, "phone:groqsource2", &tampered).is_err());
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
