@@ -266,3 +266,86 @@ async fn update_source(state: &AppState) -> Result<(Vec<String>, Value), (Vec<St
     logs.push(format!("새 버전 빌드 완료: {}", new.chars().take(12).collect::<String>()));
     Ok((logs, json!({"previous":old,"installed":new,"restartRequired":true})))
 }
+
+fn semver_parts(tag: &str) -> (u32, u32, u32) {
+    let trimmed = tag.trim().trim_start_matches(['v', 'V']);
+    let mut parts = trimmed.split(|c: char| c == '.' || c == '-' || c == '+');
+    let major = parts.next().and_then(|part| part.parse().ok()).unwrap_or(0);
+    let minor = parts.next().and_then(|part| part.parse().ok()).unwrap_or(0);
+    let patch = parts.next().and_then(|part| part.parse().ok()).unwrap_or(0);
+    (major, minor, patch)
+}
+
+/// Packaged-app release check against the public GitHub releases feed.
+/// Source installs keep using `update_status` above for git rebuilds.
+pub async fn app_update_status() -> Value {
+    let current = env!("CARGO_PKG_VERSION");
+    let client = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(12))
+        .user_agent(format!("DOMINION/{current} (app-update-check)"))
+        .build()
+    {
+        Ok(client) => client,
+        Err(error) => return json!({"current": current, "available": false, "error": error.to_string()}),
+    };
+    let response = match client
+        .get("https://api.github.com/repos/hushmind3/dominion-app/releases/latest")
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+    {
+        Ok(response) => response,
+        Err(error) => return json!({"current": current, "available": false, "error": format!("업데이트 서버에 연결하지 못했습니다: {error}")}),
+    };
+    if !response.status().is_success() {
+        return json!({"current": current, "available": false, "error": format!("업데이트 정보를 불러오지 못했습니다 (HTTP {})", response.status().as_u16())});
+    }
+    let release: Value = match response.json().await {
+        Ok(value) => value,
+        Err(error) => return json!({"current": current, "available": false, "error": error.to_string()}),
+    };
+    let tag = release["tag_name"].as_str().unwrap_or("").trim().to_string();
+    let latest = tag.trim_start_matches(['v', 'V']).to_string();
+    let assets: Vec<Value> = release["assets"]
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|asset| {
+                    let name = asset["name"].as_str()?;
+                    let url = asset["browser_download_url"].as_str()?;
+                    let platform = if name.ends_with(".dmg") {
+                        "macos"
+                    } else if name.ends_with(".exe") {
+                        "windows"
+                    } else if name.ends_with(".msi") {
+                        "windows"
+                    } else if name.ends_with(".apk") {
+                        "android"
+                    } else {
+                        "other"
+                    };
+                    Some(json!({"name": name, "url": url, "size": asset["size"], "platform": platform}))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let preferred = if cfg!(target_os = "macos") {
+        assets.iter().find(|asset| asset["name"].as_str().is_some_and(|name| name.ends_with(".dmg") && name.contains("arm64"))).cloned()
+    } else if cfg!(target_os = "windows") {
+        assets.iter().find(|asset| asset["name"].as_str().is_some_and(|name| name.ends_with(".exe"))).cloned()
+    } else {
+        None
+    };
+    let available = !tag.is_empty() && semver_parts(&latest) > semver_parts(current);
+    json!({
+        "current": current,
+        "latest": latest,
+        "tag": tag,
+        "available": available,
+        "url": release["html_url"],
+        "asset": preferred,
+        "assets": assets,
+        "checkedAt": chrono::Utc::now().to_rfc3339(),
+    })
+}

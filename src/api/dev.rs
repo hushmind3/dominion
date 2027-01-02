@@ -23,6 +23,10 @@ pub async fn update_status(State(state): State<AppState>) -> Json<Value> {
     Json(dev::update_status(&state).await)
 }
 
+pub async fn app_update() -> Json<Value> {
+    Json(dev::app_update_status().await)
+}
+
 pub async fn update(State(state): State<AppState>, Json(_body): Json<Value>) -> Response {
     match dev::start_update_job(state) {
         Ok(job) => Json(job).into_response(),

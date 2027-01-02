@@ -105,6 +105,134 @@ pub(crate) async fn install_mlx_runtime(state: &AppState) -> Result<Value, Strin
     }))
 }
 
+pub(crate) async fn install_strata_engine(state: AppState) -> Result<Value, String> {
+    let hardware = host_hardware();
+    if !engine_supported("strata", &hardware) {
+        return Err("Strata는 이 기기의 OS·칩에서 지원되지 않습니다.".into());
+    }
+    if let Some(path) = host_engine_binary("strata") {
+        return Ok(json!({
+            "status": "already_installed", "engine": "strata",
+            "path": path.to_string_lossy(), "setup": install_snapshot(),
+        }));
+    }
+    if install_active() {
+        return Ok(json!({"status": "installing", "setup": install_snapshot()}));
+    }
+    #[cfg(target_os = "windows")]
+    let (program, args, file, backend): (PathBuf, Vec<String>, &str, &str) = {
+        let winget = winget_bin().ok_or("Strata 자동 설치에는 winget이 필요합니다.")?;
+        (winget, vec!["install".into(), "--id".into(), "Niko1221.Strata".into(), "-e".into(), "--accept-package-agreements".into(), "--accept-source-agreements".into()], "winget install Niko1221.Strata", "winget")
+    };
+    #[cfg(not(target_os = "windows"))]
+    let (program, args, file, backend): (PathBuf, Vec<String>, &str, &str) = {
+        let sh = host_bin(&["sh"]).ok_or("Strata 자동 설치에는 sh가 필요합니다.")?;
+        if host_bin(&["curl"]).is_none() {
+            return Err("Strata 자동 설치에는 curl이 필요합니다.".into());
+        }
+        (sh, vec!["-c".into(), "tmp=\"${TMPDIR:-/tmp}/dominion-strata-install.sh\"; curl -fsSL --connect-timeout 15 --max-time 120 https://github.com/Niko1221/Strata/releases/latest/download/install.sh -o \"$tmp\" && sh \"$tmp\"".into()], "Strata install.sh", "install-script")
+    };
+    set_install(json!({
+        "status": "downloading", "engine": "strata", "backend": backend,
+        "tag": "strata", "downloaded": 0, "total": 0, "file": file, "error": "",
+    }));
+    let task_state = state.clone();
+    tokio::spawn(async move {
+        let result = match tokio::time::timeout(
+            Duration::from_secs(1800),
+            Command::new(&program).args(&args).output(),
+        )
+        .await
+        {
+            Ok(Ok(output)) if output.status.success() => json!({
+                "status": "installed", "engine": "strata", "backend": backend,
+                "tag": "strata", "downloaded": 0, "total": 0, "file": "", "error": "",
+            }),
+            Ok(Ok(output)) => json!({
+                "status": "failed", "engine": "strata", "backend": backend,
+                "tag": "strata", "downloaded": 0, "total": 0, "file": "",
+                "error": format!("{}{}", String::from_utf8_lossy(&output.stdout).trim(), String::from_utf8_lossy(&output.stderr).trim()),
+            }),
+            Ok(Err(error)) => json!({
+                "status": "failed", "engine": "strata", "backend": backend,
+                "tag": "strata", "downloaded": 0, "total": 0, "file": "", "error": error.to_string(),
+            }),
+            Err(_) => json!({
+                "status": "failed", "engine": "strata", "backend": backend,
+                "tag": "strata", "downloaded": 0, "total": 0, "file": "", "error": "Strata installation timed out",
+            }),
+        };
+        set_install(result);
+        let _ = task_state;
+    });
+    Ok(json!({
+        "status": "installing",
+        "setup": install_snapshot(),
+        "capabilities": runtime_snapshot(&state)["capabilities"],
+    }))
+}
+
+pub(crate) async fn install_windows_ollama(state: AppState) -> Result<Value, String> {
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(path) = host_engine_binary("ollama") {
+            return Ok(json!({
+                "status": "already_installed", "engine": "ollama",
+                "path": path.to_string_lossy(), "setup": install_snapshot(),
+            }));
+        }
+        if install_active() {
+            return Ok(json!({"status": "installing", "setup": install_snapshot()}));
+        }
+        let winget = winget_bin().ok_or("Ollama 자동 설치에는 winget이 필요합니다.")?;
+        set_install(json!({
+            "status": "downloading", "engine": "ollama", "backend": "winget",
+            "tag": "ollama", "downloaded": 0, "total": 0, "file": "winget install Ollama.Ollama", "error": "",
+        }));
+        let task_state = state.clone();
+        tokio::spawn(async move {
+            let result = match tokio::time::timeout(
+                Duration::from_secs(900),
+                Command::new(&winget)
+                    .args(["install", "--id", "Ollama.Ollama", "-e", "--accept-package-agreements", "--accept-source-agreements"])
+                    .output(),
+            )
+            .await
+            {
+                Ok(Ok(output)) if output.status.success() => json!({
+                    "status": "installed", "engine": "ollama", "backend": "winget",
+                    "tag": "ollama", "downloaded": 0, "total": 0, "file": "", "error": "",
+                }),
+                Ok(Ok(output)) => json!({
+                    "status": "failed", "engine": "ollama", "backend": "winget",
+                    "tag": "ollama", "downloaded": 0, "total": 0, "file": "",
+                    "error": String::from_utf8_lossy(&output.stderr).trim(),
+                }),
+                Ok(Err(error)) => json!({
+                    "status": "failed", "engine": "ollama", "backend": "winget",
+                    "tag": "ollama", "downloaded": 0, "total": 0, "file": "", "error": error.to_string(),
+                }),
+                Err(_) => json!({
+                    "status": "failed", "engine": "ollama", "backend": "winget",
+                    "tag": "ollama", "downloaded": 0, "total": 0, "file": "", "error": "Ollama installation timed out",
+                }),
+            };
+            set_install(result);
+            let _ = task_state;
+        });
+        return Ok(json!({
+            "status": "installing",
+            "setup": install_snapshot(),
+            "capabilities": runtime_snapshot(&state)["capabilities"],
+        }));
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = state;
+        Err("Ollama winget 설치는 Windows에서만 사용합니다.".into())
+    }
+}
+
 pub(crate) fn brew_bin() -> Option<PathBuf> {
     if let Ok(path) = std::env::var("DOMINION_BREW_BIN") {
         let path = PathBuf::from(path);
@@ -743,6 +871,35 @@ fn host_bin(names: &[&str]) -> Option<PathBuf> {
     None
 }
 
+fn winget_bin() -> Option<PathBuf> {
+    host_bin(&["winget.exe", "winget"]).or_else(|| {
+        if cfg!(windows) {
+            let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)?;
+            let path = local.join("Microsoft/WindowsApps/winget.exe");
+            path.is_file().then_some(path)
+        } else {
+            None
+        }
+    })
+}
+
+fn strata_app_path() -> Option<PathBuf> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if cfg!(target_os = "macos") {
+        candidates.push(PathBuf::from("/Applications/Strata.app"));
+        if let Ok(home) = std::env::var("HOME") {
+            candidates.push(PathBuf::from(home).join("Applications/Strata.app"));
+        }
+    }
+    if cfg!(windows) {
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            candidates.push(PathBuf::from(local).join("Programs/Strata/Strata.exe"));
+        }
+        candidates.push(PathBuf::from(r"C:\Program Files\Strata\Strata.exe"));
+    }
+    candidates.into_iter().find(|path| path.exists())
+}
+
 fn engine_supported(engine: &str, hardware: &HostHardware) -> bool {
     match engine {
         "mlx-lm" => hardware.apple_silicon && version_at_least(hardware.macos_version, (14, 0)),
@@ -753,9 +910,18 @@ fn engine_supported(engine: &str, hardware: &HostHardware) -> bool {
                 && hardware.chip_generation.is_some_and(|generation| generation >= 3)
                 && version_at_least(hardware.macos_version, (26, 4))
         }
+        "strata" => {
+            if hardware.apple_silicon {
+                version_at_least(hardware.macos_version, (15, 0))
+            } else if cfg!(target_os = "windows") {
+                true
+            } else {
+                cfg!(target_os = "linux") && cfg!(target_arch = "x86_64")
+            }
+        }
         // vLLM and SGLang are served by their own Metal packages on Mac; the
         // generic Linux/CUDA binaries are not offered there.
-        "vllm" | "sglang" => !hardware.apple_silicon,
+        "vllm" | "sglang" => !cfg!(target_os = "macos"),
         _ => true,
     }
 }
@@ -765,6 +931,7 @@ fn host_engine_binary(engine: &str) -> Option<PathBuf> {
         "omlx" => host_bin(&["omlx"]).or_else(|| PathBuf::from("/Applications/oMLX.app").is_dir().then(|| PathBuf::from("/Applications/oMLX.app"))),
         "splash" => host_bin(&["splash"]).or_else(|| PathBuf::from("/Applications/Splash.app").is_dir().then(|| PathBuf::from("/Applications/Splash.app"))),
         "rapid-mlx" => host_bin(&["rapid-mlx"]),
+        "strata" => host_bin(&["strata", "strata.exe"]).or_else(strata_app_path),
         "ollama" => host_bin(&["ollama"]),
         "vllm" => host_bin(&["vllm"]),
         "sglang" => host_bin(&["sglang"]),
@@ -795,12 +962,22 @@ pub fn runtimes(state: &AppState) -> Value {
     let brew = brew_bin().is_some();
 
     let recommended: Vec<&str> = if hardware.apple_silicon {
-        ["omlx", "splash", "rapid-mlx", "mlx-lm"]
+        ["omlx", "splash", "strata", "rapid-mlx", "mlx-lm"]
             .into_iter()
             .filter(|engine| engine_supported(engine, &hardware))
             .collect()
-    } else {
+    } else if cfg!(target_os = "windows") {
+        ["strata", "ollama", "lm-studio", "llama-cpp"]
+            .into_iter()
+            .filter(|engine| engine_supported(engine, &hardware))
+            .collect()
+    } else if cfg!(target_os = "macos") {
         vec!["llama-cpp"]
+    } else {
+        ["llama-cpp", "vllm", "sglang", "ollama", "strata"]
+            .into_iter()
+            .filter(|engine| engine_supported(engine, &hardware))
+            .collect()
     };
     let is_recommended = |id: &str| recommended.contains(&id);
     let mut items: Vec<Value> = Vec::new();
@@ -831,11 +1008,27 @@ pub fn runtimes(state: &AppState) -> Value {
         let found = host_engine_binary("rapid-mlx");
         push("rapid-mlx", "Rapid-MLX", &["MLX"], found.clone(), found.is_none() && brew, active("rapid-mlx"), "homebrew", "", "https://rapidmlx.com", "Apple Silicon · macOS 14+");
     }
+    if engine_supported("strata", &hardware) {
+        let found = host_engine_binary("strata");
+        let installable = if cfg!(target_os = "windows") {
+            winget_bin().is_some()
+        } else {
+            host_bin(&["curl"]).is_some() && host_bin(&["sh"]).is_some()
+        };
+        let requirement = if hardware.apple_silicon {
+            "Apple Silicon · macOS 15+"
+        } else if cfg!(target_os = "windows") {
+            "Windows 10/11 · NVIDIA/AMD"
+        } else {
+            "Linux x86_64 · NVIDIA/AMD/Intel Arc"
+        };
+        push("strata", "Strata", &["GGUF", "MLX"], found.clone(), found.is_none() && installable, active("strata"), if cfg!(target_os = "windows") { "winget" } else { "install-script" }, "", "https://github.com/Niko1221/Strata", requirement);
+    }
     // llama.cpp stays available everywhere as the GGUF fallback.
     push("llama-cpp", "llama.cpp", &["GGUF"], llama_server_bin_for(state), llama_installable(state), active("llama-cpp"), if cfg!(target_os="macos") && brew { "homebrew" } else { "release" }, "", "https://github.com/ggml-org/llama.cpp", "모든 플랫폼 · GGUF");
     let ollama = host_engine_binary("ollama");
-    let ollama_installable = ollama.is_none() && cfg!(target_os = "macos") && brew;
-    push("ollama", "Ollama", &["GGUF", "MLX"], ollama, ollama_installable, active("ollama"), "homebrew", "", "https://ollama.com/download", "macOS · Windows · Linux");
+    let ollama_installable = ollama.is_none() && ((cfg!(target_os = "macos") && brew) || (cfg!(target_os = "windows") && winget_bin().is_some()));
+    push("ollama", "Ollama", &["GGUF", "MLX"], ollama, ollama_installable, active("ollama"), if cfg!(target_os = "windows") { "winget" } else { "homebrew" }, "", "https://ollama.com/download", "macOS · Windows · Linux");
     let lmstudio = lms_bin();
     push("lm-studio", "LM Studio", &["GGUF", "MLX"], lmstudio, false, false, "external", "", "https://lmstudio.ai/download", "macOS · Windows · Linux · 앱");
     if engine_supported("vllm", &hardware) {
@@ -1315,7 +1508,9 @@ mod tests {
         assert!(engine_supported("omlx", &m2));
         assert!(engine_supported("rapid-mlx", &old));
         assert!(!engine_supported("omlx", &intel));
-        assert!(engine_supported("vllm", &intel));
+        assert!(!engine_supported("vllm", &intel));
         assert!(!engine_supported("vllm", &m5));
+        assert!(engine_supported("strata", &m5));
+        assert!(!engine_supported("strata", &intel));
     }
 }

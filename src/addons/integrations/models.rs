@@ -14,7 +14,7 @@ mod install;
 // install submodule; progress helpers are exercised by the test suite only.
 use install::{
     brew_bin, install_active, install_brew_inference_engine, install_brew_voice, install_llama_server,
-    install_mlx_runtime, install_piper, install_snapshot, set_install,
+    install_mlx_runtime, install_piper, install_snapshot, install_strata_engine, install_windows_ollama, set_install,
 };
 #[cfg(test)]
 use install::{install_progress, runnable_voice_binary};
@@ -630,6 +630,12 @@ pub async fn install_runtime(state: AppState, engine: &str) -> Result<Value, Str
     }
     if engine == "piper" {
         return install_piper(state).await;
+    }
+    if engine == "strata" {
+        return install_strata_engine(state).await;
+    }
+    if engine == "ollama" && cfg!(target_os = "windows") {
+        return install_windows_ollama(state).await;
     }
     if let Some(static_id) = match engine {
         "omlx" => Some("omlx"),

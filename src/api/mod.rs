@@ -442,6 +442,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/dev/jobs/:id", get(dev::get_job))
         .route("/api/dev/update", get(dev::update_status).post(dev::update))
+        .route("/api/app-update", get(dev::app_update))
         // DOMINION Cloud desktop sign-in: browser OAuth, loopback state and PKCE.
         .route("/api/cloud-auth/google/start", post(cloud_auth::start))
         .route("/api/cloud-auth/google/status", get(cloud_auth::status))
