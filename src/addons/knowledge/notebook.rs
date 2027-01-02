@@ -323,6 +323,21 @@ pub(crate) mod tests {
         assert_eq!(operate(&state,&scope,&args,false).unwrap()["unchanged"],true);
         assert_eq!(state.store.count(HISTORY),1);
     }
+    #[test]
+    fn compaction_summary_is_remembered_once_in_memory_document(){
+        let state=fixture();
+        let scope=MemoryScope::for_session(&state.store,"s",None);
+        assert!(remember_compaction(&state,"s",None,"사용자는 장기기억 지속성을 최우선으로 결정했다."));
+        assert!(!remember_compaction(&state,"s",None,"사용자는 장기기억 지속성을 최우선으로 결정했다."));
+        let docs=documents(&state,&scope);
+        assert_eq!(docs.len(),1);
+        assert_eq!(docs[0]["path"],"MEMORY.md");
+        let text=docs[0]["text"].as_str().unwrap();
+        assert!(text.contains("장기기억 지속성"));
+        assert_eq!(text.matches("[대화 요약").count(),1);
+        // Secrets are never copied into long-term memory.
+        assert!(!remember_compaction(&state,"s",None,"authorization: bearer supersecrettoken123456"));
+    }
     #[tokio::test]
     async fn notebook_tool_honors_memory_extension_boundary(){
         let state=fixture();
