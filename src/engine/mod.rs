@@ -26,9 +26,17 @@ pub async fn run_quiet_resume(
     state: &AppState,
     request: &chat::TurnRequest,
 ) -> Result<Option<Value>, String> {
+    run_quiet_resume_at(state, request, None).await
+}
+
+pub(crate) async fn run_quiet_resume_at(
+    state: &AppState,
+    request: &chat::TurnRequest,
+    expected_generation: Option<u64>,
+) -> Result<Option<Value>, String> {
     let (sender, receiver) = mpsc::unbounded_channel::<Value>();
     let drain = tokio::spawn(drain_quiet_events(receiver));
-    let result = chat::run_turn_resume(state, request, &sender).await;
+    let result = chat::run_turn_resume(state, request, &sender, expected_generation).await;
     drop(sender);
     let _ = drain.await;
     result

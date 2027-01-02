@@ -18,10 +18,6 @@ pub(super) fn restore_program_state(
                 && execution["taskId"].as_str() == Some(task_id)
                 && execution["status"].as_str() == Some("interrupted")
                 && execution["programResumeApproved"].as_bool() == Some(true)
-                && (execution["programCheckpoint"]["programRevision"].as_str()
-                    == program["revision"].as_str()
-                    || execution["revisedProgram"]["revision"].as_str()
-                        == execution["programCheckpoint"]["programRevision"].as_str())
         })
         .max_by_key(|execution| {
             execution["startedAt"].as_str().unwrap_or("").to_string()
@@ -30,6 +26,12 @@ pub(super) fn restore_program_state(
         return Ok(());
     };
     let checkpoint = &source["programCheckpoint"];
+    let revision = checkpoint["programRevision"].as_str().ok_or("재개할 프로그램 버전 누락")?;
+    if program["revision"].as_str() != Some(revision)
+        && source["revisedProgram"]["revision"].as_str() != Some(revision)
+    {
+        return Err("프로그램 버전이 변경되어 자동 재개할 수 없습니다.".into());
+    }
     if checkpoint["pendingOperationIds"]
         .as_array()
         .is_some_and(|items| !items.is_empty())
@@ -37,27 +39,7 @@ pub(super) fn restore_program_state(
         return Err("중단된 program 연산의 결과를 확인해야 합니다.".into());
     }
     let source_id = source["id"].as_str().unwrap_or("");
-    if let Some(mut target) = state.store.get(crate::kinds::execution::EXECUTION, execution_id) {
-        target["programCheckpoint"] = checkpoint.clone();
-        if let Some(adaptations) = source.get("adaptations") {
-            target["adaptations"] = adaptations.clone();
-        }
-        if let Some(adaptation_checkpoint) = source.get("adaptationCheckpoint") {
-            target["adaptationCheckpoint"] = adaptation_checkpoint.clone();
-        }
-        if let Some(last_adaptation) = source.get("lastAdaptation") {
-            target["lastAdaptation"] = last_adaptation.clone();
-        }
-        if let Some(revised) = source.get("revisedProgram") {
-            target["revisedProgram"] = revised.clone();
-        }
-        target["resumedFromExecutionId"] = json!(source_id);
-        state.store.put(crate::kinds::execution::EXECUTION, &target);
-    }
-    let mut old = source.clone();
-    old["programResumeApproved"] = json!(false);
-    old["resumedByExecutionId"] = json!(execution_id);
-    state.store.put(crate::kinds::execution::EXECUTION, &old);
+    state.store.claim_program_resume(&source, execution_id)?;
     state.store.audit(
         "program.resumed",
         json!({"from": source_id, "to": execution_id, "revision": program["revision"]}),

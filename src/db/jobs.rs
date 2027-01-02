@@ -6,6 +6,126 @@ use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 
 impl Store {
+    /// Avoid scanning or deserializing completed executions and handled wakes.
+    pub(crate) fn unhandled_interruptions(&self) -> Result<Vec<Value>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT e.data,e.id,e.created_at,e.updated_at FROM records e
+             WHERE e.kind='execution' AND json_extract(e.data,'$.status')='interrupted'
+             AND NOT EXISTS(SELECT 1 FROM records w WHERE w.kind='run_wake' AND w.id='wake:'||e.id)
+             ORDER BY e.rowid",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], record_from_row)
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
+    }
+
+    /// The receipt, optional recovered message, reconciled program and queue
+    /// entry are either all committed or all retried on the next startup.
+    pub(crate) fn commit_wake(
+        &self,
+        execution: &Value,
+        decision: &Value,
+        job: Option<&Value>,
+        message: Option<&Value>,
+        checkpoint: Option<&Value>,
+    ) -> Result<bool, String> {
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let inserted = tx
+            .execute(
+                "INSERT OR IGNORE INTO records(kind,id,data)
+             SELECT 'run_wake',?1,?2 WHERE EXISTS(
+               SELECT 1 FROM records WHERE kind='execution' AND id=?3
+               AND json_extract(data,'$.status')='interrupted')",
+                params![
+                    decision["id"].as_str(),
+                    decision.to_string(),
+                    execution["id"].as_str()
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+        if inserted != 1 {
+            return Ok(false);
+        }
+        if let Some(message) = message {
+            super::insert_message(&tx, message).ok_or("복구 메시지 저장 실패")?;
+        }
+        if let Some(checkpoint) = checkpoint {
+            tx.execute(
+                "UPDATE records SET data=json_set(data,'$.programCheckpoint',json(?1),
+                '$.programResumeApproved',json('true')),updated_at=datetime('now')
+                WHERE kind='execution' AND id=?2",
+                params![checkpoint.to_string(), execution["id"].as_str()],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        if let Some(job) = job {
+            tx.execute(
+                "INSERT INTO records(kind,id,data) VALUES('job',?1,?2)",
+                params![job["id"].as_str(), job.to_string()],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(true)
+    }
+
+    /// Transfer a checkpoint only once, from the snapshot validated by the caller.
+    pub(crate) fn claim_program_resume(
+        &self,
+        source: &Value,
+        target_id: &str,
+    ) -> Result<(), String> {
+        let source_id = source["id"].as_str().ok_or("재개 원본 ID 누락")?;
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let read = |id: &str| {
+            tx.query_row(
+            "SELECT data,id,created_at,updated_at FROM records WHERE kind='execution' AND id=?1",
+            [id], record_from_row,
+        ).map_err(|e| e.to_string())
+        };
+        let mut old = read(source_id)?;
+        let mut target = read(target_id)?;
+        if &old != source
+            || old["status"] != "interrupted"
+            || old["programResumeApproved"] != true
+            || !old["resumedByExecutionId"].is_null()
+            || target["status"] != "running"
+            || !target["resumedFromExecutionId"].is_null()
+            || !target["programCheckpoint"].is_null()
+            || !old["sessionId"].is_string()
+            || old["sessionId"] != target["sessionId"]
+            || !old["taskId"].is_string()
+            || old["taskId"] != target["taskId"]
+            || old["agentId"] != target["agentId"]
+        {
+            return Err("재개 승인 또는 대상 실행이 변경되었습니다.".into());
+        }
+        for key in [
+            "programCheckpoint",
+            "adaptations",
+            "adaptationCheckpoint",
+            "lastAdaptation",
+            "revisedProgram",
+        ] {
+            if let Some(value) = old.get(key) {
+                target[key] = value.clone();
+            }
+        }
+        target["resumedFromExecutionId"] = json!(source_id);
+        old["programResumeApproved"] = json!(false);
+        old["resumedByExecutionId"] = json!(target_id);
+        super::upsert_tx(&tx, "execution", &target)?;
+        super::upsert_tx(&tx, "execution", &old)?;
+        tx.commit().map_err(|e| e.to_string())
+    }
+
     /// Remote queue discovery is indexed by immutable creation order and
     /// excludes historical reports; the per-job patch_if is the lease CAS.
     pub fn queued_remote_jobs(&self)->Result<Vec<Value>,String>{

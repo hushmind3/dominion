@@ -123,12 +123,16 @@ pub fn enqueue(state: &AppState, kind: &str, input: Value) -> Option<Value> {
     job
 }
 
+pub(super) fn queued_job(id: &str, kind: &str, input: Value) -> Value {
+    json!({"id":id,"kind":kind,"input":input,"status":"queued",
+        "queuedAt":chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros,true),
+        "attempts":0,"stepIndex":0,"stepTotal":0,"events":[]})
+}
+
 /// Atomically deduplicate an immutable operation across HTTP requests and
 /// workers. The supplied ID belongs to the engine, never a client record.
 pub fn enqueue_once(state: &AppState, id: &str, kind: &str, input: Value) -> Option<Value> {
-    let candidate = json!({"id":id,"kind":kind,"input":input,"status":"queued",
-        "queuedAt":chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros,true),
-        "attempts":0,"stepIndex":0,"stepTotal":0,"events":[]});
+    let candidate=queued_job(id,kind,input);
     if let Some(saved) = state.store.put_if_absent(crate::kinds::job::JOB, &candidate) {
         state.bus.record(crate::kinds::job::JOB, &saved);
         state
@@ -824,20 +828,66 @@ async fn run_resume(context: &JobContext, job: &Value) -> Result<Value, String> 
     if prompt.trim().is_empty() {
         return Err("재개 작업의 원래 요청이 비어 있습니다.".into());
     }
-    if context.state.store.get(crate::kinds::session::SESSION, &session_id).is_none() {
+    if context
+        .state
+        .store
+        .get(crate::kinds::session::SESSION, &session_id)
+        .is_none()
+    {
         return Err("재개 작업의 세션을 찾을 수 없습니다.".into());
     }
+    // Old queued jobs may have enabled tools unconditionally. Trust only the
+    // original run and never expand the capabilities of the queued request.
+    let original = input["resumedExecutionId"]
+        .as_str()
+        .and_then(|id| context.state.store.get("execution", id))
+        .ok_or("재개할 원래 실행을 찾을 수 없습니다.")?;
+    if original["status"] != "interrupted"
+        || original["resumedByExecutionId"].is_string()
+        || original["taskOutcome"] == "succeeded"
+        || original["request"] != input["prompt"]
+        || [
+            "sessionId",
+            "taskId",
+            "taskRevision",
+            "agentId",
+            "providerId",
+            "model",
+        ]
+        .iter()
+        .any(|&key| original[key] != input[key])
+        || (!original["programCheckpoint"].is_null() && original["programResumeApproved"] != true)
+    {
+        return Err("원래 작업 또는 재개 승인이 변경되었습니다.".into());
+    }
+    if original["cancellationGeneration"].as_u64().unwrap_or(0)
+        != context.state.cancellation_generation(&session_id)
+        || context.state.is_cancelled(&session_id)
+    {
+        return Err("중단된 작업은 자동 재개하지 않습니다.".into());
+    }
+    let direct_chat = original["directChat"] == true || input["directChat"] == true;
+    let tools_enabled =
+        !direct_chat && original["toolsEnabled"] == true && input["toolsEnabled"] == true;
     context.checkpoint(json!({"sessionId":session_id,"promptState":{"inFlight":true}}))?;
     let request = TurnRequest {
-        client_turn_id: None, direct_chat: false, auto_mode: false,
+        client_turn_id: None,
+        direct_chat,
+        auto_mode: original["autoMode"] == true && input["autoMode"] == true,
         session_id: Some(session_id.clone()),
         input: prompt,
         attachment_ids: Vec::new(),
-        agent_id: input[crate::fields::identity::AGENT_ID].as_str().map(str::to_string),
-        provider_id: input[crate::fields::identity::PROVIDER_ID].as_str().map(str::to_string),
+        agent_id: input[crate::fields::identity::AGENT_ID]
+            .as_str()
+            .map(str::to_string),
+        provider_id: input[crate::fields::identity::PROVIDER_ID]
+            .as_str()
+            .map(str::to_string),
         model: input["model"].as_str().map(str::to_string),
-        tools_enabled: input["toolsEnabled"].as_bool().unwrap_or(true),
-        tools_execution_enabled: input["toolsExecutionEnabled"].as_bool().unwrap_or(true),
+        tools_enabled,
+        tools_execution_enabled: tools_enabled
+            && original["toolsExecutionEnabled"] == true
+            && input["toolsExecutionEnabled"] == true,
         thinking: None,
         auto_learning: false,
         reasoning_effort: None,
@@ -848,7 +898,9 @@ async fn run_resume(context: &JobContext, job: &Value) -> Result<Value, String> 
         task_revision: input["taskRevision"].as_str().map(str::to_string),
         verification_owner: None,
     };
-    let message = crate::engine::run_quiet_resume(&context.state, &request).await?;
+    let message = crate::engine::run_quiet_resume_at(
+        &context.state, &request, Some(original["cancellationGeneration"].as_u64().unwrap_or(0)),
+    ).await?;
     let result = json!({
         "sessionId": session_id,
         "messageId": message.as_ref().and_then(|item| item.get("id")),

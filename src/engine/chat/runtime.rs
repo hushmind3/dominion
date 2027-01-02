@@ -148,8 +148,9 @@ pub async fn run_turn_resume(
     state: &AppState,
     request: &TurnRequest,
     tx: &UnboundedSender<Value>,
+    expected_generation: Option<u64>,
 ) -> Result<Option<Value>, String> {
-    run_turn_with_policy(state, request, tx, false, false, None, None).await
+    run_turn_with_policy(state, request, tx, false, false, None, expected_generation).await
 }
 
 // Shared room input is already durably stored by the owner-message API.
@@ -232,6 +233,11 @@ async fn run_turn_with_policy(
         return Err("실행이 중단되었습니다.".into());
     }
     let generation = state.cancellation_generation(&session_id);
+    // A STOP followed by a new turn can clear the flag while this job is
+    // waiting for admission. Check the original generation under the lease.
+    if !reset_cancel && accepted_cancel_generation.is_some_and(|expected| expected != generation) {
+        return Err("이전 실행이 중단되어 재개할 수 없습니다.".into());
+    }
     let mut request = request.clone();
     if session_id.starts_with("side-") && session["parentSessionId"].is_string() && session["delegated"] == false {
         let owner=session["agentId"].as_str().ok_or("사이드 대화 비서를 찾을 수 없습니다.")?;
@@ -338,6 +344,9 @@ async fn run_turn_with_policy(
         "agentId": request.agent_id,
         "providerId": request.provider_id,
         "model": request.model,
+        "directChat": request.direct_chat, "autoMode": request.auto_mode,
+        "toolsEnabled": request.tools_enabled, "toolsExecutionEnabled": request.tools_execution_enabled,
+        "cancellationGeneration": generation,
         "reasoningProtocol":provider.reasoning_protocol,
         "thinkingRequested":request.thinking,"reasoningEffortRequested":request.reasoning_effort,
         "status": "running",

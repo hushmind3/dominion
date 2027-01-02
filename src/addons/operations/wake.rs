@@ -34,10 +34,14 @@ fn has_side_effect(operations: &[Value]) -> bool {
 
 /// A program checkpoint is resumable when its revision still matches an active
 /// execution policy and no tool call is left pending/uncertain.
-fn resumable_program(state: &AppState, execution: &Value) -> Option<Value> {
+fn resumable_program(state: &AppState, execution: &Value, operations: &[Value]) -> Option<Value> {
     let checkpoint = &execution["programCheckpoint"];
-    if checkpoint.is_null()
-        || !matches!(checkpoint["status"].as_str(), Some("running" | "paused"))
+    for key in ["pendingOperationIds", "completedOperationIds"] {
+        if !checkpoint[key].as_array()?.iter().all(Value::is_string) {
+            return None;
+        }
+    }
+    if checkpoint.is_null() || !matches!(checkpoint["status"].as_str(), Some("running" | "paused"))
     {
         return None;
     }
@@ -45,12 +49,6 @@ fn resumable_program(state: &AppState, execution: &Value) -> Option<Value> {
     // started. A pending node is safe to resume when it has no operation
     // record. A completed operation is recorded as completed instead of being
     // replayed. A running, interrupted or unknown operation requires review.
-    let execution_id = execution["id"].as_str().unwrap_or("");
-    // A database read failure is not evidence that no operation ran; keep the
-    // conservative needs_review path in that case.
-    let Ok(operations) = state.store.execution_operations(execution_id) else {
-        return None;
-    };
     let mut checkpoint = checkpoint.clone();
     let mut completed = checkpoint["completedOperationIds"]
         .as_array()
@@ -86,7 +84,10 @@ fn resumable_program(state: &AppState, execution: &Value) -> Option<Value> {
             }
         }
         if has_completed {
-            if !completed.iter().any(|value| value.as_str() == Some(node_id)) {
+            if !completed
+                .iter()
+                .any(|value| value.as_str() == Some(node_id))
+            {
                 completed.push(node);
             }
         }
@@ -96,7 +97,7 @@ fn resumable_program(state: &AppState, execution: &Value) -> Option<Value> {
     // but are outside this interpreter and must not block its independent
     // checkpoint (nor be dispatched again by the program).
     // An untracked or failed program mutation, however, requires review.
-    for operation in &operations {
+    for operation in operations {
         let program_origin = operation["origin"].as_str() == Some("program")
             || operation["callId"]
                 .as_str()
@@ -124,152 +125,131 @@ fn resumable_program(state: &AppState, execution: &Value) -> Option<Value> {
     // run them, but clear the in-flight marker that restore refuses to replay.
     checkpoint["pendingOperationIds"] = json!([]);
     let revision = checkpoint["programRevision"].as_str()?;
-    let active = state.store.all(crate::kinds::policy::ADAPTATION_POLICY).iter().any(|policy| {
-        policy["slot"].as_str() == Some("execution")
-            && policy["status"].as_str() == Some("active")
-            && policy["parameters"]["program"]["revision"].as_str() == Some(revision)
-    }) || execution["revisedProgram"]["revision"].as_str() == Some(revision);
+    let active = state
+        .store
+        .all(crate::kinds::policy::ADAPTATION_POLICY)
+        .iter()
+        .any(|policy| {
+            policy["slot"].as_str() == Some("execution")
+                && policy["status"].as_str() == Some("active")
+                && policy["parameters"]["program"]["revision"].as_str() == Some(revision)
+        })
+        || execution["revisedProgram"]["revision"].as_str() == Some(revision);
     active.then_some(checkpoint)
 }
 
 /// Creates one durable wake decision per interrupted execution. Returns the
 /// decisions created by this call.
 pub fn recover(state: &AppState) -> Vec<Value> {
-    let operations = state.store.all(crate::kinds::execution::EXECUTION_OPERATION);
-    let approvals = state.store.all(crate::kinds::approval::APPROVAL);
     let mut created = Vec::new();
-    for execution in state.store.all(crate::kinds::execution::EXECUTION) {
-        if execution["status"].as_str() != Some("interrupted") {
-            continue;
-        }
+    let (Ok(approvals), Ok(executions)) = (
+        state.store.outstanding_approvals(),
+        state.store.unhandled_interruptions(),
+    ) else {
+        state.store.audit("wake.read_failed", json!({}));
+        return created;
+    };
+    for execution in executions {
         let Some(execution_id) = execution["id"].as_str() else {
             continue;
         };
         let wake_id = format!("wake:{execution_id}");
-        if state.store.get(crate::kinds::task::RUN_WAKE, &wake_id).is_some() {
+        let Ok(run_operations) = state.store.execution_operations(execution_id) else {
+            state.store.audit(
+                "wake.operations_read_failed",
+                json!({"executionId":execution_id}),
+            );
             continue;
-        }
-        let run_operations = operations
-            .iter()
-            .filter(|operation| operation[crate::fields::identity::RUN_ID].as_str() == Some(execution_id))
-            .cloned()
-            .collect::<Vec<_>>();
+        };
         let pending_approval = approvals.iter().any(|approval| {
             approval[crate::fields::identity::RUN_ID].as_str() == Some(execution_id)
                 && matches!(approval["status"].as_str(), Some("pending" | "interrupted"))
         });
         let unknown = run_operations.iter().any(|operation| {
             operation["outcomeUnknown"] == true
-                || matches!(operation["status"].as_str(), Some("interrupted" | "running"))
+                || matches!(
+                    operation["status"].as_str(),
+                    Some("interrupted" | "running")
+                )
         });
         let request = execution["request"].as_str().unwrap_or("");
-        let session_id = execution[crate::fields::identity::SESSION_ID].as_str().unwrap_or("");
+        let session_id = execution[crate::fields::identity::SESSION_ID]
+            .as_str()
+            .unwrap_or("");
         let task_outcome = execution["taskOutcome"].as_str().unwrap_or("");
-        // If the process died after creating the execution but before the
-        // owner message was persisted, the execution still carries the exact
-        // request. Recover that message once instead of refusing to resume.
-        let has_owner_message = state.store.messages(session_id).iter().any(|message| {
-            message["role"].as_str() == Some("user")
-                && (message["content"].as_str() == Some(request)
-                    || message["metadata"][crate::fields::identity::EXECUTION_ID].as_str() == Some(execution_id))
-        });
-        if !request.trim().is_empty()
-            && state.store.get(crate::kinds::session::SESSION, session_id).is_some()
-            && !has_owner_message
-        {
-            let saved = state.store.write_message(&json!({
-                "session_id": session_id,
-                "role": "user",
-                "content": request,
-                "agent_id": execution[crate::fields::identity::AGENT_ID],
-                "metadata": {
-                    "authorKind": "owner",
-                    "recovered": true,
-                    "executionId": execution_id,
-                },
-            }));
-            if saved.is_some() {
+        let epoch = execution["cancellationGeneration"].as_u64();
+        let session = state.store.get(crate::kinds::session::SESSION, session_id);
+        let mut checkpoint = None;
+        let (decision, reason) =
+            if task_outcome == "succeeded" || execution["resumedByExecutionId"].is_string() {
+                ("skipped", "이미 처리한 실행입니다.")
+            } else if request.trim().is_empty() || session_id.is_empty() || session.is_none() {
+                ("needs_review", "원래 요청 또는 세션을 복구할 수 없습니다.")
+            } else if state.is_cancelled(session_id)
+                || epoch.unwrap_or(0) != state.cancellation_generation(session_id)
+            {
+                ("skipped", "사용자가 중단한 실행입니다.")
+            } else if unknown {
+                ("needs_review", "중단된 도구의 외부 결과를 확인해야 합니다.")
+            } else if pending_approval {
+                ("needs_review", "해결되지 않은 승인 요청이 있습니다.")
+            } else if let Some(reconciled) = resumable_program(state, &execution, &run_operations) {
+                if execution["toolsEnabled"] != true
+                    || execution["toolsExecutionEnabled"] != true
+                    || execution["directChat"] == true
+                {
+                    ("needs_review", "원래 실행의 도구 권한을 확인해야 합니다.")
+                } else {
+                    checkpoint = Some(reconciled);
+                    ("queued", "확인된 단계부터 작업을 재개합니다.")
+                }
+            } else if !execution["programCheckpoint"].is_null() {
+                ("needs_review", "프로그램 진행 상태를 확인해야 합니다.")
+            } else if has_side_effect(&run_operations) {
+                (
+                    "needs_review",
+                    "외부 변경 호출의 실제 결과를 확인해야 하므로 자동 재실행하지 않습니다.",
+                )
+            } else {
+                ("queued", "부작용 없는 중단 실행을 자동 재개합니다.")
+            };
+        let mut missing = None;
+        let job = if decision == "queued" {
+            let Ok(messages) = state.store.try_messages(session_id) else {
                 state.store.audit(
-                    "wake.owner_message_recovered",
-                    json!({"executionId": execution_id}),
+                    "wake.transcript_read_failed",
+                    json!({"executionId":execution_id}),
                 );
-            }
-        }
-        let (decision, reason, job_id) = if task_outcome == "succeeded" {
-            ("skipped", "이미 성공한 실행입니다.", Value::Null)
-        } else if unknown {
-            ("needs_review", "중단된 도구의 외부 결과를 확인해야 합니다.", Value::Null)
-        } else if pending_approval {
-            ("needs_review", "해결되지 않은 승인 요청이 있습니다.", Value::Null)
-        } else if let Some(checkpoint) = resumable_program(state, &execution) {
-            if let Some(mut old) = state.store.get(crate::kinds::execution::EXECUTION, execution_id) {
-                // Persist the reconciled pending/completed sets before the
-                // resume job reads them.
-                old["programCheckpoint"] = checkpoint;
-                old["programResumeApproved"] = json!(true);
-                state.store.put(crate::kinds::execution::EXECUTION, &old);
+                continue;
+            };
+            let has_owner = messages.iter().any(|m| {
+                m["role"] == "user"
+                    && (m["content"] == request || m["metadata"]["executionId"] == execution_id)
+            });
+            if !has_owner {
+                missing = Some(json!({
+                    "session_id":session_id,"role":"user","content":request,"agent_id":execution["agentId"],
+                    "metadata":{"authorKind":"owner","recovered":true,"executionId":execution_id}
+                }));
             }
             let input = json!({
-                "prompt": request,
-                "sessionId": session_id,
-                "agentId": execution[crate::fields::identity::AGENT_ID],
-                "providerId": execution[crate::fields::identity::PROVIDER_ID],
-                "model": execution["model"],
-                "taskId": execution["taskId"],
-                "taskRevision": execution["taskRevision"],
-                "toolsEnabled": true,
-                "toolsExecutionEnabled": true,
-                "resumedExecutionId": execution_id,
+                "prompt":request,"sessionId":session_id,"agentId":execution["agentId"],
+                "providerId":execution["providerId"],"model":execution["model"],
+                "taskId":execution["taskId"],"taskRevision":execution["taskRevision"],
+                "toolsEnabled":execution["toolsEnabled"]==true,
+                "toolsExecutionEnabled":execution["toolsExecutionEnabled"]==true,
+                "directChat":execution["directChat"]==true,"autoMode":execution["autoMode"]==true,
+                "cancellationGeneration":epoch,"resumedExecutionId":execution_id,
             });
-            match crate::engine::jobs::enqueue(state, "resume", input) {
-                Some(job) => (
-                    "queued",
-                    "durable program checkpoint를 이어서 재개합니다.",
-                    job["id"].clone(),
-                ),
-                None => ("needs_review", "재개 작업을 만들 수 없습니다.", Value::Null),
-            }
-        } else if has_side_effect(&run_operations) {
-            (
-                "needs_review",
-                "외부 변경 호출의 실제 결과를 확인해야 하므로 자동 재실행하지 않습니다.",
-                Value::Null,
-            )
-        } else if request.trim().is_empty() || session_id.is_empty() {
-            ("needs_review", "원래 요청 또는 세션을 복구할 수 없습니다.", Value::Null)
-        } else if state.store.get(crate::kinds::session::SESSION, session_id).is_none() {
-            ("needs_review", "원래 세션을 찾을 수 없습니다.", Value::Null)
-        } else if !state
-            .store
-            .messages(session_id)
-            .iter()
-            .any(|message| message["role"].as_str() == Some("user"))
-        {
-            // A crash before the owner message was persisted cannot be replayed
-            // without inventing a prompt.
-            ("needs_review", "원래 사용자 메시지가 저장되지 않았습니다.", Value::Null)
+            Some(super::jobs::queued_job(
+                &format!("resume:{execution_id}"),
+                "resume",
+                input,
+            ))
         } else {
-            let input = json!({
-                "prompt": request,
-                "sessionId": session_id,
-                "agentId": execution[crate::fields::identity::AGENT_ID],
-                "providerId": execution[crate::fields::identity::PROVIDER_ID],
-                "model": execution["model"],
-                "taskId": execution["taskId"],
-                "taskRevision": execution["taskRevision"],
-                "toolsEnabled": true,
-                "toolsExecutionEnabled": true,
-                "resumedExecutionId": execution_id,
-            });
-            match crate::engine::jobs::enqueue(state, "resume", input) {
-                Some(job) => (
-                    "queued",
-                    "부작용 없는 중단 실행을 자동 재개합니다.",
-                    job["id"].clone(),
-                ),
-                None => ("needs_review", "재개 작업을 만들 수 없습니다.", Value::Null),
-            }
+            None
         };
+        let job_id = job.as_ref().map(|j| &j["id"]);
         let decision = json!({
             "id": wake_id,
             "executionId": execution_id,
@@ -280,7 +260,36 @@ pub fn recover(state: &AppState) -> Vec<Value> {
             "jobId": job_id,
             "createdAt": chrono::Utc::now().to_rfc3339(),
         });
-        if let Some(saved) = state.store.put(crate::kinds::task::RUN_WAKE, &decision) {
+        match state.store.commit_wake(
+            &execution,
+            &decision,
+            job.as_ref(),
+            missing.as_ref(),
+            checkpoint.as_ref(),
+        ) {
+            Ok(false) => continue,
+            Err(_) => {
+                state
+                    .store
+                    .audit("wake.commit_failed", json!({"executionId":execution_id}));
+                continue;
+            }
+            Ok(true) => {}
+        }
+        if missing.is_some() {
+            state.store.audit(
+                "wake.owner_message_recovered",
+                json!({"executionId":execution_id}),
+            );
+        }
+        if let Some(job) = job {
+            state.bus.record(crate::kinds::job::JOB, &job);
+            state
+                .store
+                .audit("job.queued", json!({"kind":"resume","jobId":job["id"]}));
+        }
+        {
+            let saved = decision;
             state.bus.record(crate::kinds::task::RUN_WAKE, &saved);
             state.store.audit(
                 "run.wake",
@@ -336,6 +345,55 @@ mod tests {
                 "taskId":id,"taskRevision":"r1","agentId":null
             }),
         );
+    }
+
+    #[test]
+    fn wake_preserves_restrictions_and_skips_a_superseded_generation() {
+        let (state, dir) = state();
+        interrupted(&state, "chat");
+        interrupted(&state, "stale");
+        let mut chat = state.store.get("execution", "chat").unwrap();
+        chat["directChat"] = json!(true);
+        chat["toolsExecutionEnabled"] = json!(false);
+        state.store.put("execution", &chat);
+        let mut stale = state.store.get("execution", "stale").unwrap();
+        stale["cancellationGeneration"] = json!(state.cancellation_generation("session-1") + 1);
+        state.store.put("execution", &stale);
+        recover(&state);
+        let job = state.store.get("job", "resume:chat").unwrap();
+        assert_eq!(job["input"]["toolsExecutionEnabled"], false);
+        assert_eq!(job["input"]["toolsEnabled"], false);
+        assert_eq!(job["input"]["directChat"], true);
+        assert_eq!(state.store.get("run_wake", "wake:stale").unwrap()["decision"], "skipped");
+        assert_eq!(state.store.count("job"), 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_queue_conflict_rolls_back_the_entire_wake() {
+        let (state, dir) = state();
+        interrupted_program(&state, "conflict", json!([]), json!([]));
+        state.store.put("job", &json!({"id":"resume:conflict","status":"completed"}));
+        assert!(recover(&state).is_empty());
+        assert!(state.store.get("run_wake", "wake:conflict").is_none());
+        assert_ne!(state.store.get("execution", "conflict").unwrap()["programResumeApproved"], true);
+        assert_eq!(state.store.get("job", "resume:conflict").unwrap()["status"], "completed");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_checkpoint_can_only_be_claimed_once_in_the_original_session() {
+        let (state, dir) = state();
+        interrupted_program(&state, "source", json!([]), json!([]));
+        assert_eq!(recover(&state)[0]["decision"], "queued");
+        let source = state.store.get("execution", "source").unwrap();
+        for (id, session) in [("wrong", "other"), ("first", "session-1"), ("second", "session-1")] {
+            state.store.put("execution", &json!({"id":id,"status":"running","sessionId":session,"taskId":"source"}));
+            assert_eq!(state.store.claim_program_resume(&source, id).is_ok(), id == "first");
+        }
+        assert_eq!(state.store.get("execution", "first").unwrap()["programCheckpoint"], source["programCheckpoint"]);
+        assert_eq!(state.store.get("execution", "source").unwrap()["resumedByExecutionId"], "first");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -486,6 +544,8 @@ mod tests {
     fn interrupted_program(state: &AppState, id: &str, pending: Value, completed: Value) {
         interrupted(state, id);
         let mut execution = state.store.get(crate::kinds::execution::EXECUTION, id).unwrap();
+        execution["toolsExecutionEnabled"]=json!(true);
+        execution["toolsEnabled"]=json!(true);
         execution["programCheckpoint"] = json!({
             "schemaVersion":1,
             "programRevision":"p1",
