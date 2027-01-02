@@ -59,6 +59,8 @@ struct CompletionRequest {
     /// so a paired phone can open and continue any of this PC's own chat
     /// sessions (and create a new shared one for phone-originated chats).
     session_id: Option<String>,
+    /// PC-only request: never fall back to an external API provider.
+    local_only: bool,
 }
 
 fn valid_image_data_url(value: &str) -> bool {
@@ -190,10 +192,12 @@ fn validate_request(body: &Value) -> Result<CompletionRequest, String> {
             Some(raw.to_string())
         }
     };
+    let local_only = object.get("localOnly").and_then(Value::as_bool).unwrap_or(false);
     Ok(CompletionRequest {
         model,
         messages: cleaned,
         session_id,
+        local_only,
         max_tokens,
         images,
         identity,
@@ -256,6 +260,7 @@ fn resolve_route(state: &AppState, request: &CompletionRequest) -> Result<gatewa
         .into_iter()
         .filter(gateway::provider_eligible)
         .filter(|provider| provider["enabled"] != false)
+        .filter(|provider| !request.local_only || provider["local"].as_bool() == Some(true))
         .collect();
     if providers.is_empty() {
         return Err("no_model_configured".into());
@@ -480,6 +485,7 @@ async fn harness_completion(
     state: &AppState,
     device: &mut Value,
     request: &CompletionRequest,
+    pinned_route: Option<&gateway::Route>,
 ) -> Response {
     let query = request
         .messages
@@ -501,6 +507,11 @@ async fn harness_completion(
         "autoLearning": false,
         "reasoningLanguage": "ko",
     });
+    if let Some(route) = pinned_route {
+        input["providerId"] = json!(route.id);
+        input["model"] = json!(route.model);
+        input["localOnly"] = json!(true);
+    }
     // Device-local identity Markdown (SOUL/USER/MEMORY) travels with the
     // request so the PC harness keeps the phone's persona as well.
     if let Some(identity) = &request.identity {
@@ -904,7 +915,7 @@ pub async fn chat_completions(
     // API connectors, memory, skills, persisted PC transcript). Explicit
     // models and image turns keep the direct completion/vision bridge below.
     if request.model == "dominion/free-auto" && request.images.is_empty() {
-        return harness_completion(&state, &mut device, &request).await;
+        return harness_completion(&state, &mut device, &request, if request.local_only { Some(&route) } else { None }).await;
     }
     // A paired phone talks to the owner's PC, so its completions carry the
     // same persistent identity (owner instructions, owner profile, scoped
