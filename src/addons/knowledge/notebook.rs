@@ -80,7 +80,10 @@ pub(crate) fn matching_documents(state:&AppState,scope:&MemoryScope,query:&str)-
         name.split(|c:char| !c.is_alphanumeric()).filter(|s|s.chars().count()>=3).any(|s|query.contains(s))
     };
     documents(state,scope).into_iter().filter(|r|
-        r["path"].as_str().is_some_and(|p| (matches!(p,"GOALS.md"|"MEMORY.md") && ["이어서","계속","남은 작업","resume","continue"].iter().any(|m|query.contains(m))) || mentions(p.rsplit('/').next().unwrap_or(p)))).collect()
+        r["path"].as_str().is_some_and(|p| (matches!(p,"GOALS.md"|"MEMORY.md") && (
+            ["이어서","계속","남은 작업","resume","continue"].iter().any(|m|query.contains(m))
+            || super::continuity::topic_offset(r["text"].as_str().unwrap_or(""), &query).is_some()
+        )) || mentions(p.rsplit('/').next().unwrap_or(p)))).collect()
 }
 pub fn relevant(state:&AppState,scope:&MemoryScope,query:&str)->bool {
     !matching_documents(state,scope,query).is_empty()

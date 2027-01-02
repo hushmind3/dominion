@@ -1,4 +1,4 @@
-import {routeWithTools,type ConversationMode} from '../conversationRouting'
+import {assistantMode,routeWithTools} from '../conversationRouting'
 import {toolLabel,toolDescription} from '../toolPresentation'
 import {ChatMessageView} from '../components/chat/ChatMessageView'
 import {TeamWorkflowPanel} from '../components/TeamWorkflowPanel'
@@ -74,11 +74,11 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const [input,setInput,adoptNewSession]=useChatDraft(current);
  const [agentChoice,setAgentChoice]=useState<{scope?:string;id:string}>();
  const [override,setOverride]=useState<ModelOverride>();
- const interactionMode:ConversationMode='auto'
  const autoMode=true
  const sideChat=Boolean(current?.startsWith('side-'))
  const agentId=(!sideChat && agentChoice && agentChoice.scope===current ? agentChoice.id : selectedSession?.agentId || (!current && initialAgent)) || ''
  const agentMode=Boolean(agentId)
+ const interactionMode=assistantMode(agentId)
  useEffect(()=>{
   if(!active||!current)return
   const checkpoint=()=>{void apiFetch('/api/sessions/'+encodeURIComponent(current)+'/checkpoint',{method:'POST',keepalive:true}).catch(()=>{})}

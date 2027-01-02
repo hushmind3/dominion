@@ -228,12 +228,15 @@ impl TurnRequest {
         }
         // Lexical hints select schemas; they cannot revoke an automatic
         // request's capabilities. Unfamiliar wording is decided by the model.
-        let auto_mode = value["interactionMode"] == "auto";
+        let selected = value["agentId"].as_str().is_some_and(|id| !id.is_empty());
+        let auto_mode = value["interactionMode"] == "auto"
+            || (selected && value["interactionMode"] == "agent");
         let automatic_chat = auto_mode
             && (value["toolsEnabled"] == false || value["toolsExecutionEnabled"] == false
                 || context_engine::is_social_turn(&text));
         let direct_chat = value.get("directChat").and_then(Value::as_bool).unwrap_or(false)
-            || automatic_chat;
+            || (automatic_chat && !selected);
+        let allow_actions = !direct_chat && !automatic_chat;
         let string = |key: &str| {
             value
                 .get(key)
@@ -257,11 +260,11 @@ impl TurnRequest {
             auto_mode,
             provider_id: string("providerId"),
             model: string("model"),
-            tools_enabled: !direct_chat && value
+            tools_enabled: allow_actions && value
                 .get("toolsEnabled")
                 .and_then(|item| item.as_bool())
                 .unwrap_or(true),
-            tools_execution_enabled: !direct_chat && value
+            tools_execution_enabled: allow_actions && value
                 .get("toolsExecutionEnabled")
                 .and_then(|item| item.as_bool())
                 .unwrap_or(true),
@@ -279,7 +282,7 @@ impl TurnRequest {
                 None => None,
             },
             reasoning_language: string("reasoningLanguage"),
-            auto_learning: !direct_chat && value
+            auto_learning: allow_actions && value
                 .get("autoLearning")
                 .and_then(|item| item.as_bool())
                 .unwrap_or(false),
@@ -491,6 +494,21 @@ mod direct_chat_request_tests {
         })).is_err());
         let legacy=TurnRequest::from_value(&json!({"input":"레거시"})).unwrap();
         assert!(legacy.client_turn_id.is_none());
+    }
+
+    #[test]
+    fn a_tool_free_turn_keeps_the_selected_assistant_without_enabling_actions() {
+        for mode in ["agent", "auto"] {
+            for (input, tools) in [("안녕하세요", true), ("지난 목표는?", false)] {
+                let request = TurnRequest::from_value(&json!({
+                    "input":input, "agentId":"personal", "interactionMode":mode,
+                    "toolsEnabled":tools, "toolsExecutionEnabled":true, "autoLearning":true
+                })).unwrap();
+                assert_eq!(request.agent_id.as_deref(), Some("personal"));
+                assert!(!request.direct_chat && !request.tools_enabled);
+                assert!(!request.tools_execution_enabled && !request.auto_learning);
+            }
+        }
     }
 
     #[test]

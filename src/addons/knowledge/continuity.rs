@@ -125,13 +125,49 @@ fn subject(body: &str) -> Option<String> {
     }
 }
 
-pub(crate) fn merge(old: &str, entry: &str) -> Option<String> {
-    fn parts(line: &str) -> Option<(&str, &str)> {
-        let (head, body) = line.strip_prefix("- [")?.split_once("] ")?;
-        let (label, date) = head.rsplit_once(' ')?;
-        chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
-        Some((label, body))
+fn parts(line: &str) -> Option<(&str, &str)> {
+    let (head, body) = line.strip_prefix("- [")?.split_once("] ")?;
+    let (label, date) = head.rsplit_once(' ')?;
+    chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
+    Some((label, body))
+}
+
+/// Match the named topic, not incidental words in the stored answer.
+/// Return a character offset for the bounded model context.
+pub(crate) fn topic_offset(text: &str, query: &str) -> Option<usize> {
+    let query = query.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    let mut best = None;
+    let mut offset = 0;
+    for line in text.split_inclusive('\n') {
+        if let Some((_, body)) = parts(line) {
+            if let Some(key) = subject(body) {
+                let matched = query.match_indices(&key).any(|(start, _)| {
+                    let before = query[..start].chars().next_back();
+                    let after = query[start + key.len()..].chars().next();
+                    !before.is_some_and(char::is_alphanumeric)
+                        && !after.is_some_and(|c| c.is_ascii_alphanumeric())
+                });
+                if matched {
+                    best = best.max(Some((key.chars().count(), offset)));
+                }
+            }
+        }
+        offset += line.chars().count();
     }
+    best.map(|(_, start)| start)
+}
+
+#[test]
+fn named_recall_finds_the_latest_specific_topic_outside_the_tail() {
+    let line = "- [목표 2027-01-02] 서울 A 목표: 출시\n";
+    let prefix = format!("한글\n{line}이전\n");
+    let doc = format!("{prefix}{line}- [목표 2027-01-02] A 목표: 산책\n{}", "긴 문서".repeat(300));
+    assert_eq!(topic_offset(&doc, "서울  A 목표가 뭐야?"), Some(prefix.chars().count()));
+    assert_eq!(topic_offset(&doc, "BA 목표는?"), None);
+    assert_eq!(topic_offset(&doc, "서울 A 결정은?"), None);
+}
+
+pub(crate) fn merge(old: &str, entry: &str) -> Option<String> {
     let incoming = parts(entry);
     let key = incoming.and_then(|(_, body)| subject(body));
     let mut next = String::new();

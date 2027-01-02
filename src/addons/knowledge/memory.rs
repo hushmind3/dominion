@@ -619,14 +619,14 @@ pub fn context_block_with_manifest_at(
             }
         }
     }
-    context_block_from_records(&state.store, memories)
+    context_block_from_records(&state.store, memories, query)
 }
 
 #[cfg(test)]
 fn context_block_ranked(
     store: &Store, scope: &MemoryScope, query: &str, algorithm: &Value,
 ) -> (Option<String>, Vec<Value>) {
-    context_block_from_records(store, retrieve_ranked(store, scope, query, 6, algorithm))
+    context_block_from_records(store, retrieve_ranked(store, scope, query, 6, algorithm), query)
 }
 
 pub(crate) fn record_context_use(store: &Store, memories: &[Value]) {
@@ -650,7 +650,7 @@ pub(crate) fn record_context_use(store: &Store, memories: &[Value]) {
     }
 }
 
-fn context_block_from_records(store: &Store, memories: Vec<Value>)
+fn context_block_from_records(store: &Store, memories: Vec<Value>, query: &str)
     -> (Option<String>, Vec<Value>)
 {
     if memories.is_empty() {
@@ -667,7 +667,8 @@ fn context_block_from_records(store: &Store, memories: Vec<Value>)
             // source message arrays or verification envelopes every turn.
             let text=memory["text"].as_str().unwrap_or("");
             let offset=if memory["format"]=="markdown" && matches!(memory["path"].as_str(),Some("MEMORY.md"|"GOALS.md")) {
-                text.chars().count().saturating_sub(600)
+                let tail = text.chars().count().saturating_sub(600);
+                super::continuity::topic_offset(text, query).unwrap_or(tail).min(tail)
             }else{0};
             let mut row=json!({
                 "id":memory["id"],"type":memory["type"],
