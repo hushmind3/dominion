@@ -218,6 +218,26 @@ pub fn after_turn(state:&AppState, request:&crate::engine::chat::TurnRequest, se
         "throughMessageId":user["id"],"path":binding,"executionId":execution,"cancellationGeneration":state.cancellation_generation(session)
     }));
 }
+/// Persists a compacted conversation summary into the owner's long-term
+/// MEMORY document so the next session/assistant continues with the same
+/// context instead of losing it when old messages are compressed.
+pub fn remember_compaction(state:&AppState,session:&str,agent:Option<&str>,summary:&str)->bool {
+    let text=summary.trim();
+    if text.chars().count()<8 || memory::contains_secret(text) { return false; }
+    let scope=MemoryScope::for_session(&state.store,session,agent);
+    if scope.partition_key!="local" { return false; }
+    let line:String=text.lines().take(3).collect::<Vec<_>>().join(" ").chars().take(600).collect();
+    if line.trim().is_empty() { return false; }
+    let entry=format!("- [대화 요약 {}] {}",chrono::Utc::now().format("%Y-%m-%d"),line.trim());
+    let Ok(read)=operate(state,&scope,&json!({"action":"read","path":"MEMORY.md"}),false) else { return false; };
+    let old=read["text"].as_str().unwrap_or("");
+    if old.lines().any(|l|l.trim()==entry) { return false; }
+    let next=if old.trim().is_empty(){format!("# MEMORY\n\n{entry}")}else{format!("{}\n{entry}",old.trim_end())};
+    let next:String=next.chars().take(11000).collect();
+    let revision=read["revision"].as_u64().unwrap_or(0);
+    operate(state,&scope,&json!({"action":"write","path":"MEMORY.md","text":next,"expectedRevision":revision}),false).is_ok()
+}
+
 pub async fn refine(state:&AppState,input:&Value)->Result<Value,String> {
     let scope=document_scope(state,input)?;
     let generation=input["cancellationGeneration"].as_u64().unwrap_or_else(||state.cancellation_generation(&scope.session_id));
