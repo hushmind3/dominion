@@ -10,6 +10,8 @@ import {admin} from '../utils/admin'
 type PairCode={code:string;exp:number;payload:{v:number;url:string;code:string;exp:number;name:string}}
 type Pending={request_id:string;device_id:string;device_name:string;requested_at:number}
 type Device={device_id:string;device_name:string;created_at:number;last_seen_at:number|null;revoked_at:number|null}
+type KeySyncStatus={enabled:boolean;recoveryKey?:string;itemCount?:number;updatedAt?:string}
+type RelayStatus={enabled:boolean;url?:string;room?:string;secret?:string}
 
 function stamp(seconds?:number|null){
  if(typeof seconds!=='number'||!Number.isFinite(seconds)||seconds<=0)return '—'
@@ -29,6 +31,12 @@ export function PairingPage(){
  const [deviceName,setDeviceName]=useState('')
  const [issuedToken,setIssuedToken]=useState('')
  const [copied,setCopied]=useState(false)
+ const [keySync,setKeySync]=useState<KeySyncStatus|null>(null)
+ const [keySyncBusy,setKeySyncBusy]=useState(false)
+ const [keyCopied,setKeyCopied]=useState(false)
+ const [relay,setRelay]=useState<RelayStatus|null>(null)
+ const [relayUrl,setRelayUrl]=useState('')
+ const [relayBusy,setRelayBusy]=useState(false)
 
  async function refreshLists(){
   try{
@@ -44,6 +52,52 @@ export function PairingPage(){
    setError(en?'The PC pairing service is not reachable. Keep the desktop engine running.':'PC 연결 관리 서비스에 연결하지 못했습니다. 데스크톱 엔진이 실행 중인지 확인하세요.')
   }finally{setLoaded(true)}
  }
+
+ async function refreshRelay(){
+  try{
+   const result=await admin<RelayStatus>('/api/settings/relay')
+   setRelay(result)
+   setRelayUrl(previous=>previous||result.url||'')
+  }catch{setRelay(null)}
+ }
+
+ async function applyRelay(enabled:boolean){
+  if(relayBusy)return
+  setRelayBusy(true);setError('');setMessage('')
+  try{
+   const result=await admin<RelayStatus>('/api/settings/relay',enabled?{enabled:true,url:relayUrl.trim()}:{enabled:false})
+   setRelay(result)
+   setMessage(enabled
+    ? (en?'Self-hosted relay is on. The phone receives this relay setting on its next direct connection to this PC.':'자체 릴레이를 켰습니다. 휴대폰이 이 PC에 직접 연결될 때 릴레이 설정이 자동으로 저장됩니다.')
+    : (en?'Self-hosted relay is off.':'자체 릴레이를 껐습니다.'))
+  }catch{
+   setError(en?'Could not change the relay. Check the relay address (http(s)://host[:port]).':'릴레이 설정을 바꾸지 못했습니다. 주소(http(s)://호스트[:포트])를 확인하세요.')
+  }finally{setRelayBusy(false)}
+ }
+
+ async function refreshKeySync(){
+  try{setKeySync(await admin<KeySyncStatus>('/api/settings/key-sync'))}
+  catch{setKeySync(null)}
+ }
+
+ async function toggleKeySync(enabled:boolean){
+  if(keySyncBusy)return
+  setKeySyncBusy(true);setError('');setMessage('');setKeyCopied(false)
+  try{
+   const result=await admin<KeySyncStatus>('/api/settings/key-sync',{enabled})
+   setKeySync(result)
+   setMessage(enabled
+    ? (en?'Encrypted key sync is on. Enter this recovery key on your phone once.':'암호화 키 동기화를 켰습니다. 복구 키를 휴대폰에 한 번 입력하세요.')
+    : (en?'Encrypted key sync is off and the stored ciphertext was removed.':'암호화 키 동기화를 끄고 저장된 암호문을 삭제했습니다.'))
+  }catch{
+   setError(en?'Could not change encrypted key sync.':'암호화 키 동기화 설정을 바꾸지 못했습니다.')
+  }finally{setKeySyncBusy(false)}
+ }
+
+ useEffect(()=>{
+  void refreshKeySync()
+  void refreshRelay()
+ },[])
 
  useEffect(()=>{
   void refreshLists()
@@ -227,6 +281,56 @@ export function PairingPage(){
     </details>
    </div>
   </div>
+  <Panel className="mt-4 min-w-0 p-5" data-relay-settings>
+   <Subheading title={en?'Self-hosted relay':'자체 호스팅 릴레이'} extra={<Link2 size={19} className="text-muted"/>}/>
+   <p className="mb-3 text-ui-tiny leading-5 text-muted">
+    {en?'Optional: run `dominion relay --port 8787` on any server both your PC and phone can reach (a VPS, home server, or VPN address). The PC connects outbound to the relay, so no inbound port is opened here. The relay only forwards opaque requests and stores nothing on disk.':'선택 사항: PC와 휴대폰이 모두 닿는 서버(VPS·집 서버·VPN 주소)에서 `dominion relay --port 8787`을 실행하세요. PC는 릴레이로만 나가는 연결을 맺으므로 이 PC에 인바운드 포트를 열 필요가 없습니다. 릴레이는 요청을 전달만 하고 디스크에 아무것도 저장하지 않습니다.'}
+   </p>
+   {relay?.enabled
+    ? <div className="space-y-2">
+       <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+         <strong className="block break-all text-ui-sm text-ink">{relay.url}</strong>
+         <small className="text-ui-tiny text-muted">{en?'Relay room ':'릴레이 방 '}{relay.room}</small>
+        </div>
+        <Button type="button" variant="ghost" disabled={relayBusy} onClick={()=>void applyRelay(false)}>{en?'Turn off':'끄기'}</Button>
+       </div>
+       <small className="block text-ui-tiny text-muted">{en?'The phone stores this relay automatically the next time it reaches this PC directly (same Wi-Fi or Tailscale).':'휴대폰이 이 PC에 직접 연결(같은 Wi-Fi 또는 Tailscale)될 때 이 릴레이 설정을 자동으로 저장합니다.'}</small>
+      </div>
+    : <div className="flex flex-wrap items-end gap-2">
+       <label className="min-w-[220px] flex-1">
+        <span className="mb-1 block text-ui-tiny font-semibold text-ink-soft">{en?'Relay address':'릴레이 주소'}</span>
+        <TextInput value={relayUrl} maxLength={200} onChange={event=>setRelayUrl(event.target.value)} placeholder="https://relay.example.com"/>
+       </label>
+       <Button type="button" variant="secondary" disabled={relayBusy||!relayUrl.trim()} onClick={()=>void applyRelay(true)}>{en?'Turn on relay':'릴레이 켜기'}</Button>
+      </div>}
+  </Panel>
+  <Panel className="mt-4 min-w-0 p-5" data-key-sync>
+   <Subheading title={en?'Encrypted API key sync':'API 키 암호화 동기화'} extra={<ShieldCheck size={19} className="text-muted"/>}/>
+   <p className="mb-3 text-ui-tiny leading-5 text-muted">
+    {en?'Optionally seals this PC’s AI provider API keys with a random recovery key shown only here and stores only ciphertext for your paired phone. Enter the recovery key once in the phone’s Settings → Encrypted API key sync. Keys are never sent to any cloud.':'이 PC의 AI 서비스 API 키를 여기에서만 표시되는 무작위 복구 키로 암호화해, 페어링된 휴대폰이 가져갈 수 있게 합니다. PC에는 암호문만 저장되며 휴대폰 설정 → API 키 암호화 동기화에서 복구 키를 한 번 입력하세요. 키는 어떤 클라우드로도 전송되지 않습니다.'}
+   </p>
+   {keySync?.enabled
+    ? <div className="space-y-3">
+       <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+        <p className="mb-2 text-ui-tiny font-semibold text-amber-900">{en?'Recovery key — enter once on your phone':'복구 키 — 휴대폰에 한 번 입력하세요'}</p>
+        <div className="flex flex-wrap items-center gap-2">
+         <code className="min-w-0 flex-1 break-all rounded-lg bg-white px-2 py-1.5 text-ui-micro text-ink" data-key-sync-recovery>{keySync.recoveryKey}</code>
+         <Button type="button" variant="secondary" size="sm" onClick={()=>{const value=keySync.recoveryKey||'';void copyText(value).then(ok=>{if(ok){setKeyCopied(true);window.setTimeout(()=>setKeyCopied(false),1600)}})}}>
+          {keyCopied?<Check size={13}/>:<Copy size={13}/>} {keyCopied?(en?'Copied':'복사됨'):(en?'Copy':'복사')}
+         </Button>
+        </div>
+       </div>
+       <div className="flex flex-wrap items-center justify-between gap-2">
+        <small className="text-ui-tiny text-muted">{en?'Encrypted keys: ':'암호화된 키 '}{keySync.itemCount??0}</small>
+        <Button type="button" variant="ghost" disabled={keySyncBusy} onClick={()=>void toggleKeySync(false)}>{en?'Turn off and delete':'끄기 및 삭제'}</Button>
+       </div>
+      </div>
+    : <div className="flex flex-wrap items-center justify-between gap-3">
+       <small className="text-ui-tiny text-muted">{en?'Off · no ciphertext stored':'꺼짐 · 저장된 암호문 없음'}</small>
+       <Button type="button" variant="primary" disabled={keySyncBusy} onClick={()=>void toggleKeySync(true)}><ShieldCheck size={15}/> {en?'Turn on key sync':'키 동기화 켜기'}</Button>
+      </div>}
+  </Panel>
   {!loaded&&<p role="status" className="mt-3 text-ui-tiny text-muted">{en?'Checking devices…':'기기 목록을 확인하는 중…'}</p>}
  </div>
 }

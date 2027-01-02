@@ -45,9 +45,12 @@ fn base_sources(state: &AppState) -> [(String, Option<String>); 5] {
         (!text.is_empty()).then_some(text)
     };
     [
+        // PC instructions are always authoritative, including when cleared to
+        // empty: clearing the owner persona must propagate to phones instead
+        // of leaving the last non-empty instruction on the device.
         (
             "soul".into(),
-            nonempty(settings["instructions"].as_str().unwrap_or("").to_string()),
+            Some(settings["instructions"].as_str().unwrap_or("").trim().to_string()),
         ),
         ("user".into(), nonempty(crate::api::engine_chat::paired_user_doc(state))),
         ("memory".into(), nonempty(crate::api::engine_chat::paired_memory_doc(state))),
@@ -282,6 +285,7 @@ pub async fn sync(
             "lamport": lamport,
             "ops": ops,
             "docs": documents(&state),
+            "relay": crate::api::relay::client_config(&state),
         }),
     )
 }
@@ -344,6 +348,25 @@ mod tests {
         // PC source changes -> new PC op wins over the phone edit.
         state.store.put(crate::kinds::infrastructure::ASSISTANT_SETTINGS, &json!({"id":"global","enabled":true,"instructions":"PC v2"})).unwrap();
         assert_eq!(reconcile(&state)["soul"], "PC v2");
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn clearing_pc_soul_propagates_empty_head_over_phone_value() {
+        let (state, dir) = state();
+        state.store.put(crate::kinds::infrastructure::ASSISTANT_SETTINGS, &json!({"id":"global","enabled":true,"instructions":"PC persona"})).unwrap();
+        assert_eq!(reconcile(&state)["soul"], "PC persona");
+        assert_eq!(effective_documents(&state)["soul"], "PC persona");
+        state.store.put(crate::kinds::infrastructure::ASSISTANT_SETTINGS, &json!({"id":"global","enabled":true,"instructions":""})).unwrap();
+        assert_eq!(reconcile(&state)["soul"], "");
+        let head = state.store.get(crate::kinds::sync::SYNC_DOC, "soul").unwrap();
+        assert_eq!(head["value"], "");
+        assert_eq!(head["deviceId"], "pc");
+        // A phone edit made before the clear still loses to the newer PC op.
+        let lamport = head["lamport"].as_u64().unwrap();
+        assert!(!merge_incoming(&state, "phone-a", &op("soul", "stale phone soul", lamport - 1, "op-stale")));
+        assert_eq!(reconcile(&state)["soul"], "");
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
     }

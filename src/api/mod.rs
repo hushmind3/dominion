@@ -46,6 +46,8 @@ pub mod mobile;
 pub mod engine_pair;
 pub mod engine_chat;
 pub mod paired_sync;
+pub mod key_sync;
+pub mod relay;
 pub mod discovery;
 pub mod peer_sync;
 pub mod dev;
@@ -94,6 +96,14 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/settings/assistant",
             get(settings::assistant_settings).post(settings::save_assistant_settings),
+        )
+        .route(
+            "/api/settings/key-sync",
+            get(crate::api::key_sync::settings_status).post(crate::api::key_sync::settings_set),
+        )
+        .route(
+            "/api/settings/relay",
+            get(crate::api::relay::settings_get).post(crate::api::relay::settings_set),
         )
         .route(
             "/api/settings/site-logins",
@@ -192,6 +202,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/identity", get(engine_chat::paired_identity))
         .route("/v1/pc/sync", post(crate::api::paired_sync::sync))
         .route("/v1/pc/memories/sync", post(crate::api::paired_sync::memory_sync))
+        .route("/v1/pc/keys/sync", post(crate::api::key_sync::sync))
         .route("/v1/pc/conversations", get(engine_chat::paired_conversations))
         .route(
             "/v1/pc/conversations/:id/messages",
@@ -639,7 +650,7 @@ pub(crate) fn is_engine_public_path(path: &str) -> bool {
     matches!(
         path,
         "/api/health" | "/api/pair/start" | "/api/pair/status" | "/api/pair/revoke"
-            | "/v1/chat/completions" | "/v1/identity" | "/v1/pc/sync" | "/v1/pc/memories/sync" | "/v1/pc/conversations"
+            | "/v1/chat/completions" | "/v1/identity" | "/v1/pc/sync" | "/v1/pc/memories/sync" | "/v1/pc/keys/sync" | "/v1/pc/conversations"
             | "/api/peer/pair/start" | "/api/peer/pair/status"
             | "/api/peer/sync" | "/api/peer/unlink"
     ) || path.starts_with("/v1/pc/conversations/")

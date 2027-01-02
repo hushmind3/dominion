@@ -6,6 +6,34 @@ use crate::{
 use std::future::IntoFuture;
 
 pub async fn run(args: Vec<String>) -> Result<(), String> {
+    if args.first().map(String::as_str) == Some("relay") {
+        let mut host = std::env::var("DOMINION_RELAY_HOST").unwrap_or_else(|_| "0.0.0.0".to_string());
+        let mut port: u16 = std::env::var("DOMINION_RELAY_PORT")
+            .ok()
+            .and_then(|value| value.trim().parse().ok())
+            .unwrap_or(8787);
+        let mut index = 1;
+        while index < args.len() {
+            match args[index].as_str() {
+                "--port" => {
+                    port = args
+                        .get(index + 1)
+                        .and_then(|value| value.parse().ok())
+                        .ok_or("relay --port requires a port number")?;
+                    index += 2;
+                }
+                "--host" => {
+                    host = args
+                        .get(index + 1)
+                        .cloned()
+                        .ok_or("relay --host requires an address")?;
+                    index += 2;
+                }
+                other => return Err(format!("unknown relay option: {other}")),
+            }
+        }
+        return crate::api::relay::run_relay(&host, port).await;
+    }
     if platform::handle_control(&args)? {
         return Ok(());
     }
@@ -18,7 +46,12 @@ pub async fn run(args: Vec<String>) -> Result<(), String> {
     .await
 }
 async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Result<(), String> {
-    let listener = match tokio::net::TcpListener::bind(("0.0.0.0", config.port)).await {
+    let bind_host = std::env::var("DOMINION_BIND")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "0.0.0.0".to_string());
+    let listener = match tokio::net::TcpListener::bind((bind_host.as_str(), config.port)).await {
         Ok(listener) => listener,
         Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
             println!("DOMINION already running on port {}", config.port);
@@ -27,7 +60,7 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
             }
             return Ok(());
         }
-        Err(error) => return Err(format!("cannot bind 0.0.0.0:{}: {error}", config.port)),
+        Err(error) => return Err(format!("cannot bind {bind_host}:{}: {error}", config.port)),
     };
     config.port = listener
         .local_addr()
@@ -80,6 +113,9 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
     // Account-scoped cloud sync and the local model relay run beside the
     // engine; both are inactive until the user signs in to DOMINION Cloud.
     api::cloud_link::start(state.clone());
+    // Self-hosted relay client: polls the configured relay for paired phone
+    // traffic. Inactive until the owner enables a relay in settings.
+    api::relay::start_client(state.clone(), config.port);
     // Cloud-free PC-to-PC discovery, linking and snapshot sync on the local
     // network. Inactive until the user links another PC on this Wi-Fi.
     api::peer_sync::start(state.clone());

@@ -746,6 +746,7 @@ pub async fn paired_identity(State(state): State<AppState>, headers: HeaderMap) 
             "skills": skills,
             "docs": docs,
             "updatedAt": updated_at,
+            "relay": crate::api::relay::client_config(&state),
         }),
     )
 }

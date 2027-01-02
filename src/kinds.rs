@@ -180,6 +180,9 @@ pub mod sync {
     pub const SYNC_DOC: &str = "paired_sync_doc";
     pub const SYNC_MEMORY: &str = "paired_sync_memory";
     pub const SYNC_MEMORY_META: &str = "paired_sync_memory_meta";
+    pub const SYNC_KEY: &str = "paired_sync_key";
+    pub const SYNC_KEY_META: &str = "paired_sync_key_meta";
+    pub const RELAY_CONFIG: &str = "engine_relay_config";
 }
 
 pub mod infrastructure {
