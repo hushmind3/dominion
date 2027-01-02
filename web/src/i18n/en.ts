@@ -8,6 +8,7 @@ const en: Record<LocaleKey, string> = {
   'nav.chat': 'Chat',
   'nav.rooms': 'Group rooms',
   'nav.pairing': 'Phone connection',
+  'nav.peers': 'PC link',
   'nav.models': 'Models',
   'nav.agents': 'Agents',
   'nav.connections': 'Connections',

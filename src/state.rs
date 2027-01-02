@@ -47,10 +47,13 @@ pub struct AppState {
     pub engine_pair: Arc<crate::api::engine_pair::EnginePairState>,
     /// Loopback-only admin listener port (0 while unbound).
     pub admin_port: Arc<std::sync::atomic::AtomicU16>,
+    /// Cloud-free PC-to-PC link and sync state (`_dominion-peer._tcp`).
+    pub peer_sync: Arc<crate::api::peer_sync::PeerSyncState>,
 }
 
 impl AppState {
     pub fn new(config: Config, store: Store, vault: Vault) -> Self {
+        let peer_sync = Arc::new(crate::api::peer_sync::PeerSyncState::new(&config.data_dir));
         let bus = Bus::new(store.clone());
         let instance_id = std::env::var("DOMINION_ENGINE_INSTANCE")
             .ok()
@@ -78,6 +81,7 @@ impl AppState {
             managed_apps: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
             engine_pair: Arc::new(crate::api::engine_pair::EnginePairState::default()),
             admin_port: Arc::new(std::sync::atomic::AtomicU16::new(0)),
+            peer_sync,
         }
     }
 

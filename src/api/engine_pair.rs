@@ -430,6 +430,11 @@ pub async fn pair_status(
             // Single delivery: forget the request and the plaintext token as
             // soon as the body is built.
             inner.requests.remove(request_id);
+            #[cfg(not(test))]
+            {
+                drop(inner);
+                clear_pairing_advertisement();
+            }
             json_response(
                 StatusCode::OK,
                 json!({"status": "approved", "device_token": token}),
@@ -454,7 +459,7 @@ pub async fn pair_revoke(State(state): State<AppState>, headers: HeaderMap) -> R
 
 // ------------------------------------------------------------- admin routes
 
-async fn resolve_serve_origin(state: &AppState) -> Result<String, String> {
+pub(crate) async fn resolve_serve_origin(state: &AppState) -> Result<String, String> {
     #[cfg(test)]
     if let Some(origin) = state.engine_pair.serve_origin_override.lock().unwrap().clone() {
         return validate_serve_origin(&origin);
@@ -653,6 +658,38 @@ pub fn validate_serve_origin(raw: &str) -> Result<String, String> {
     Ok(format!("https://{host}"))
 }
 
+/// Local-only mDNS advertisement (`_dominion._tcp`) so a phone on the same
+/// Wi-Fi can find this PC and pair without typing an address or scanning QR.
+static PAIR_ADVERTISEMENT: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+fn advertise_pairing(port: u16, name: &str, code: &str, exp: i64) {
+    let suffix: String = sha256_hex(code).chars().take(8).collect();
+    let label = format!("dominion-{suffix}");
+    let props = vec![
+        ("v", "1".to_string()),
+        ("name", name.to_string()),
+        ("code", code.to_string()),
+        ("exp", exp.to_string()),
+    ];
+    let mut guard = PAIR_ADVERTISEMENT.lock().unwrap();
+    if let Some(previous) = guard.take() {
+        crate::api::discovery::unregister(&previous);
+    }
+    *guard = crate::api::discovery::register(
+        crate::api::discovery::PAIR_SERVICE,
+        &label,
+        &label,
+        port,
+        &props,
+    );
+}
+
+fn clear_pairing_advertisement() {
+    if let Some(previous) = PAIR_ADVERTISEMENT.lock().unwrap().take() {
+        crate::api::discovery::unregister(&previous);
+    }
+}
+
 /// `POST /api/pair/code` — issues a new one-time setup code/QR payload.
 pub async fn admin_pair_code(State(state): State<AppState>, Json(_body): Json<Value>) -> Response {
     if pairing_disabled() {
@@ -665,6 +702,8 @@ pub async fn admin_pair_code(State(state): State<AppState>, Json(_body): Json<Va
     let code = random_token(PAIR_TOKEN_PREFIX);
     let exp = now_secs() + PAIR_CODE_TTL_SECONDS;
     let name = public_name();
+    #[cfg(not(test))]
+    advertise_pairing(state.config.port, &name, &code, exp);
     {
         let mut inner = state.engine_pair.inner.lock().unwrap();
         inner.code = Some(ActiveCode {
@@ -766,6 +805,8 @@ pub async fn admin_approve(State(state): State<AppState>, Json(body): Json<Value
         if let Some(request) = inner.requests.get_mut(request_id) {
             request.status = PairStatus::Denied;
         }
+        #[cfg(not(test))]
+        clear_pairing_advertisement();
         return json_response(
             StatusCode::OK,
             json!({"status": "denied", "device_id": device_id}),
@@ -780,6 +821,8 @@ pub async fn admin_approve(State(state): State<AppState>, Json(body): Json<Value
         request.issued_token = Some(token);
         request.token_delivered = false;
     }
+    #[cfg(not(test))]
+    clear_pairing_advertisement();
     json_response(
         StatusCode::OK,
         json!({"status": "approved", "device_id": device_id}),
@@ -890,6 +933,13 @@ pub fn admin_router(state: AppState, admin_port: u16) -> Router {
             "/api/engine/devices/:device_id/revoke",
             post(admin_revoke_device),
         )
+        // PC-to-PC linking/sync management (loopback admin only).
+        .route("/api/peer/status", get(crate::api::peer_sync::admin_status))
+        .route("/api/peer/link", post(crate::api::peer_sync::admin_link))
+        .route("/api/peer/approve", post(crate::api::peer_sync::admin_approve))
+        .route("/api/peer/cancel", post(crate::api::peer_sync::admin_cancel))
+        .route("/api/peer/sync", post(crate::api::peer_sync::admin_sync))
+        .route("/api/peer/unlink", post(crate::api::peer_sync::admin_unlink))
         .layer(axum::extract::DefaultBodyLimit::max(16 * 1024))
         .layer(middleware::from_fn_with_state(
             (main_port, admin_port),

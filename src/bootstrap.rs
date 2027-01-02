@@ -18,7 +18,7 @@ pub async fn run(args: Vec<String>) -> Result<(), String> {
     .await
 }
 async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Result<(), String> {
-    let listener = match tokio::net::TcpListener::bind(("127.0.0.1", config.port)).await {
+    let listener = match tokio::net::TcpListener::bind(("0.0.0.0", config.port)).await {
         Ok(listener) => listener,
         Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
             println!("DOMINION already running on port {}", config.port);
@@ -27,7 +27,7 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
             }
             return Ok(());
         }
-        Err(error) => return Err(format!("cannot bind 127.0.0.1:{}: {error}", config.port)),
+        Err(error) => return Err(format!("cannot bind 0.0.0.0:{}: {error}", config.port)),
     };
     config.port = listener
         .local_addr()
@@ -80,6 +80,9 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
     // Account-scoped cloud sync and the local model relay run beside the
     // engine; both are inactive until the user signs in to DOMINION Cloud.
     api::cloud_link::start(state.clone());
+    // Cloud-free PC-to-PC discovery, linking and snapshot sync on the local
+    // network. Inactive until the user links another PC on this Wi-Fi.
+    api::peer_sync::start(state.clone());
     engine::jobs::start(state.clone());
     engine::assistant::start_scheduler(state.clone());
     engine::maintenance::start(state.clone());
@@ -122,7 +125,8 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
     if admin_bound.is_none() {
         eprintln!("DOMINION admin listener unavailable starting at 127.0.0.1:{preferred_admin_port}: {last_admin_error}");
     }
-    let app = api::router(state.clone());
+    let app = api::router(state.clone())
+        .into_make_service_with_connect_info::<std::net::SocketAddr>();
     // Keep the engine's own "listening on" line first: launchers and tests
     // discover the public engine origin from the first match.
     println!(
@@ -150,11 +154,15 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
     };
     api::extension_process::stop_all(&state).await;
     let _ = plugin_host::stop(&state).await;
+    api::discovery::shutdown();
     result
 }
 async fn serve_until_parent_disconnect(
     input_listener: tokio::net::TcpListener,
-    app: axum::Router,
+    app: axum::extract::connect_info::IntoMakeServiceWithConnectInfo<
+        axum::Router,
+        std::net::SocketAddr,
+    >,
     mut parent: impl tokio::io::AsyncRead + Unpin,
 ) -> Result<(), String> {
     use tokio::io::AsyncReadExt;
@@ -181,7 +189,7 @@ mod tests {
     use serde_json::json;
     #[tokio::test]
     async fn duplicate_start_does_not_modify_the_running_engines_database() {
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        let listener = tokio::net::TcpListener::bind(("0.0.0.0", 0))
             .await
             .unwrap();
         let root =
@@ -217,7 +225,11 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         let app=axum::Router::new().route("/events",get(||async {Sse::new(async_stream::stream! {yield Ok::<_,std::convert::Infallible>(Event::default().data("ready"));std::future::pending::<()>().await;})}));
         let (writer, reader) = tokio::io::duplex(64);
-        let server = tokio::spawn(serve_until_parent_disconnect(listener, app, reader));
+        let server = tokio::spawn(serve_until_parent_disconnect(
+            listener,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            reader,
+        ));
         let response = reqwest::Client::new()
             .get(format!("http://127.0.0.1:{port}/events"))
             .send()

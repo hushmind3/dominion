@@ -507,6 +507,11 @@ async fn relay_once(state: &AppState, client: &reqwest::Client, session: &str, l
 }
 
 fn snapshot(state: &AppState, link: &LinkState) -> (Value, bool) {
+    sync_document(state, &link.device_id, &link.device_name)
+}
+
+/// Builds the conflict-safe snapshot shared by Cloud sync and PC-to-PC sync.
+pub(crate) fn sync_document(state: &AppState, device_id: &str, device_name: &str) -> (Value, bool) {
     let mut records = serde_json::Map::new();
     for kind in SYNC_KINDS {
         records.insert(kind.to_string(), Value::Array(state.store.all(kind)));
@@ -518,8 +523,8 @@ fn snapshot(state: &AppState, link: &LinkState) -> (Value, bool) {
     let mut document = json!({
         "format": 1,
         "taken_at": now(),
-        "device_id": link.device_id,
-        "device_name": link.device_name,
+        "device_id": device_id,
+        "device_name": device_name,
         "records": records,
         "messages": messages,
         "truncated": truncated,
@@ -541,7 +546,7 @@ fn snapshot(state: &AppState, link: &LinkState) -> (Value, bool) {
     (document, truncated)
 }
 
-fn digest(document: &Value) -> String {
+pub(crate) fn digest(document: &Value) -> String {
     let mut copy = document.clone();
     if let Value::Object(ref mut map) = copy {
         map.remove("taken_at");
@@ -550,7 +555,7 @@ fn digest(document: &Value) -> String {
     format!("{:x}", Sha256::digest(copy.to_string().as_bytes()))
 }
 
-fn apply_remote(state: &AppState, payload: &Value) -> (usize, usize) {
+pub(crate) fn apply_remote(state: &AppState, payload: &Value) -> (usize, usize) {
     let mut records = 0;
     let mut messages = 0;
     if let Some(kinds) = payload["records"].as_object() {

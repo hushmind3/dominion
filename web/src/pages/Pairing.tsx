@@ -5,41 +5,11 @@ import {Button,TextInput} from '../components/Primitives'
 import {Empty,Headline,Notice,Panel,Subheading} from '../components/UI'
 import {useLocale} from '../i18n'
 import {copyText} from '../utils/clipboard'
-
-// The pairing/admin listener is loopback-only on the default port and is
-// never exposed through Tailscale Serve. The web UI (4317) calls it directly.
-let adminOrigin='http://127.0.0.1:4318'
-let adminOriginResolved=false
-
-async function resolveAdminOrigin(){
- if(adminOriginResolved)return
- try{
-  const response=await fetch('/api/health',{cache:'no-store',signal:AbortSignal.timeout(4000)})
-  const info=await response.json()
-  if(Number.isInteger(info?.adminPort)&&info.adminPort>0&&info.adminPort<65536){
-   adminOrigin=`http://127.0.0.1:${info.adminPort}`
-  }
-  adminOriginResolved=true
- }catch{/* keep the default and retry on the next request */}
-}
+import {admin} from '../utils/admin'
 
 type PairCode={code:string;exp:number;payload:{v:number;url:string;code:string;exp:number;name:string}}
 type Pending={request_id:string;device_id:string;device_name:string;requested_at:number}
 type Device={device_id:string;device_name:string;created_at:number;last_seen_at:number|null;revoked_at:number|null}
-
-async function admin<T>(path:string,body?:unknown):Promise<T>{
- await resolveAdminOrigin()
- const response=await fetch(adminOrigin+path,{
-  method:body===undefined?'GET':'POST',
-  headers:body===undefined?undefined:{'Content-Type':'application/json'},
-  body:body===undefined?undefined:JSON.stringify(body),
-  cache:'no-store',
-  signal:AbortSignal.timeout(8000)
- })
- const value=await response.json().catch(()=>({}))
- if(!response.ok)throw new Error(typeof value?.error==='string'?value.error:'admin_unavailable')
- return value as T
-}
 
 function stamp(seconds?:number|null){
  if(typeof seconds!=='number'||!Number.isFinite(seconds)||seconds<=0)return '—'
@@ -173,7 +143,7 @@ export function PairingPage(){
    <Panel className="min-w-0 p-5" data-pairing-code>
     <Subheading title={en?'Step 1 · Pairing QR':'1단계 · 연결 QR'} extra={<Smartphone size={19} className="text-muted"/>}/>
     <p className="mb-3 text-ui-tiny leading-5 text-muted">
-     {en?'The code is single-use, expires in 5 minutes, and never contains a device token.':'코드는 1회용이며 5분 뒤 만료됩니다. QR에는 기기 토큰이 들어가지 않습니다.'}
+     {en?'The code is single-use, expires in 5 minutes, and never contains a device token. A phone on the same Wi-Fi can also find this PC automatically without scanning the QR.':'코드는 1회용이며 5분 뒤 만료됩니다. QR에는 기기 토큰이 들어가지 않습니다. 같은 Wi-Fi의 휴대폰은 QR 없이도 이 PC를 자동으로 찾습니다.'}
     </p>
     {code&&qr
      ? <div className="flex flex-col items-center gap-3">

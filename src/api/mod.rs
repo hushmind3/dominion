@@ -45,6 +45,8 @@ pub mod compat;
 pub mod mobile;
 pub mod engine_pair;
 pub mod engine_chat;
+pub mod discovery;
+pub mod peer_sync;
 pub mod dev;
 pub mod gateways;
 pub mod models;
@@ -186,6 +188,11 @@ pub fn router(state: AppState) -> Router {
                 .layer(axum::extract::DefaultBodyLimit::max(10 * 1024 * 1024)),
         )
         .route("/v1/identity", get(engine_chat::paired_identity))
+        // Cloud-free PC-to-PC linking and sync on the local network.
+        .route("/api/peer/pair/start", post(peer_sync::pair_start))
+        .route("/api/peer/pair/status", get(peer_sync::pair_status))
+        .route("/api/peer/sync", post(peer_sync::sync))
+        .route("/api/peer/unlink", post(peer_sync::unlink))
         .route("/api/notebook", post(crate::addons::notebook::api))
         .route("/api/knowledge/skills", post(crate::addons::skill_authoring::api))
         // Pickle-compatible mobile surface (hushmind3/A-4).
@@ -620,6 +627,8 @@ pub(crate) fn is_engine_public_path(path: &str) -> bool {
         path,
         "/api/health" | "/api/pair/start" | "/api/pair/status" | "/api/pair/revoke"
             | "/v1/chat/completions" | "/v1/identity"
+            | "/api/peer/pair/start" | "/api/peer/pair/status"
+            | "/api/peer/sync" | "/api/peer/unlink"
     )
 }
 /// Pairing/admin namespaces must fall through to the router's 404 on the
@@ -629,6 +638,16 @@ pub(crate) fn is_engine_untrusted_host_route(path: &str) -> bool {
     is_engine_public_path(path)
         || path.starts_with("/api/pair/")
         || path.starts_with("/api/engine/")
+        || path.starts_with("/api/peer/")
+}
+/// Owner authority is loopback-only. The public listener binds all interfaces
+/// for same-Wi-Fi pairing/peer sync, so a remote client could otherwise forge a
+/// `Host: 127.0.0.1` header and pass the browser DNS-rebinding check.
+fn is_local_owner_peer(address: Option<std::net::SocketAddr>) -> bool {
+    match address {
+        Some(address) => address.ip().is_loopback(),
+        None => cfg!(test),
+    }
 }
 async fn guard_owner_host(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let path=request.uri().path();
@@ -648,7 +667,15 @@ async fn guard_owner_host(State(state): State<AppState>, request: Request, next:
     // In-process Router::oneshot unit tests omit the Host header entirely.
     // Network binaries are compiled without cfg(test) and reject that case.
     let internal_test_request=cfg!(test) && host.is_none();
-    if local || internal_test_request {
+    // The listener binds all interfaces so phones/PCs on the same Wi-Fi can
+    // reach the engine/peer routes. Owner routes stay loopback-only: a remote
+    // client can forge `Host: 127.0.0.1`, so the peer address must also be local.
+    let peer = request
+        .extensions()
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map(|info| info.0);
+    let peer_local = is_local_owner_peer(peer);
+    if (local && peer_local) || internal_test_request {
         return next.run(request).await;
     }
     // Explicitly authenticated reverse-proxied owner control is permitted.
@@ -739,6 +766,17 @@ mod remote_worker_route_tests{
             "[::1]:4317","127.0.0.1:4317.evil"] {
             assert!(!is_local_owner_host(rejected,4317),"{rejected}");
         }
+    }
+    #[test]
+    fn owner_routes_require_a_loopback_peer_not_only_a_localhost_host_header(){
+        assert!(is_local_owner_peer(Some("127.0.0.1:54000".parse().unwrap())));
+        assert!(is_local_owner_peer(Some("[::1]:54000".parse().unwrap())));
+        assert!(!is_local_owner_peer(Some("192.168.1.50:54000".parse().unwrap())));
+        assert!(!is_local_owner_peer(Some("100.64.0.9:54000".parse().unwrap())));
+        assert!(is_engine_untrusted_host_route("/api/peer/sync"));
+        assert!(is_engine_untrusted_host_route("/api/pair/start"));
+        assert!(is_engine_public_path("/api/peer/pair/status"));
+        assert!(!is_engine_untrusted_host_route("/api/settings/assistant"));
     }
     #[test]
     fn remote_machine_write_paths_never_bypass_owner_admin_policy(){
