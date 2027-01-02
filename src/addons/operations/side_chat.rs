@@ -186,6 +186,17 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn side_chat_session_is_stable_per_parent_and_assistant() {
+        // Same parent + assistant always resolves to one persistent side
+        // session id; another assistant or parent gets its own.
+        let a = session_id("parent-1", "dominion-ainz");
+        assert_eq!(a, session_id("parent-1", "dominion-ainz"));
+        assert!(a.starts_with("side-"));
+        assert_ne!(a, session_id("parent-1", "dominion-albedo"));
+        assert_ne!(a, session_id("parent-2", "dominion-ainz"));
+    }
+
+    #[test]
     fn shares_only_owner_and_assistant_text_oldest_first() {
         let messages = vec![
             json!({"role":"user","content":"앞선 질문","agent_id":null,"metadata":{"authorKind":"owner"}}),
