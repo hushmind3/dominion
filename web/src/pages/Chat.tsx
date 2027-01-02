@@ -59,6 +59,11 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   try{const saved=JSON.parse(localStorage.getItem('dominion.chat.model')||'null');if(typeof saved?.providerId==='string'&&typeof saved?.model==='string')return saved}catch{}
  })
  const current=sessionId;
+ useEffect(()=>{
+  if(!active||current||!initialAgent||sessions.loading||sessions.error)return
+  const previous=sessions.value.find(s=>s.agentId===initialAgent&&!s.roomId&&!s.delegated&&!s.parentSessionId&&!s.channelContext&&!s.archived)
+  if(previous)onSession(previous.id)
+ },[active,current,initialAgent,sessions.loading,sessions.error,sessions.value,onSession]);
  const selectedSession=sessions.value.find(session=>session.id===current);
  const transcript=useRemote<ChatMessage[]>(current?'/api/sessions/'+encodeURIComponent(current)+'/messages':null,[],active);
  const messages=transcript.value
@@ -68,12 +73,10 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const approvals=useRemote<Approval[]>('/api/approvals',[],active);
  const [input,setInput,adoptNewSession]=useChatDraft(current);
  const [agentChoice,setAgentChoice]=useState<{scope?:string;id:string}>();
- const [chatModeOverride,setChatModeOverride]=useState<{scope?:string;mode:ConversationMode}>();
  const [override,setOverride]=useState<ModelOverride>();
- const defaultAgent=agents.value.find(agent=>agent.id==='default')||agents.value.find(agent=>agent.name==='기본값')||agents.value.find(agent=>agent.id==='general');
  const interactionMode:ConversationMode='auto'
  const autoMode=true
- const sideChat=Boolean(selectedSession?.parentSessionId && current?.startsWith('side-'))
+ const sideChat=Boolean(current?.startsWith('side-'))
  const agentId=(!sideChat && agentChoice && agentChoice.scope===current ? agentChoice.id : selectedSession?.agentId || (!current && initialAgent)) || ''
  const agentMode=Boolean(agentId)
  useEffect(()=>{
@@ -320,14 +323,14 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   }catch(e){if(view.current===current)setError((e as Error).message)}
   finally{if(!queued)setLearning(false)}
  };
- const chooseAgent=(id:string)=>{setAgentChoice({scope:current,id});setChatModeOverride({scope:current,mode:'agent'});setOverride(undefined)};
+ const chooseAgent=(id:string)=>{setAgentChoice({scope:current,id});setOverride(undefined)};
  const pickSession=(s:ChatSession)=>{
-  onSession(s.id);setAgentChoice(undefined);setChatModeOverride(undefined);setOverride(undefined);
+  onSession(s.id);setAgentChoice(undefined);setOverride(undefined);
   setDismissedError(undefined);setError('');setCommandInfo('');setSlashOpen(false);
   if(window.innerWidth<768)setShowHistory(false);
  };
  const resetLocal=()=>{
-  onSession(undefined);setAgentChoice(undefined);setChatModeOverride(undefined);setOverride(undefined);
+  onSession(undefined);setAgentChoice(undefined);setOverride(undefined);
   discardPendingImages();
   if(!current)setInput('');
   setDismissedError(undefined);setError('');setCommandInfo('');setSlashOpen(false);
@@ -398,7 +401,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     setRoute(providerId,found.id);setCommandInfo(t('chat.cmd.modelSwitched',{model:found.id}));return;
    }
    if(name==='agent'){
-    if(sideChat)throw Error('사이드 대화의 비서는 고정됩니다.')
+    if(sideChat)throw Error(loc==='en'?'This side chat belongs to one assistant.':'사이드 대화의 비서는 고정됩니다.')
     const found=agents.value.find(x=>x.id===arg);if(!found)throw Error(t('chat.cmd.agentMissing',{agent:arg}));
     chooseAgent(found.id);setCommandInfo(t('chat.cmd.agentSwitched',{agent:found.name}));return;
    }
@@ -478,6 +481,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   }
   if(stream.current||stoppingRef.current||selectedSession?.roomId||(current&&sessions.loading))return;
   if(providerId&&!selectedProvider){setError(t('chat.err.agentApi'));return;}
+  if(!current&&initialAgent&&(sessions.loading||sessions.error)){setError(sessions.error);return;}
   if(!providerId){setError(t('chat.err.connectApi'));return;}
   if(!model){setError(t('chat.err.pickModel'));return;}
   if(pendingImages.length&&!supportsImages){setError(t('chat.visionRequired'));return;}
@@ -521,7 +525,6 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
      adoptNewSession(id,text);
      onSession(id);setTurnSession(id);
      setOptimisticOwner(previous=>previous?.content===text?{...previous,sessionId:id}:previous);
-     setChatModeOverride({scope:id,mode:interactionMode});
      if(agentMode&&agentId)setAgentChoice({id:agentId,scope:id});
      if(manual)setOverride({...manual,scope:id});
     }
@@ -717,7 +720,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
        <input ref={imageInputRef} type="file" accept={ATTACH_ALLOWED.join(',')} multiple className="sr-only" aria-label={t('chat.attach')} onChange={onPickImages}/>
        {(agentMode||autoMode)&&<ExecutionPermissions active={active} open={permissionOpen} onOpenChange={open=>{setPermissionOpen(open);if(open){setShowSettings(false);setModelMenu(false)}}} onError={setError} onChanged={label=>setCommandInfo(t('chat.perm.changed',{label}))}/>}
 
-       <ReasoningSelect value={effectiveReasoningEffort} onChange={effort=>{setReasoningEffort(effort);if(effort)setThinkingEnabled(effort!=='none');else resetConversationThinking()}} model={selectedModel} requireCatalog={selectedProvider?.kind==='codex'} defaultLabel={activeAgent?.reasoningEffort?`에이전트 설정 (${activeAgent.reasoningEffort})`:t('chat.reasoningAuto')} className="chat-reasoning !h-7 !w-auto !border-0 !bg-transparent !py-1 !pl-1.5 !pr-6 !text-ui-tiny !font-semibold !text-ink-muted"/>
+       <ReasoningSelect value={effectiveReasoningEffort} onChange={effort=>{setReasoningEffort(effort);if(effort)setThinkingEnabled(effort!=='none');else resetConversationThinking()}} model={selectedModel} requireCatalog={selectedProvider?.kind==='codex'} defaultLabel={activeAgent?.reasoningEffort?`비서 설정 (${activeAgent.reasoningEffort})`:t('chat.reasoningAuto')} className="chat-reasoning !h-7 !w-auto !border-0 !bg-transparent !py-1 !pl-1.5 !pr-6 !text-ui-tiny !font-semibold !text-ink-muted"/>
 
        <ConversationSettings open={showSettings} onOpenChange={open=>{setShowSettings(open);if(open){setPermissionOpen(false);setModelMenu(false)}}} showReasoning={showReasoning} setShowReasoning={setShowReasoning} reasoningKo={reasoningKo} setReasoningKo={setReasoningKo} thinkingEnabled={effectiveThinkingEnabled} setThinkingEnabled={setThinkingEnabled} canDisableThinking={canDisableThinking} reasoningEffort={effectiveReasoningEffort} setReasoningEffort={setReasoningEffort} toolsEnabled={(agentMode||autoMode)&&toolsEnabled} setToolsEnabled={setToolsEnabled} autoLearn={agentMode&&autoLearn} setAutoLearn={setAutoLearn} optionsBusy={!agentMode&&!autoMode} learning={learning} learnDisabled={!agentMode||!current||Boolean(selectedSession?.roomId)||busy} onLearn={learnSession} usage={(serverUsage.totalTokens||messageUsage)>0?<div data-session-usage className="space-y-1"><div className="absolute right-0 top-full z-40 mt-2 w-72 rounded-xl border border-divider bg-surface-raised p-4 shadow-panel"><strong className="block text-ink-soft">현재 대화 사용량</strong><TokenUsage usage={{...serverUsage,totalTokens:serverUsage.totalTokens||messageUsage,estimated:Boolean(serverUsage.estimatedCalls)}} className="mt-2 block leading-6"/>{typeof serverUsage.calls==='number'&&<p className="mt-2">모델 호출 {serverUsage.calls.toLocaleString()}회</p>}<p className="mt-2 leading-5">답변 아래 사용량·작업 내역에서 모델별 입력·캐시·출력을 확인할 수 있습니다.</p></div></div>:undefined}/>
       </div>

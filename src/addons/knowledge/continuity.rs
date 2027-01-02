@@ -64,7 +64,15 @@ fn category(input: &str) -> Option<(&'static str, &'static str)> {
         (
             "MEMORY.md",
             "사용자 결정",
-            &["기억해", "잊지마", "결정", "확정", "remember", "decide"][..],
+            &[
+                "기억해",
+                "잊지마",
+                "결정",
+                "확정",
+                "remember",
+                "decide",
+                "decision:",
+            ][..],
         ),
     ] {
         if markers.iter().any(|m| text.contains(m)) {
@@ -72,6 +80,67 @@ fn category(input: &str) -> Option<(&'static str, &'static str)> {
         }
     }
     None
+}
+
+// Only a named subject can supersede a prior automatic entry. A bare
+// "goal:" could refer to another project and must not discard its context.
+fn subject(body: &str) -> Option<String> {
+    let (key, value) = body.split_once(':')?;
+    let key = key.trim().to_lowercase();
+    if !value.trim().is_empty()
+        && key.chars().count() <= 80
+        && [" 목표", " 결정", " goal", " decision"]
+            .iter()
+            .any(|suffix| key.ends_with(suffix))
+    {
+        Some(key)
+    } else {
+        None
+    }
+}
+
+pub(crate) fn merge(old: &str, entry: &str) -> Option<String> {
+    fn parts(line: &str) -> Option<(&str, &str)> {
+        let (head, body) = line.strip_prefix("- [")?.split_once("] ")?;
+        let (label, date) = head.rsplit_once(' ')?;
+        chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
+        Some((label, body))
+    }
+    let incoming = parts(entry);
+    let key = incoming.and_then(|(_, body)| subject(body));
+    let mut next = String::new();
+    for line in old.split_inclusive('\n') {
+        if let (Some((label, body)), Some((previous, text))) = (incoming, parts(line.trim_end())) {
+            if label == previous {
+                if body == text {
+                    return None;
+                }
+                if key.is_some() && subject(text) == key {
+                    continue;
+                }
+            }
+        } else if line.trim_end() == entry {
+            return None;
+        }
+        next.push_str(line);
+    }
+    if !next.is_empty() && !next.ends_with('\n') {
+        next.push('\n');
+    }
+    next.push_str(entry);
+    Some(next)
+}
+
+#[cfg(test)]
+#[test]
+fn revisions_keep_other_goals_and_manual_notes() {
+    let old = "manual\n- [목표 2027-01-01] A 목표: old\n- [목표 2027-01-01] B 목표: keep";
+    let next = merge(old, "- [목표 2027-01-02] A 목표: new").unwrap();
+    assert_eq!(
+        next,
+        "manual\n- [목표 2027-01-01] B 목표: keep\n- [목표 2027-01-02] A 목표: new"
+    );
+    assert!(merge(&next, "- [목표 2027-01-03] A 목표: new").is_none());
 }
 
 pub fn record(state: &AppState, mut message: Value, direct: bool) -> Option<Value> {
@@ -92,7 +161,7 @@ pub fn record(state: &AppState, mut message: Value, direct: bool) -> Option<Valu
 }
 
 pub fn flush(state: &AppState, only: Option<&str>) {
-    for marker in state.store.all(PENDING) {
+    for marker in state.store.all(PENDING).into_iter().rev() {
         let (Some(id), Some(session)) = (marker["id"].as_str(), marker["sessionId"].as_str())
         else {
             continue;

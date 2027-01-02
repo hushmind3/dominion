@@ -228,8 +228,8 @@ pub(super) fn append(state:&AppState,session:&str,agent:Option<&str>,path:&str,e
     for _ in 0..3 {
         let read=operate(state,&scope,&json!({"action":"read","path":path}),false)?;
         let old=read["text"].as_str().unwrap_or("");
-        if old.lines().any(|l|l.trim()==entry){return Ok(());}
-        let next=if old.is_empty(){format!("# {}\n\n{entry}",path.trim_end_matches(".md"))}else{format!("{old}\n{entry}")};
+        let heading=format!("# {}\n\n",path.trim_end_matches(".md"));
+        let Some(next)=super::continuity::merge(if old.is_empty(){&heading}else{old},entry) else {return Ok(());};
         if next.chars().count()>11000 {return Err("자동 저장 한도 초과".into());}
         let args=json!({"action":"write","path":path,"text":next,"expectedRevision":read["revision"]});
         match operate_with_source(state,&scope,&args,false,source){

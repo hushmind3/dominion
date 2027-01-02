@@ -1,3 +1,4 @@
+import {downloadDefinition,readDefinition} from '../utils/portableDefinition'
 import { DialogBackdrop, DialogPanel } from "../components/Dialog";
 import { StatusPill } from "../components/StatusPill";
 import {
@@ -53,7 +54,7 @@ const accents = [
   "var(--color-feature-sky)",
 ];
 export function AgentsPage() {
-  useLocale();
+  const en=useLocale()==='en';
   const agents = useRemote<Agent[]>("/api/agents", []),
     providers = useRemote<Provider[]>("/api/providers", []);
   const [edit, setEdit] = useState<Partial<Agent> | null>(null),
@@ -355,7 +356,7 @@ export function AgentsPage() {
               </div>
             </div>
             <h3>{a.name}</h3>
-            {a.role&&<span className="text-ui-tiny font-semibold text-feature-gold-ink">{String(a.role)}</span>}
+            {a.role&&<span className="text-ui-tiny font-semibold text-feature-gold-ink">{a.role==='독립 에이전트'?'독립 비서':String(a.role)}</span>}
             <p className="line-clamp-2" title={a.description || ""}>{a.description || t('agents.noDescription')}</p>
             <div className="my-2 h-px bg-surface-warm" />
             <div className="mt-auto flex flex-col gap-1 border-t border-divider-soft pt-3 text-xs text-muted">
@@ -371,7 +372,12 @@ export function AgentsPage() {
         ))}
       </div>
       {!edit && <Notice message={error || agents.error || providers.error} />}
-      {showPersonaImport&&<PersonaImportDialog agents={agents.value} onClose={()=>setShowPersonaImport(false)} onImported={async(count)=>{await agents.reload();refresh();setBulkNotice(t('agents.personaImported', { count }))}}/>}
+      {showPersonaImport&&<PersonaImportDialog onFile={async file=>{
+        const item=await readDefinition(file,'assistant')
+        setShowPersonaImport(false)
+        setError('')
+        setEdit({name:item.name,systemPrompt:item.instructions,providerId:'',model:''})
+      }} agents={agents.value} onClose={()=>setShowPersonaImport(false)} onImported={async(count)=>{await agents.reload();refresh();setBulkNotice(t('agents.personaImported', { count }))}}/>}
       {edit && (
         <DialogBackdrop onDismiss={closeEditor}>
           <DialogPanel size="wide">
@@ -446,7 +452,7 @@ export function AgentsPage() {
                   />
                 </FormField>
               </div>
-              <FormField label={t('chat.reasoningEffort')} hint="이 에이전트의 기본 추론 강도입니다. 대화나 회의실에서 지정한 값이 있으면 해당 값이 우선합니다.">
+              <FormField label={t('chat.reasoningEffort')} hint="이 비서의 기본 추론 강도입니다. 대화나 회의실에서 지정한 값이 있으면 해당 값이 우선합니다.">
                 <ReasoningSelect value={edit.reasoningEffort||""} onChange={reasoningEffort=>setEdit({...edit,reasoningEffort,thinking:undefined})} model={editModels.value.find(item=>item.id===(edit.model||editProvider?.model))} requireCatalog={editProvider?.kind==='codex'} disabled={saving}/>
               </FormField>
               <FormField label={t('agents.maxUtterances')} hint={t('agents.maxUtterancesHint')}>
@@ -526,6 +532,9 @@ export function AgentsPage() {
               <Notice message={error}/>
             </div>
             <div className="flex flex-wrap justify-end gap-2 border-t border-divider-soft p-5">
+              <Button disabled={saving||!edit.name?.trim()||!edit.systemPrompt?.trim()} onClick={()=>{
+                try{downloadDefinition('assistant',edit.name,edit.systemPrompt)}catch(e){setError((e as Error).message)}
+              }}>{en?'Export name and instructions':'이름·지침 내보내기'}</Button>
               <Action variant="secondary" onClick={closeEditor} disabled={saving}>
                 {t('agents.cancel')}
               </Action>
@@ -542,14 +551,21 @@ export function AgentsPage() {
 
 
 type PersonaProfile={sourceProfile:string;id:string;name:string;description:string;role:string;hasAvatar:boolean;personaPreview:string;exists:boolean;available:boolean;error?:string}
-function PersonaImportDialog({agents,onClose,onImported}:{agents:Agent[];onClose:()=>void;onImported:(count:number)=>Promise<void>}){
+function PersonaImportDialog({agents,onClose,onImported,onFile}:{onFile:(file:File)=>Promise<void>;agents:Agent[];onClose:()=>void;onImported:(count:number)=>Promise<void>}){
  const [profiles,setProfiles]=useState<PersonaProfile[]>([]),[selected,setSelected]=useState<string[]>([]),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[refreshIdentity,setRefreshIdentity]=useState(false)
- useEffect(()=>{let mounted=true;get<{profiles:PersonaProfile[]}>('/api/personas/import/preview').then(result=>{if(!mounted)return;setProfiles(result.profiles);setSelected(result.profiles.filter(profile=>profile.available&&!profile.exists).map(profile=>profile.sourceProfile))}).catch(e=>{if(mounted)setError(e.message)}).finally(()=>{if(mounted)setLoading(false)});return()=>{mounted=false}},[])
+ useEffect(()=>{let mounted=true;get<{profiles:PersonaProfile[]}>('/api/personas/import/preview').then(result=>{if(!mounted)return;setProfiles(result.profiles.filter(p=>p.available||!p.exists));setSelected(result.profiles.filter(profile=>profile.available&&!profile.exists).map(profile=>profile.sourceProfile))}).catch(e=>{if(mounted)setError(e.message)}).finally(()=>{if(mounted)setLoading(false)});return()=>{mounted=false}},[])
  const available=profiles.filter(profile=>profile.available&&(!profile.exists||refreshIdentity))
  const apply=async()=>{
   if(busy||!selected.length)return;setBusy(true);setError('')
   try{const result=await post<{imported:number;skipped:number;errors:{sourceProfile:string;error:string}[]}>('/api/personas/import',{apply:true,profileIds:selected,...(refreshIdentity?{refreshIdentity:true}:{})});await onImported(result.imported);if(result.errors.length)setError(result.errors.map(item=>item.sourceProfile+': '+item.error).join(' · '));else onClose()}
   catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
- return <DialogBackdrop onDismiss={()=>{if(!busy)onClose()}}><DialogPanel size="wide" aria-label={t('agents.import')}><div className="flex items-center justify-between border-b border-divider-soft p-5"><div><small className="text-ui-micro tracking-widest text-muted">{t('ui.label.personas')}</small><h2 className="mt-1 font-bold">{t('agents.persona.title')}</h2></div><Button size="icon" variant="ghost" aria-label={t('agents.close')} disabled={busy} onClick={onClose}><X size={18}/></Button></div><div className="grid gap-4 p-5"><p className="text-ui-xs text-muted">{t('agents.persona.desc')}</p>{loading?<div className="flex items-center justify-center gap-2 py-10 text-muted"><LoaderCircle size={17} className="animate-spin"/> {t('agents.persona.loading')}</div>:<><div className="flex items-center justify-between text-ui-tiny text-feature-gold-ink"><span>{t('agents.persona.found', { count: profiles.length, selected: selected.length })}</span><button className="underline underline-offset-2" disabled={busy||!available.length} onClick={()=>setSelected(selected.length===available.length?[]:available.map(profile=>profile.sourceProfile))}>{selected.length===available.length?t('agents.persona.clear'):t('agents.persona.selectAll')}</button></div><div className="grid max-h-[48vh] gap-3 overflow-auto sm:grid-cols-2">{profiles.map((profile,index)=>{const agent=agents.find(item=>item.id===profile.id);const enabled=profile.available&&(!profile.exists||refreshIdentity);const checked=selected.includes(profile.sourceProfile);return <div className={'rounded-xl border p-3 '+(checked?'border-muted-faint bg-status-warning-surface':'border-divider bg-surface')} key={profile.sourceProfile}><label className="flex cursor-pointer items-center gap-3"><input type="checkbox" className="accent-feature-gold" checked={checked} disabled={busy||!enabled} onChange={()=>setSelected(previous=>checked?previous.filter(id=>id!==profile.sourceProfile):[...previous,profile.sourceProfile])}/><span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl text-ui-sm font-semibold text-white" style={{background:agent?.color||accents[index%accents.length]}}>{(agent?.avatar||agent?.avatarUrl)?<img src={String(agent.avatar||agent.avatarUrl)} alt="" className="size-10 object-cover"/>:profile.name.slice(0,1)}</span><span className="min-w-0 flex-1"><strong className="block text-ui-xs text-muted-strong">{profile.name}</strong><small className="block text-ui-micro text-muted">{profile.role||profile.description}</small></span>{profile.exists&&<span className="rounded bg-divider-quiet px-1.5 py-0.5 text-ui-micro text-muted">{t('agents.persona.imported')}</span>}</label><div className="mt-3 flex gap-2 text-ui-micro text-muted"><span>{profile.hasAvatar?t('agents.persona.avatar'):t('agents.persona.defaultAvatar')}</span><span>·</span><span>{t('agents.persona.mine')}</span></div>{profile.personaPreview&&<details className="mt-2 text-ui-micro text-feature-gold-ink"><summary className="cursor-pointer">{t('agents.persona.preview')}</summary><pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-warm p-3 font-sans text-ui-micro leading-6 text-feature-gold-ink">{profile.personaPreview}</pre></details>}{profile.error&&<p className="mt-2 text-ui-micro text-rose-600">{profile.error}</p>}</div>})}</div>{!profiles.length&&<p className="py-7 text-center text-ui-xs text-muted">{t('agents.persona.none')}</p>}<label className="flex items-start gap-2 text-ui-tiny text-feature-gold-ink"><input type="checkbox" className="mt-1 accent-feature-gold" checked={refreshIdentity} disabled={busy} onChange={e=>{setRefreshIdentity(e.target.checked);if(!e.target.checked)setSelected(previous=>previous.filter(id=>!profiles.find(profile=>profile.sourceProfile===id)?.exists))}}/><span>{t('agents.persona.refresh')}<small className="mt-1 block text-ui-micro text-muted">{t('agents.persona.refreshHint')}</small></span></label></>}<Notice message={error}/></div><div className="flex items-center justify-end gap-2 border-t border-divider-soft p-5"><Button variant="ghost" disabled={busy} onClick={onClose}>{t('agents.close')}</Button><Button variant="primary" disabled={loading||busy||!selected.length} onClick={()=>void apply()}>{busy?<LoaderCircle size={15} className="animate-spin"/>:<FolderInput size={15}/>} {t('agents.persona.apply', { count: selected.length })}</Button></div></DialogPanel></DialogBackdrop>
+ return <DialogBackdrop onDismiss={()=>{if(!busy)onClose()}}><DialogPanel size="wide" aria-label={t('agents.import')}><div className="flex items-center justify-between border-b border-divider-soft p-5"><div><small className="text-ui-micro tracking-widest text-muted">{t('ui.label.personas')}</small><h2 className="mt-1 font-bold">{t('agents.persona.title')}</h2></div><Button size="icon" variant="ghost" aria-label={t('agents.close')} disabled={busy} onClick={onClose}><X size={18}/></Button></div><div className="grid gap-4 p-5"><label className="grid gap-2 text-sm font-medium">
+  {useLocale()==='en'?'Open shared assistant JSON to review':'공유 비서 JSON 열고 검토하기'}
+  <TextInput type="file" accept=".json,application/json" disabled={busy} onChange={event=>{
+   const file=event.target.files?.[0];event.target.value=''
+   if(file)void onFile(file).catch(e=>setError(e.message))
+  }}/>
+ </label>
+ <p className="text-ui-xs text-muted">{t('agents.persona.desc')}</p>{loading?<div className="flex items-center justify-center gap-2 py-10 text-muted"><LoaderCircle size={17} className="animate-spin"/> {t('agents.persona.loading')}</div>:<><div className="flex items-center justify-between text-ui-tiny text-feature-gold-ink"><span>{t('agents.persona.found', { count: profiles.filter(p=>p.available).length, selected: selected.length })}</span><button className="underline underline-offset-2" disabled={busy||!available.length} onClick={()=>setSelected(selected.length===available.length?[]:available.map(profile=>profile.sourceProfile))}>{selected.length===available.length?t('agents.persona.clear'):t('agents.persona.selectAll')}</button></div><div className="grid max-h-[48vh] gap-3 overflow-auto sm:grid-cols-2">{profiles.map((profile,index)=>{const agent=agents.find(item=>item.id===profile.id);const enabled=profile.available&&(!profile.exists||refreshIdentity);const checked=selected.includes(profile.sourceProfile);return <div className={'rounded-xl border p-3 '+(checked?'border-muted-faint bg-status-warning-surface':'border-divider bg-surface')} key={profile.sourceProfile}><label className="flex cursor-pointer items-center gap-3"><input type="checkbox" className="accent-feature-gold" checked={checked} disabled={busy||!enabled} onChange={()=>setSelected(previous=>checked?previous.filter(id=>id!==profile.sourceProfile):[...previous,profile.sourceProfile])}/><span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl text-ui-sm font-semibold text-white" style={{background:agent?.color||accents[index%accents.length]}}>{(agent?.avatar||agent?.avatarUrl)?<img src={String(agent.avatar||agent.avatarUrl)} alt="" className="size-10 object-cover"/>:profile.name.slice(0,1)}</span><span className="min-w-0 flex-1"><strong className="block text-ui-xs text-muted-strong">{profile.name}</strong><small className="block text-ui-micro text-muted">{profile.role||profile.description}</small></span>{profile.exists&&<span className="rounded bg-divider-quiet px-1.5 py-0.5 text-ui-micro text-muted">{t('agents.persona.imported')}</span>}</label><div className="mt-3 flex gap-2 text-ui-micro text-muted"><span>{profile.hasAvatar?t('agents.persona.avatar'):t('agents.persona.defaultAvatar')}</span><span>·</span><span>{t('agents.persona.mine')}</span></div>{profile.personaPreview&&<details className="mt-2 text-ui-micro text-feature-gold-ink"><summary className="cursor-pointer">{t('agents.persona.preview')}</summary><pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-warm p-3 font-sans text-ui-micro leading-6 text-feature-gold-ink">{profile.personaPreview}</pre></details>}{profile.error&&<p className="mt-2 text-ui-micro text-rose-600">{profile.error}</p>}</div>})}</div>{!profiles.length&&<p className="py-7 text-center text-ui-xs text-muted">{t('agents.persona.none')}</p>}<label className="flex items-start gap-2 text-ui-tiny text-feature-gold-ink"><input type="checkbox" className="mt-1 accent-feature-gold" checked={refreshIdentity} disabled={busy} onChange={e=>{setRefreshIdentity(e.target.checked);if(!e.target.checked)setSelected(previous=>previous.filter(id=>!profiles.find(profile=>profile.sourceProfile===id)?.exists))}}/><span>{t('agents.persona.refresh')}<small className="mt-1 block text-ui-micro text-muted">{t('agents.persona.refreshHint')}</small></span></label></>}<Notice message={error}/></div><div className="flex items-center justify-end gap-2 border-t border-divider-soft p-5"><Button variant="ghost" disabled={busy} onClick={onClose}>{t('agents.close')}</Button><Button variant="primary" disabled={loading||busy||!selected.length} onClick={()=>void apply()}>{busy?<LoaderCircle size={15} className="animate-spin"/>:<FolderInput size={15}/>} {t('agents.persona.apply', { count: selected.length })}</Button></div></DialogPanel></DialogBackdrop>
 }

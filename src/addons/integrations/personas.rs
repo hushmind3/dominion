@@ -31,7 +31,14 @@ struct Profile {
 }
 
 fn source_root() -> PathBuf {
-    crate::platform::process::home_dir().unwrap_or_default().join(".dominion/personas")
+    let personal=crate::platform::process::home_dir().unwrap_or_default().join(".dominion/personas");
+    if personal.exists() {return personal;}
+    // Use the configured product installation, never a conversation workspace.
+    std::env::var_os("DOMINION_HOME").map(PathBuf::from)
+        .filter(|home|home.is_absolute())
+        .map(|home|home.join("personas"))
+        .filter(|path|path.is_dir() && !path.is_symlink())
+        .unwrap_or(personal)
 }
 fn cached_avatar_root() -> PathBuf {
     crate::platform::process::home_dir().unwrap_or_default().join(".dominion/avatars")
@@ -137,7 +144,7 @@ fn read_profile(
     let role = persona
         .lines()
         .find_map(|line| line.strip_prefix("담당:").map(str::trim))
-        .unwrap_or("독립 에이전트")
+        .unwrap_or("독립 비서")
         .chars()
         .take(240)
         .collect::<String>();
@@ -340,7 +347,7 @@ fn import_with_roots(
         let mut record = existing.clone().unwrap_or_else(
             || json!({"id":id,"providerId":provider_id,"model":model,"enabled":true}),
         );
-        let boundary="DOMINION 자체 Rust 엔진에서 동작하는 독립 에이전트다. 아래 사용자 소유 페르소나는 말투·성격·전문성을 정한다. 실행 도구·승인·대화 차례·기억 범위는 DOMINION이 정하며, 외부 프레임워크나 별도 봇 런타임을 실행하지 않는다. 사용자는 실제 소유자이고 동료 에이전트와 구분한다.";
+        let boundary="DOMINION 자체 Rust 엔진에서 동작하는 독립 비서다. 아래 사용자 소유 페르소나는 말투·성격·전문성을 정한다. 실행 도구·승인·대화 차례·기억 범위는 DOMINION이 정하며, 외부 프레임워크나 별도 봇 런타임을 실행하지 않는다. 사용자는 실제 소유자이고 동료 에이전트와 구분한다.";
         record["name"] = json!(profile.name);
         record["description"] = json!(profile.description);
         record["role"] = json!(profile.role);

@@ -665,11 +665,14 @@ fn context_block_from_records(store: &Store, memories: Vec<Value>)
             // Provenance stays in SQLite and the host-side revision manifest.
             // Do not bill the model for internal session IDs, partitions,
             // source message arrays or verification envelopes every turn.
+            let text=memory["text"].as_str().unwrap_or("");
+            let offset=if memory["format"]=="markdown" && matches!(memory["path"].as_str(),Some("MEMORY.md"|"GOALS.md")) {
+                text.chars().count().saturating_sub(600)
+            }else{0};
             let mut row=json!({
                 "id":memory["id"],"type":memory["type"],
                 "temporalStatus": if memory["retrievalSource"] == "historical_revision" { "historical version; a newer value exists" } else { "current memory" },
-                "text":memory["text"].as_str().unwrap_or("")
-                    .chars().take(600).collect::<String>(),
+                "text":text.chars().skip(offset).take(600).collect::<String>(),
             });
             if memory["format"]=="markdown" {
                 row["format"]=json!("markdown");row["path"]=memory["path"].clone();row["revision"]=memory["revision"].clone();

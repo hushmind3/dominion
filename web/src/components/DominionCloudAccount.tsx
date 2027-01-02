@@ -3,15 +3,10 @@ import {CloudEmailLogin} from './CloudEmailLogin'
 import {CloudAppConnections} from './CloudAppConnections'
 import {CloudLinkPanel} from './CloudLinkPanel'
 import {decodeNativeGoogleFlight,encodeNativeGoogleFlight} from '../utils/cloudAuthFlight'
+import {Button,SelectInput,TextInput} from './Primitives'
 import {del,get,post} from '../api'
 
 type GoogleResponse={credential:string}
-type IdentityStatus={verified:boolean;verified_at:number|null;provider:string|null}
-type PortOneSdk={requestIdentityVerification:(options:Record<string,unknown>)=>Promise<{code?:string;message?:string}>}
-declare global {interface Window {PortOne?:PortOneSdk}}
-type Billing={plan:string;valid_until:number|null;pro_price_krw:number|null;checkout_enabled:boolean;toss_client_key:string|null;free_daily_limit:number;free_daily_used:number;free_daily_remaining:number;free_quota_reset_utc:string}
-type TossPayment={requestPayment:(args:{method:string;amount:{currency:string;value:number};orderId:string;orderName:string;successUrl:string;failUrl:string})=>Promise<void>}
-declare global {interface Window {TossPayments?:(key:string)=>{payment:(args:{customerKey:string})=>TossPayment}}}
 type GoogleIdentity={accounts:{id:{initialize:(config:{client_id:string;callback:(response:GoogleResponse)=>void})=>void;renderButton:(element:HTMLElement,options:Record<string,unknown>)=>void;disableAutoSelect?:()=>void}}}
 declare global {interface Window {google?:GoogleIdentity}}
 type Model={id:string;name?:string;free:boolean;provider?:string;input_micro_krw?:number;output_micro_krw?:number;context?:number;context_length?:number;context_window?:number;max_model_len?:number;n_ctx?:number;limit?:{context?:number;input?:number}}
@@ -49,16 +44,9 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
  const [desktopClientId,setDesktopClientId]=useState('')
  const [emailReady,setEmailReady]=useState(false)
  const [nativeFlow,setNativeFlow]=useState(()=>decodeNativeGoogleFlight(sessionStorage.getItem('dominion_cloud_google_native_flight')))
- const [billing,setBilling]=useState<Billing|null>(null)
- const [identity,setIdentity]=useState<IdentityStatus|null>(null)
- const [identityBusy,setIdentityBusy]=useState(false)
- const [showCheckout,setShowCheckout]=useState(false)
- const [billingMessage,setBillingMessage]=useState('')
- const [billingBusy,setBillingBusy]=useState(false)
  const [models,setModels]=useState<Model[]>([])
  const [selected,setSelected]=useState('')
  const [modelSearch,setModelSearch]=useState('')
- const [modelFilter,setModelFilter]=useState<'all'|'free'|'paid'>('all')
  const [providerSort,setProviderSort]=useState<'name'|'models'>('name')
  const [managementTab,setManagementTab]=useState<'cloud'|'providers'>(initialTab)
  const [providerPage,setProviderPage]=useState(0)
@@ -96,7 +84,7 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
   try{const handoff=await post<{updated_providers?:number}>('/api/cloud-link/session',{token:session});rotated=handoff.updated_providers||0}catch{}
   setMessage((method==='google'?'Google 계정으로 로그인했습니다.':'이메일 확인으로 로그인했습니다.')
    +(rotated?' 기존 Cloud 모델 '+rotated+'개의 세션 토큰도 갱신했습니다.':''))
-  try{await Promise.all([fetchModels(session),loadBilling(session)])}
+  try{await fetchModels(session)}
   catch(error){setMessage('로그인은 완료됐지만 Cloud 정보 조회에 실패했습니다: '+(error as Error).message)}
  },[])
  const emailLoginComplete=useCallback(async(session:string)=>completeLogin(session,'email'),[completeLogin])
@@ -156,53 +144,6 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
   void run().catch(error=>{if(active){sessionStorage.removeItem('dominion_cloud_google_native_flight');setMessage((error as Error).message);setNativeFlow('')}})
   return()=>{active=false}
  },[nativeFlow,completeLogin])
- async function loadBilling(session:string){
-  const response=await fetch(cloudUrl+'/v1/billing',{headers:{Authorization:'Bearer '+session}})
-  if(!response.ok)throw Error('구독 정보를 불러오지 못했습니다.')
-  setBilling(await response.json())
-  const identityResponse=await fetch(cloudUrl+'/v1/identity',{headers:{Authorization:'Bearer '+session}})
-  if(identityResponse.ok)setIdentity(await identityResponse.json())
- }
- async function verifyIdentity(){
-  if(!token||identityBusy)return
-  setIdentityBusy(true);setBillingMessage('')
-  try{
-   const start=await fetch(cloudUrl+'/v1/identity/start',{method:'POST',headers:{Authorization:'Bearer '+token}})
-   const config=await start.json() as {identityVerificationId?:string;storeId?:string;channelKey?:string;error?:string}
-   if(!start.ok||!config.identityVerificationId||!config.storeId||!config.channelKey)throw Error(config.error||'본인확인 설정을 확인해 주세요.')
-   if(!window.PortOne){
-    const script=document.createElement('script');script.src='https://cdn.portone.io/v2/browser-sdk.js'
-    await new Promise<void>((resolve,reject)=>{script.onload=()=>resolve();script.onerror=()=>reject(Error('본인확인 창을 불러오지 못했습니다.'));document.head.appendChild(script)})
-   }
-   if(!window.PortOne)throw Error('본인확인 SDK를 사용할 수 없습니다.')
-   const result=await window.PortOne.requestIdentityVerification({storeId:config.storeId,channelKey:config.channelKey,identityVerificationId:config.identityVerificationId})
-   if(result.code)throw Error(result.message||'본인확인이 취소되었거나 실패했습니다.')
-   const confirm=await fetch(cloudUrl+'/v1/identity/confirm',{method:'POST',headers:{Authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({identityVerificationId:config.identityVerificationId})})
-   if(!confirm.ok)throw Error('본인확인 결과를 검증하지 못했습니다.')
-   setIdentity({verified:true,verified_at:Math.floor(Date.now()/1000),provider:'portone'})
-   setBillingMessage('본인확인이 완료됐습니다.')
-  }catch(e){setBillingMessage((e as Error).message)}finally{setIdentityBusy(false)}
- }
- async function startCheckout(){
-  if(!token||!billing?.checkout_enabled)return
-  if(!identity?.verified){setBillingMessage('유료 결제 전에 본인확인을 완료해 주세요.');return}
-  setBillingBusy(true);setBillingMessage('')
-  try{
-   const response=await fetch(cloudUrl+'/v1/billing/checkout',{method:'POST',headers:{Authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({plan:'pro'})})
-   if(!response.ok)throw Error('결제 주문 생성 실패')
-   const order=await response.json() as {orderId:string;amount:number;orderName:string;customerKey:string;clientKey:string}
-   if(!document.querySelector('script[data-dominion-toss]')){
-    const script=document.createElement('script');script.src='https://js.tosspayments.com/v2/standard';script.dataset.dominionToss='1'
-    await new Promise<void>((resolve,reject)=>{script.onload=()=>resolve();script.onerror=()=>reject(Error('결제 SDK 로딩 실패'));document.head.appendChild(script)})
-   }
-   const toss=(window as Window & {TossPayments?:(key:string)=>{payment:(options:{customerKey:string})=>{requestPayment:(options:Record<string,unknown>)=>Promise<void>}}}).TossPayments
-   if(!toss)throw Error('결제 SDK를 사용할 수 없습니다.')
-   const payment=toss(order.clientKey).payment({customerKey:order.customerKey})
-   await payment.requestPayment({method:'CARD',amount:{currency:'KRW',value:order.amount},orderId:order.orderId,orderName:order.orderName,
-    successUrl:window.location.origin+window.location.pathname+'?dominionPayment=success',
-    failUrl:window.location.origin+window.location.pathname+'?dominionPayment=fail'})
-  }catch(e){setBillingMessage((e as Error).message)}finally{setBillingBusy(false)}
- }
  useEffect(()=>{
   // A new window or a restart: restore the session the engine already holds
   // before showing the signed-out login panel.
@@ -211,32 +152,20 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
   void get<{token?:string|null}>('/api/cloud-link/session').then(data=>{
    if(!active||!data.token)return
    writeSession(data.token);setToken(data.token)
-   void Promise.all([fetchModels(data.token),loadBilling(data.token)]).catch(()=>{})
+   void fetchModels(data.token).catch(()=>{})
   }).catch(()=>{})
   return()=>{active=false}
  },[])
  useEffect(()=>{
   const saved=readSession()
   if(!saved||!cloudUrl)return
-  const params=new URLSearchParams(window.location.search)
-  const outcome=params.get('dominionPayment')
-  if(outcome){
-   window.history.replaceState(null,'',window.location.pathname+window.location.hash)
-   if(outcome==='success'){
-    const orderId=params.get('orderId'),paymentKey=params.get('paymentKey'),amount=Number(params.get('amount'))
-    if(!orderId||!paymentKey||!Number.isSafeInteger(amount)){setBillingMessage('결제 정보가 올바르지 않습니다.');return}
-    void fetch(cloudUrl+'/v1/billing/confirm',{method:'POST',headers:{Authorization:'Bearer '+saved,'content-type':'application/json'},body:JSON.stringify({orderId,paymentKey,amount})})
-     .then(async response=>{if(!response.ok)throw Error('결제 확인 중 오류가 발생했습니다. 주문번호: '+orderId);setBillingMessage('결제 확인 완료 · Pro 구독이 활성화됐습니다.');await loadBilling(saved)})
-     .catch(e=>setBillingMessage((e as Error).message))
-   }else setBillingMessage('결제가 취소되었거나 실패했습니다.')
-  }
-  void Promise.all([fetchModels(saved),loadBilling(saved)]).catch(()=>{clearSession();setToken('')})
+  void fetchModels(saved).catch(()=>{clearSession();setToken('')})
  },[])
   async function fetchModels(session:string){
   const response=await fetch(cloudUrl+'/v1/models',{headers:{Authorization:'Bearer '+session}})
   if(!response.ok)throw Error('모델 목록을 가져오지 못했습니다.')
   const data=await response.json() as {data:Model[]}
-  const unique=[...new Map((data.data||[]).map(m=>[m.id.trim().toLowerCase(),m])).values()]
+  const unique=[...new Map((data.data||[]).filter(m=>m.free===true).map(m=>[m.id.trim().toLowerCase(),m])).values()]
   setModels(unique)
   setSelected(previous=>unique.some(m=>m.id===previous)?previous:(unique[0]?.id||''))
  }
@@ -270,7 +199,7 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
   return()=>{active=false;script.remove()}
  },[showLoginOptions,googleClientId,desktopGoogleReady,completeLogin])
  function logout(){
-  clearSession();setIdentity(null);setBilling(null);setToken('');setModels([]);setSelected('');setModelSearch('');setMessage('DOMINION Cloud에서 로그아웃했습니다.');
+  clearSession();setToken('');setModels([]);setSelected('');setModelSearch('');setMessage('DOMINION Cloud에서 로그아웃했습니다.');
   void del('/api/cloud-link/session').catch(()=>{})
   window.google?.accounts.id.disableAutoSelect?.()
  }
@@ -440,6 +369,7 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
  const filteredModels=catalogModels.filter(model=>(model.id+' '+(model.name||'')).toLowerCase().includes(catalogModelSearch.toLowerCase()))
  const visibleModels=filteredModels.slice(0,100)
  const filteredRouterModels=routerModels.filter(model=>(model.id+' '+(model.name||'')).toLowerCase().includes(routerSearch.toLowerCase()))
+ const cloudMatches=models.filter(model=>[model.id,model.name,model.provider].join(' ').toLowerCase().includes(modelSearch.toLowerCase()))
  const goToRegisteredChat=()=>{if(registered)window.location.hash='#/chat?'+new URLSearchParams({provider:registered.providerId,model:registered.model})}
  return <section className="rounded-xl border border-divider bg-surface p-4">
   {!hideManagementNavigation&&<div className="flex flex-wrap gap-2 border-b border-divider pb-3 mb-3" role="tablist" aria-label="모델 연결 관리">
@@ -469,29 +399,12 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
   </div>}
   {!cloudUrl&&<p className="mt-2 text-ui-xs text-muted">DOMINION Cloud 서버 주소가 설정되지 않았습니다.</p>}
   {token&&<div className="mt-3 flex flex-wrap items-center gap-2">
-   <input aria-label="모델 검색" value={modelSearch} onChange={e=>setModelSearch(e.target.value)} placeholder="모델 이름 또는 업체 검색" className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-ui-xs"/>
-   <select aria-label="모델 요금 필터" value={modelFilter} onChange={e=>setModelFilter(e.target.value as 'all'|'free'|'paid')} className="rounded-lg border px-3 py-2 text-ui-xs">
-    <option value="all">전체</option><option value="free">무료</option><option value="paid">유료</option>
-   </select>
-   <select aria-label="DOMINION 모델" value={models.some(model=>model.id===selected&&(modelFilter==='all'||(modelFilter==='free'?model.free:!model.free))&&(model.id+' '+(model.name||'')+' '+(model.provider||'')).toLowerCase().includes(modelSearch.toLowerCase()))?selected:''} onChange={e=>setSelected(e.target.value)} className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-ui-xs">
-    <option value="" disabled>모델을 선택하세요</option>
-    {models.filter(model=>(modelFilter==='all'||(modelFilter==='free'?model.free:!model.free))&&(model.id+' '+(model.name||'')+' '+(model.provider||'')).toLowerCase().includes(modelSearch.toLowerCase())).map(model=><option key={model.id} value={model.id}>{model.name||model.id} · {model.free?'무료':'유료'}{model.provider?' · '+model.provider:''}</option>)}
-   </select>
-   <button type="button" disabled={busy||!selected||!models.some(model=>model.id===selected&&(modelFilter==='all'||(modelFilter==='free'?model.free:!model.free))&&(model.id+' '+(model.name||'')+' '+(model.provider||'')).toLowerCase().includes(modelSearch.toLowerCase()))} onClick={()=>void register()} className="rounded-lg bg-brand px-3 py-2 text-ui-xs font-semibold text-white disabled:opacity-50">모델 등록</button>
-  </div>}
-  {token&&<div className="mt-3 rounded-xl border border-divider bg-white p-3 text-ui-xs">
-   <div className="flex flex-wrap items-center justify-between gap-2"><span>내 구독: <strong>{billing?.plan==='pro'?'Pro':'무료'}</strong>{billing?.valid_until&&billing.plan==='pro'?' · 만료 '+new Date(billing.valid_until*1000).toLocaleDateString('ko-KR'):''}</span>
-    <button type="button" className="rounded-lg border px-3 py-2" onClick={()=>setShowCheckout(true)}>요금제 · 결제</button></div>
-   <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-muted">유료 API 본인확인: {identity?.verified?'완료':'미완료'}</span>{!identity?.verified&&<button type="button" disabled={identityBusy} onClick={()=>void verifyIdentity()} className="rounded-lg border px-3 py-2">{identityBusy?'인증 진행 중…':'PASS · 간편 본인확인'}</button>}</div>
-   {billingMessage&&<p role="status" className="mt-2">{billingMessage}</p>}
-  </div>}
-  {token&&billing&&<p className="mt-2 text-ui-xs text-muted" role="status">DOMINION 무료 AI: 오늘 {billing.free_daily_used ?? 0} / {billing.free_daily_limit ?? 20}회 사용 · 남은 {billing.free_daily_remaining ?? 0}회 (매일 오전 9시 KST 초기화)</p>}
-  {token&&showCheckout&&<div role="dialog" aria-modal="true" aria-label="DOMINION 구독 결제" className="mt-3 rounded-xl border border-divider bg-white p-4">
-   <div className="flex items-center justify-between"><strong>DOMINION Pro · 구독 결제</strong><button type="button" onClick={()=>setShowCheckout(false)}>닫기</button></div>
-   <p className="mt-2 text-ui-xs">무료 플랜은 계속 이용할 수 있습니다. Pro는 결제일부터 30일 이용권이며 자동 갱신되지 않습니다.</p>
-   <p className="mt-2 text-ui-base font-semibold">{billing?.pro_price_krw?.toLocaleString('ko-KR')||'가격 미설정'}원 / 30일</p>
-   <button type="button" disabled={!billing?.checkout_enabled||billingBusy} onClick={()=>void startCheckout()} className="mt-3 rounded-lg bg-brand px-4 py-2 text-white disabled:opacity-50">{billingBusy?'결제창 여는 중…':billing?.checkout_enabled?'토스페이먼츠 결제하기':'결제 준비 중'}</button>
-   {!billing?.checkout_enabled&&<p className="mt-2 text-ui-xs">운영자 결제 키와 요금 설정 후 테스트 결제를 시작할 수 있습니다.</p>}
+   <TextInput aria-label="모델 검색" value={modelSearch} onChange={e=>setModelSearch(e.target.value)} placeholder="모델 이름 또는 업체 검색" className="min-w-0 flex-1"/>
+   <SelectInput aria-label="DOMINION 모델" value={cloudMatches.some(m=>m.id===selected)?selected:''} onChange={e=>setSelected(e.target.value)} className="min-w-0 flex-1">
+    <option value="" disabled>{models.length?'모델을 선택하세요':'사용 가능한 무료 모델이 없습니다'}</option>
+    {cloudMatches.map(model=><option key={model.id} value={model.id}>{model.name||model.id}{model.provider?' · '+model.provider:''}</option>)}
+   </SelectInput>
+   <Button variant="primary" disabled={busy||!selected||!cloudMatches.some(m=>m.id===selected)} onClick={()=>void register()}>모델 등록</Button>
   </div>}
   {registered?.source==='cloud'&&<button type="button" onClick={goToRegisteredChat} className="mt-2 rounded-lg bg-brand px-3 py-2 text-ui-xs font-semibold text-white">등록한 모델로 채팅하기</button>}
   {token&&<CloudLinkPanel token={token}/>}

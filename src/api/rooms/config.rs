@@ -235,6 +235,23 @@ pub(crate) fn save_room(state: &AppState, id_override: Option<&str>, body: &Valu
     if id_override.is_some() && previous.is_null() {
         return Err((StatusCode::NOT_FOUND, "회의실을 찾을 수 없습니다.".into()));
     }
+    // Merge under the room lock so two invite dialogs cannot drop each other's members.
+    let invitation;
+    let body = if let Some(additions) = body.get("inviteAgentIds") {
+        if previous.is_null() || body.as_object().is_none_or(|o|o.keys().any(|k| !matches!(k.as_str(),"id"|"inviteAgentIds"|"agentIds"))) {
+            return Err(bad("기존 그룹에 비서만 초대할 수 있습니다."));
+        }
+        let additions=additions.as_array().filter(|a| !a.is_empty() && a.len()<=32)
+            .ok_or_else(||bad("초대할 비서를 선택하세요."))?;
+        let mut members=previous["agentIds"].as_array().cloned().ok_or_else(||bad("그룹 구성원을 읽을 수 없습니다."))?;
+        for member in additions {
+            if !members.contains(member) {
+                members.push(member.clone());
+            }
+        }
+        invitation=json!({"agentIds":members});
+        &invitation
+    } else { body };
     let config = validated_config(state, &id, &previous, body)?;
     let saved = if previous.is_null() {
         state.store.put(crate::kinds::room::ROOM, &config)

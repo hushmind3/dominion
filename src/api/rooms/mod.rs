@@ -88,6 +88,11 @@ mod tests {
     #[test]
     fn nine_agent_roster_has_stable_private_session_and_safe_defaults() {
         let (state, dir) = test_state();
+        let initial=save_room(&state,None,&json!({"id":"room-one","name":"우리 방","agentIds":["a0"]})).unwrap();
+        let saved=save_room(&state,None,&json!({"id":"room-one","inviteAgentIds":config()["agentIds"]})).unwrap();
+        assert_eq!(initial["sessionId"],saved["sessionId"]);
+        assert_eq!(saved["agentIds"],config()["agentIds"]);
+        assert!(save_room(&state,None,&json!({"id":"room-one","inviteAgentIds":["unknown"]})).is_err());
         let saved = save_room(&state, None, &config()).unwrap();
         assert_eq!(saved["agentIds"].as_array().unwrap().len(), 9);
         assert_eq!(saved["toolsEnabled"], false);
