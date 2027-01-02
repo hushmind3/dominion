@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2027-01-02T20:15:00+09:00",
+  "generatedAt": "2027-01-02T20:26:00+09:00",
   "checkedWindow": "2026-12-02 ~ 01-02 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타·좋아요 수는 GitHub API·Hugging Face API로 확인한 값으로 마지막을 2027-01-02 20:10 KST에 조회했습니다(이번 갱신은 2027-01-02 20:15 KST 기준, 신규 12건 — Alibaba Qwen-Image-3.5·Qwen-Audio-4 프론티어, inclusionAI LLaDA3.0-Air-Preview·중국텔레콤 Xing4.1-Flash 오픈웨이트, SpaceXSI Grok 5 베타 프론티어, River AI River-1-Base·Agnes 3.1 Flash·Pro 오픈웨이트, DeadInternetStudios/wet-pixels GitHub 급상승, OpenAI Codex Desktop Git diff 전송 버그 프론티어, Arcee AI Neo-Flash-Base·Neo-Lite-Base 오픈웨이트, Anthropic Sift 제목·위치정보 전송 공지 프론티어, NVIDIA gr00t2-robodojo 오픈웨이트 추가). 직전 12-30 09:05 KST 회차 이후 12-30~01-02 나흘간 새로 공개되거나 부상한 소식 중 굵직한 12건만 더했습니다: 알리바바는 12-30 Qwen-Image-3.5(100번 넘는 연속 편집에도 디테일 유지·참조 이미지 10장·RGBA, API 전용)와 Qwen-Audio-4(Live·TTS·ASR 3종, TTS가 Artificial Analysis 영어 음성 아레나 두 보드 1위)를, 같은 날 Ant Group inclusionAI는 LLaDA3.0-Air-Preview(124B-A5.5B, MIT, 블록 확산 초안+AR 검증으로 일반 3.27배 빠름)를, China Telecom은 Xing4.1-Flash(285B·17B 활성, Apache 2.0, 어센드 910C 8,192장 학습)를 올렸습니다. 12-31 SpaceXSI는 Grok 5 베타(1.8T 루프 트랜스포머·100T 토큰, Artificial Analysis 지능지수 60·코딩 CodeBench 67.5%)를, River AI는 River-1-Base(2.66T·52.8B 활성·1M 문맥, 4명 팀이 60일·약 $7.5M)를, Agnes AI는 Agnes 3.1 Flash·Pro(63.6B·198B, 1M 문맥 멀티모달)를 공개했습니다. GitHub에서는 DeadInternetStudios/wet-pixels(픽셀아트 에이전트 스킬, 12-31 스타 증가 3위)가 급상승했고, OpenAI는 Codex Desktop이 로컬 분석을 꺼도 로컬 Git diff를 보내던 6월 도입 버그를 확인해 기능을 중단했습니다. 01-01 Arcee AI는 Neo-Flash-Base·Neo-Lite-Base(426B 루프·206B/65T 토큰, OpenMDW 1.1)를 공개했고, Anthropic은 Claude 채팅·프로젝트 제목과 일부 위치정보가 사기탐지 업체 Sift에 잘못 전송됐다고 공지하고 엔지니어링 책임자가 사과했습니다. 01-02 NVIDIA는 GR00T 2 체크포인트 gr00t2-robodojo(11.2B, RoboDojo 54과제 39.0%)를 Hugging Face에 올렸습니다. 제외한 항목: NYT 'SpaceX가 1년 넘게 Claude로 Grok 학습' 보도(12-30·익명 소식통·양사 무응답), Google Gemini 3.8·3.6 Flash 등 6개 모델 API 가격 2배 인상(01-01 예정대로 시행·요금 소식), 하킴 제프리스 하원의장 내정자 AI 개발 일시중단 촉구(FT)·뉴욕 RAISE법 시행·중국 인공지능법 초안(정책·법률), Lablup MIR-11B(국내 첫 자체 학습 확산 언어모델·11.9B·Apache 2.0, 좋아요 4로 규모 작음), Xiaomi-Robotics-2(가중치 미공개), Microsoft TRELLIS.3(3D 생성·편집 3.88B, 12-30 논문·코드), Microsoft MAI Cyber 2 Flash의 MDASH 제공(12-31), Alibaba Accio SkyCUA(1,399★)·hindsightai/flywheel(2,203★)·anomalyco/bleed(2,402★)·colombo-77/Trapman(2,857★)·constantterm/gln(3,170★, 12-29), ModelScope Piccolo1.5·GPT-X3.1-150M 등 소형 모델, OpenAI 수학 프리프린트(12-31), Anthropic 집단소송·Claude Opus 5.6 논란(12-30~31), EU 저작권 개정 검토·텔랑가나 고등법원 AI 판결 금지(01-02), 루머(Grok 4.8 목록 노출·NVIDIA CES Nemotron 예고), 1월 2일 자로 다시 돌던 2026년 1월 Qwen3-Max-Thinking 글(신규 아님) 등은 넣지 않았습니다. 모델 성능 수치는 각 발표자 자체 측정이 많아 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타·좋아요 수는 GitHub API·Hugging Face API로 확인한 값으로 마지막을 2027-01-02 20:24 KST에 조회했습니다(이번 갱신은 2027-01-02 20:26 KST 기준, 신규 2건 — PolyStrata v0.2.20-poly.20, Strata v0.2.49 로컬 추론 엔진 툴·플러그인 추가). 직전 01-02 20:15 KST 회차 이후 2027-01-01 공개된 로컬 추론 엔진 릴리스 2건만 더했습니다: simplexai-labs의 PolyStrata v0.2.20-poly.20(MIT, Strata 엔진 기반 별도 배포판)은 MiniCPM-o 5.5 전이중 음성·비전을 8GB RTX 5060 노트북에서 피크 VRAM 6.29GiB로 돌리고, RTX PRO 6000 96GB 1장에서 64×256K 동시 서빙 사용자당 중앙값 76.5 tok/s(vLLM 0.36.0의 7.0배)·M5 Ultra Metal 4 기본 켜짐(Splash 1.9.3보다 프리필 +19.9%)·RTX 4060 Ti 16GB 프리필 최대 4.48배(Strata v0.2.48·llama.cpp 대비)를 자체 측정으로 내놨습니다. Niko1221의 Strata v0.2.49(엔진 0.1.101, MIT)는 Meta Muse-Glimmer 1.5 30B·Inkling-2-Mini·Qwen4-35B-A3B·Mistral 5 NemoChonk 패키지를 NVIDIA·AMD Radeon(ROCm 7.14.1)·Intel Arc·애플 실리콘 전부 재빌드해 Intel Arc NVFP4 최대 25.5배·AMD RDNA4 4.80배·애플 실리콘 메모리 7.8~19.1GiB 절감(IQ3_S 34.4→14.9GiB)·v0.2.48 Qwen4 회귀 수정·데스크톱 앱 31개 개선을 담았습니다. 두 릴리스 모두 성능 수치는 각 프로젝트 릴리스 노트의 자체 측정이고 독립 재현은 없으며, PolyStrata는 AMD HIP·Intel Arc 경로를 CI 컴파일로만 검증하고 물리 GPU 검증은 하지 않았다고 밝혔습니다. 릴리스 공개 시각은 PolyStrata가 2027-01-01 12:51 UTC(21:51 KST), Strata가 2027-01-01 19:27 UTC(01-02 04:27 KST)입니다. 이번 회차는 이 2건만 추가했고 다른 항목은 넣지 않았습니다. 모델·엔진 성능 수치는 각 발표자 자체 측정이 많아 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -1559,6 +1559,26 @@
       "name": "superobserver.ai 2027-01-01 다이제스트",
       "url": "https://superobserver.ai/digest/digest-2027-01-01/",
       "note": "1-1 — Grok 5 베타 1k→10k, Arcee Neo, Gemini API 가격 2배 등 정리"
+    },
+    {
+      "name": "GitHub API simplexai-labs/PolyStrata",
+      "url": "https://api.github.com/repos/simplexai-labs/PolyStrata/releases/tags/v0.2.20-poly.20",
+      "note": "PolyStrata v0.2.20-poly.20 릴리스 — 2027-01-01 10:29 UTC 생성·12:51 UTC(21:51 KST) 공개, 3,407★·487포크·MIT(01-02 20:24 KST GitHub API 조회)"
+    },
+    {
+      "name": "GitHub Releases PolyStrata",
+      "url": "https://github.com/simplexai-labs/PolyStrata/releases/tag/v0.2.20-poly.20",
+      "note": "릴리스 노트 — 자체 측정 A/B 표, 4플랫폼 자체 포함 패키지, 업스트림 Strata 코어 파일과 0바이트 차이, AMD HIP·Intel Arc는 CI 컴파일 검증만"
+    },
+    {
+      "name": "GitHub API Niko1221/Strata",
+      "url": "https://api.github.com/repos/Niko1221/Strata/releases/tags/v0.2.49",
+      "note": "Strata v0.2.49 릴리스 — 2027-01-01 18:36 UTC 생성·19:27 UTC(01-02 04:27 KST) 공개, 73,099★·8,237포크·MIT(01-02 20:24 KST GitHub API 조회)"
+    },
+    {
+      "name": "GitHub Releases Strata",
+      "url": "https://github.com/Niko1221/Strata/releases/tag/v0.2.49",
+      "note": "릴리스 노트 — 엔진 0.1.101, 121커뮤니티 커밋·79명 기여자, NVIDIA·AMD·Intel·애플 실리콘 재빌드, 데스크톱 앱 31개 개선·UI 3개 언어 추가"
     }
   ],
   "items": [
@@ -1576,6 +1596,36 @@
       "url": "https://huggingface.co/nvidia/gr00t2-robodojo",
       "urlLabel": "Hugging Face",
       "source": "Hugging Face API · 모델 카드 · ageofintelligence.news"
+    },
+    {
+      "id": "ai-2027-01-01-polystrata-v0220-poly20",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2027-01-01",
+      "title": "PolyStrata v0.2.20-poly.20 로컬 추론 엔진 (Mac·노트북·단일 GPU에서 큰 MoE 모델 — 8GB RTX 5060 노트북서 MiniCPM-o 5.5 전이중 음성·비전 6.29GiB·첫 오디오 828ms · RTX PRO 6000 96GB 1장 64×256K 동시 서빙 사용자당 중앙값 76.5 tok/s(vLLM 7.0×·SGLang 33.5×) · M5 Ultra Native Metal 4 기본 켜짐·Splash 1.9.3보다 프리필 +19.9% · RTX 4060 Ti 16GB 프리필 최대 4.48× · 외부 CUDA 설치 없는 자체 포함 번들 · MIT · 3,407★)",
+      "title_en": "PolyStrata v0.2.20-poly.20 local inference engine (large MoE models on Macs, laptops and single GPUs — MiniCPM-o 5.5 full-duplex voice and vision in 6.29GiB on an 8GB RTX 5060 Laptop, 828ms first audio · 64×256K concurrency at 76.5 tok/s per user on one RTX PRO 6000 96GB (7.0× vLLM, 33.5× SGLang) · Native Metal 4 on by default on M5 Ultra, +19.9% prefill vs Splash 1.9.3 · up to 4.48× prefill on RTX 4060 Ti 16GB · self-contained bundles with no external CUDA install · MIT · 3,407 stars)",
+      "summary": "PolyStrata v0.2.20 — 8GB 노트북서 음성·비전, 64×256K 동시 서빙",
+      "summary_en": "PolyStrata v0.2.20: voice+vision on an 8GB laptop, 64×256K serving (3,407★)",
+      "meta": "MIT · C++ · simplexai-labs(SIMPLEX AI TECHNOLOGIES PTE. LTD.) · Strata 엔진 기반 별도 배포판(릴리스 노트 기준 업스트림 Strata 코어 파일과 0바이트 차이·빌드 커밋 6d1d4bc) · 릴리스 v0.2.20-poly.20 2027-01-01 10:29 UTC 생성·12:51 UTC(21:51 KST) 공개, 3,407★·487포크·2026-10-06 생성(01-02 20:24 KST GitHub API 조회) · 4플랫폼 자체 포함 패키지: macOS arm64(Developer ID 서명·공증), Linux x86_64, Linux aarch64(DGX Spark GB10), Windows x86_64(CUDA 13·Python 3.12 번들, 외부 CUDA 설치 불필요) · 릴리스 노트 주요 수치(모두 자체 측정·독립 재현 없음): MiniCPM-o 5.5 전이중 음성·비전을 8GB RTX 5060 노트북에서 피크 VRAM 6.29GiB·첫 오디오 828ms·실시간 2.27×·끼어들기 63ms로 구동(OpenAI 호환 /v1/realtime WebSocket, RTX PRO 6000 96GB에서 최대 33.4×·애플 실리콘 약 8~14×) · RTX PRO 6000 Blackwell 96GB 1장에서 64×256K 동시 서빙 사용자당 중앙값 76.5 tok/s(vLLM 0.36.0의 7.0×·SGLang 1.0.1의 33.5×·Basalt v0.11.0의 10.7×), 피크 VRAM 51.3GiB, 콜드 부팅 11~16초 · M5 Ultra Native Metal 4 기본 켜짐(macOS 26+, 64K 프리필 12,429 tok/s·+25.6%, Splash 1.9.3보다 +19.9%), 16GB M5·24GB M3 +10.8~27.9%·스왑 0.00MiB · RTX 4060 Ti 16GB 프리필 최대 4.48×(Strata v0.2.48보다 1.66~3.18×, llama.cpp보다 2.6~19.0×), RTX 5060 8GB 노트북 128K 문맥에서 UD-IQ2_XS 76.7 tok/s · 백그라운드 데몬(polystrata setup --yes -d)·polystrata claude|codex|opencode·자동 튜너 v2 · AMD HIP·Intel Arc SYCL은 CI 컴파일 검증만 하고 물리 GPU 검증은 미실시",
+      "stars": 3407,
+      "url": "https://github.com/simplexai-labs/PolyStrata/releases/tag/v0.2.20-poly.20",
+      "urlLabel": "GitHub 릴리스",
+      "source": "GitHub API · 릴리스 노트 · README"
+    },
+    {
+      "id": "ai-2027-01-01-strata-v0249",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2027-01-01",
+      "title": "Strata v0.2.49 로컬 추론 엔진 (Meta Muse-Glimmer 1.5 30B·Inkling-2-Mini·Qwen4-35B-A3B·Mistral 5 NemoChonk 엔진 패키지 전면 재빌드 — NVIDIA·AMD Radeon ROCm 7.14.1·Intel Arc·애플 실리콘 · Intel Arc NVFP4 최대 25.5×·AMD RDNA4 4.80×·애플 실리콘 메모리 7.8~19.1GiB 절감(IQ3_S 34.4→14.9GiB로 24GB 맥 구동) · v0.2.48 Qwen4 회귀 수정 · 데스크톱 앱 31개 개선·UI 3개 언어 추가 · MIT · 73,099★)",
+      "title_en": "Strata v0.2.49 local inference engine (Meta Muse-Glimmer 1.5 30B, Inkling-2-Mini, Qwen4-35B-A3B and Mistral 5 NemoChonk packages rebuilt across NVIDIA, AMD Radeon ROCm 7.14.1, Intel Arc and Apple Silicon — Intel Arc NVFP4 up to 25.5×, AMD RDNA4 4.80×, Apple Silicon 7.8–19.1GiB less memory (IQ3_S 34.4 → 14.9GiB, fits 24GB Macs) · fixes v0.2.48 Qwen4 regressions · 31 desktop app upgrades, 3 new UI languages · MIT · 73,099 stars)",
+      "summary": "Strata v0.2.49 — 전 GPU 재빌드, Arc 25.5×·맥 메모리 19GiB 절감",
+      "summary_en": "Strata v0.2.49: GPU-wide rebuild, Intel Arc 25.5×, Apple Silicon 19GiB less RAM",
+      "meta": "MIT · C++ · Niko1221 · Windows·Linux·macOS 데스크톱 앱+CLI(엔진 0.1.101) · 릴리스 v0.2.49 2027-01-01 18:36 UTC 생성·19:27 UTC(01-02 04:27 KST) 공개, 73,099★·8,237포크·2026-09-24 생성(01-02 20:24 KST GitHub API 조회) · 121개 커뮤니티 커밋·79명 기여자 · Meta Muse-Glimmer 1.5 30B·Inkling-2-Mini·Qwen4-35B-A3B·Mistral 5 NemoChonk 엔진 패키지를 NVIDIA·AMD Radeon(ROCm 7.14.1)·Intel Arc·애플 실리콘 전부 재빌드하고 v0.2.48 Qwen4·NemoChonk 회귀 수정 · 릴리스 노트 주요 수치(모두 자체 측정·독립 재현 없음): Intel Arc Pro B70 NVFP4 최대 25.5×(1.73→44.1 tok/s) · AMD RDNA4 최대 4.80×·RDNA2 4.05×(RX 6700 XT 디코드 2.80~5.5×, RX 6600 XT 121.7초 멈춤→1.2초) · 애플 실리콘 생성 +35~80%·메모리 7.8~19.1GiB 절감(GSQ-RCO-IQ3_S 34.4→14.9GiB) · Tesla P40 프롬프트 읽기 +93%·V100 +96% · Ada·Ampere NVFP4 글자 깨짐(#12072) 수정 · 전 GPU 동적 Elastic Vision(이미지 12GB RTX 5070 2.8×·M5 Max 8.5× 빠름, 유휴 VRAM 0MiB) · 1M 토큰 문맥 96GB Blackwell 395 tok/s · 데스크톱 앱 31개 개선(오프라인 Mermaid·SVG 내보내기, 채팅 내 검색 Ctrl+F, 백그라운드 모델 다운로드, MCP 2.0, 다중 모델 핫스위치) · UI 3개 언어 추가(이탈리아어·스웨덴어·아랍어 RTL, 총 13개) · 자동 업데이트·winget upgrade Niko1221.Strata",
+      "stars": 73099,
+      "url": "https://github.com/Niko1221/Strata/releases/tag/v0.2.49",
+      "urlLabel": "GitHub 릴리스",
+      "source": "GitHub API · 릴리스 노트 · README"
     },
     {
       "id": "ai-2027-01-01-arcee-neo-flash-base-neo-lite-base",
