@@ -173,6 +173,14 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
  const pendingEngineCheck=pendingEngineModel?modelPreflight(pendingEngineModel,runtime.capabilities):null
  const pendingEngineId=pendingEngineModel?engineForModel(pendingEngineModel):null
  const pendingEngineItem=runtimes.find((item:any)=>item.id===pendingEngineId)
+ const autoInstalledEngines=useRef(new Set<string>())
+ useEffect(()=>{
+  if(!pendingEngineModel||pendingEngineCheck?.status!=='blocked')return
+  const item=pendingEngineItem
+  if(!item?.installable||item.installing||autoInstalledEngines.current.has(item.id))return
+  autoInstalledEngines.current.add(item.id)
+  void safe('install-'+item.id,()=>post('/api/model-library/runtime/install',{engine:item.id}))
+ },[pendingEngineModel,pendingEngineCheck?.status,pendingEngineItem?.id,pendingEngineItem?.installable,pendingEngineItem?.installing])
  const needEngine=runtime.capabilities?.gguf.available===false;
  const installing=['checking','downloading','extracting','verifying'].includes(runtime.setup?.status||'');
  const recommendedBackend=runtime.capabilities?.memory.platform==='win32'&&runtime.capabilities.memory.arch==='x64'?'cuda':'cpu';
@@ -323,33 +331,6 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
    <div className="mt-1.5 flex flex-col gap-2 sm:flex-row"><TextInput className="!flex-1" value={localPath} onChange={e=>setLocalPath(e.target.value)} placeholder="/models/model.gguf · /models/mlx-model"/><Button variant="bare" type="button" className={btn} disabled={!localPicker||picking} onClick={()=>void chooseLocal()}><FolderOpen size={14}/> {t('models.pickFile')}</Button><Button variant="bare" type="button" className={btn} disabled={!localPicker||picking} onClick={()=>void chooseFolder()}><FolderOpen size={14}/> {t('models.pickFolder')}</Button></div>
    <p className="mt-2 text-ui-tiny text-muted">{localPicker?t('models.pickHintLocal'):t('models.pickHintRemote')}</p>
    <Button variant="bare" type="button" disabled={!localPath.trim()||Boolean(working)} onClick={()=>void importLocal()} className="mt-5 flex h-9 items-center gap-2 rounded-lg bg-brand px-4 text-ui-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-40">{working==='import'?<LoaderCircle className="animate-spin" size={15}/>:<Check size={15}/>}{t('models.file.register')}</Button>
-   <div className="mt-7 border-t border-divider-soft pt-5">
-    <div className="mb-3"><strong className="text-ui-sm text-ink">{t('models.runtimes')}</strong><p className="mt-1 text-ui-tiny text-muted">{t('models.runtimesDesc')}</p></div>
-    <div className="grid gap-3 lg:grid-cols-2">{runtimes.map((item:any)=>{
-    const setup=runtime.setup
-    const active=Boolean(item.installing)
-    const percent=Math.round((setup?.downloaded||0)/Math.max(1,setup?.total||0)*100)
-    return <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-divider bg-surface p-4" key={item.id}>
-     <div className="flex items-start justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-3">
-       <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-subtle text-brand"><Cpu size={20}/></span>
-       <div className="min-w-0"><strong className="block text-ui-sm text-ink">{item.name}</strong><small className="text-ui-micro text-muted">{(item.formats||[]).join(' · ')} · {item.installMethod}</small></div>
-      </div>
-      <span className={'shrink-0 rounded px-2 py-0.5 text-ui-micro font-semibold '+(item.installed?'bg-emerald-50 text-emerald-700':'bg-surface-warm text-muted')}>{item.installed?t('models.runtime.installed'):t('models.runtime.missing')}</span>
-     </div>
-     <p className="text-ui-tiny leading-5 text-muted">{t(('models.runtime.desc.'+item.id) as any)||item.description||''}</p>
-     {item.path&&<code className="block max-w-full truncate rounded bg-surface-hover px-2 py-1 text-ui-micro text-muted" title={item.path}>{item.path}</code>}
-     {item.version&&<small className="text-ui-micro text-muted">{t('models.runtime.version',{version:item.version})}</small>}
-     {active?<div><div className="flex items-center justify-between text-ui-micro text-muted"><span>{item.name} · {t('models.runtime.installing')}</span><span>{setup?.total?percent+'%':''}</span></div><div className="mt-1 h-1.5 overflow-hidden rounded-full bg-divider"><div className="h-full bg-brand" style={{width:Math.max(4,percent)+'%'}}/></div></div>:
-      <div className="mt-auto flex items-center justify-between gap-2 border-t border-divider-soft pt-3">
-       <small className="text-ui-micro text-muted">{!item.installed&&!item.installable?t('models.runtime.external'):''}</small>
-       {!item.installed&&(item.installable
-        ?<Button variant="bare" type="button" className={btn+' !border-brand !bg-brand !text-white hover:!bg-brand-hover'} disabled={Boolean(working)||installing} onClick={()=>void safe('install-'+item.id,()=>post('/api/model-library/runtime/install',{engine:item.id}))}>{t('models.runtime.install')}</Button>
-        :item.url?<a className={btn} href={item.url} target="_blank" rel="noreferrer">{t('models.runtime.download')} <ExternalLink size={12}/></a>:null)}
-      </div>}
-    </div>
-   })}</div>
-   </div>
   </div>}
   {view==='search'&&<div className="grid min-h-[560px] grid-cols-1 lg:grid-cols-[400px_minmax(0,1fr)]">
    <div className="min-w-0 border-b border-divider lg:border-b-0 lg:border-r">

@@ -666,7 +666,116 @@ pub(crate) async fn install_llama_server(state: AppState) -> Result<Value, Strin
 /// Installable runtime catalog. The UI renders this list, so adding an engine
 /// only needs an entry here plus an install branch where automatic setup is
 /// possible. External engines are listed with their official download page.
+#[derive(Clone, Debug)]
+struct HostHardware {
+    apple_silicon: bool,
+    macos_version: Option<(u32, u32)>,
+    chip_generation: Option<u32>,
+    chip: Option<String>,
+}
+
+fn parse_version(text: &str) -> Option<(u32, u32)> {
+    let mut parts = text.trim().split('.');
+    let major = parts.next()?.parse::<u32>().ok()?;
+    let minor = parts.next().and_then(|part| part.parse::<u32>().ok()).unwrap_or(0);
+    Some((major, minor))
+}
+
+fn parse_apple_chip(brand: &str) -> Option<u32> {
+    let rest = brand.trim().strip_prefix("Apple M")?;
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    digits.parse::<u32>().ok()
+}
+
+fn version_at_least(version: Option<(u32, u32)>, required: (u32, u32)) -> bool {
+    version.is_some_and(|current| current >= required)
+}
+
+fn host_hardware() -> HostHardware {
+    let mut hardware = HostHardware {
+        apple_silicon: cfg!(target_os = "macos") && cfg!(target_arch = "aarch64"),
+        macos_version: None,
+        chip_generation: None,
+        chip: None,
+    };
+    if cfg!(target_os = "macos") {
+        if let Ok(output) = std::process::Command::new("sw_vers")
+            .arg("-productVersion")
+            .output()
+        {
+            if output.status.success() {
+                hardware.macos_version = parse_version(&String::from_utf8_lossy(&output.stdout));
+            }
+        }
+        for key in ["machdep.cpu.brand_string", "hw.chip"] {
+            if let Ok(output) = std::process::Command::new("sysctl")
+                .args(["-n", key])
+                .output()
+            {
+                if output.status.success() {
+                    let brand = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                    if let Some(generation) = parse_apple_chip(&brand) {
+                        hardware.chip_generation = Some(generation);
+                        hardware.chip = Some(brand);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    hardware
+}
+
+fn host_bin(names: &[&str]) -> Option<PathBuf> {
+    let mut dirs: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
+    dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].into_iter().map(PathBuf::from));
+    if let Ok(home) = std::env::var("HOME") {
+        dirs.push(PathBuf::from(home).join(".local/bin"));
+    }
+    for dir in dirs {
+        for name in names {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+fn engine_supported(engine: &str, hardware: &HostHardware) -> bool {
+    match engine {
+        "mlx-lm" => hardware.apple_silicon && version_at_least(hardware.macos_version, (14, 0)),
+        "omlx" => hardware.apple_silicon && version_at_least(hardware.macos_version, (15, 0)),
+        "rapid-mlx" => hardware.apple_silicon && version_at_least(hardware.macos_version, (14, 0)),
+        "splash" => {
+            hardware.apple_silicon
+                && hardware.chip_generation.is_some_and(|generation| generation >= 3)
+                && version_at_least(hardware.macos_version, (26, 4))
+        }
+        // vLLM and SGLang are served by their own Metal packages on Mac; the
+        // generic Linux/CUDA binaries are not offered there.
+        "vllm" | "sglang" => !hardware.apple_silicon,
+        _ => true,
+    }
+}
+
+fn host_engine_binary(engine: &str) -> Option<PathBuf> {
+    match engine {
+        "omlx" => host_bin(&["omlx"]).or_else(|| PathBuf::from("/Applications/oMLX.app").is_dir().then(|| PathBuf::from("/Applications/oMLX.app"))),
+        "splash" => host_bin(&["splash"]).or_else(|| PathBuf::from("/Applications/Splash.app").is_dir().then(|| PathBuf::from("/Applications/Splash.app"))),
+        "rapid-mlx" => host_bin(&["rapid-mlx"]),
+        "ollama" => host_bin(&["ollama"]),
+        "vllm" => host_bin(&["vllm"]),
+        "sglang" => host_bin(&["sglang"]),
+        "koboldcpp" => host_bin(&["koboldcpp"]).or_else(|| PathBuf::from("/Applications/KoboldCpp.app").is_dir().then(|| PathBuf::from("/Applications/KoboldCpp.app"))),
+        "jan" => PathBuf::from("/Applications/Jan.app").is_dir().then(|| PathBuf::from("/Applications/Jan.app")),
+        _ => None,
+    }
+}
+
 pub fn runtimes(state: &AppState) -> Value {
+    let hardware = host_hardware();
     let setup = install_snapshot();
     let installing = setup["status"]
         .as_str()
@@ -677,111 +786,178 @@ pub fn runtimes(state: &AppState) -> Value {
             && (setup_engine == engine
                 || (engine == "llama-cpp" && setup["engine"].as_str().is_none()))
     };
-    let mlx_version = std::fs::read_to_string(mlx_runtime_dir(state).join(".ready"))
-        .unwrap_or_default();
-    let bin = |name: &str| {
-        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-            .map(|dir| dir.join(name))
-            .find(|path| path.is_file())
+    let mlx_python = mlx_runtime_python(state);
+    let mlx_version = if mlx_python.is_some() {
+        std::fs::read_to_string(mlx_runtime_dir(state).join(".ready")).unwrap_or_default()
+    } else {
+        String::new()
     };
-    let app = |path: &str| {
-        let path = PathBuf::from(path);
-        path.is_dir().then_some(path)
+    let brew = brew_bin().is_some();
+
+    let recommended: Vec<&str> = if hardware.apple_silicon {
+        ["omlx", "splash", "rapid-mlx", "mlx-lm"]
+            .into_iter()
+            .filter(|engine| engine_supported(engine, &hardware))
+            .collect()
+    } else {
+        vec!["llama-cpp"]
     };
-    let ollama = bin("ollama");
-    let vllm = bin("vllm");
-    let sglang = bin("sglang");
-    let kobold = bin("koboldcpp").or_else(|| app("/Applications/KoboldCpp.app"));
-    let jan = app("/Applications/Jan.app");
+    let is_recommended = |id: &str| recommended.contains(&id);
+    let mut items: Vec<Value> = Vec::new();
+    let mut push = |id: &'static str, name: &str, formats: &[&str], installed_path: Option<PathBuf>, installable: bool, installing_now: bool, method: &str, version: &str, url: &str, requirement: &str| {
+        let installed = installed_path.is_some();
+        items.push(json!({
+            "id": id, "name": name, "formats": formats,
+            "installed": installed,
+            "path": installed_path.map(|path| path.to_string_lossy().to_string()),
+            "installable": installable && !installed, "installing": installing_now,
+            "installMethod": method, "version": if installed { version } else { "" },
+            "url": url, "requirement": requirement, "recommended": is_recommended(id),
+        }));
+    };
+
+    if engine_supported("mlx-lm", &hardware) {
+        push("mlx-lm", "MLX (mlx-lm)", &["MLX"], mlx_python.clone(), mlx_installable(state), active("mlx") || active("mlx-lm"), "python-venv", mlx_version.trim(), "https://github.com/ml-explore/mlx-lm", "Apple Silicon · macOS 14+");
+    }
+    if engine_supported("omlx", &hardware) {
+        let found = host_engine_binary("omlx");
+        push("omlx", "oMLX", &["MLX", "GGUF(Splash)"], found.clone(), found.is_none() && brew, active("omlx"), "homebrew-cask", "", "https://github.com/jundot/omlx", "Apple Silicon · macOS 15+");
+    }
+    if engine_supported("splash", &hardware) {
+        let found = host_engine_binary("splash");
+        push("splash", "Splash (DFlash2)", &["GGUF", "MLX"], found.clone(), found.is_none() && brew, active("splash"), "homebrew", "", "https://github.com/incoai/splash", "Apple M3+ · macOS 26.4+");
+    }
+    if engine_supported("rapid-mlx", &hardware) {
+        let found = host_engine_binary("rapid-mlx");
+        push("rapid-mlx", "Rapid-MLX", &["MLX"], found.clone(), found.is_none() && brew, active("rapid-mlx"), "homebrew", "", "https://rapidmlx.com", "Apple Silicon · macOS 14+");
+    }
+    // llama.cpp stays available everywhere as the GGUF fallback.
+    push("llama-cpp", "llama.cpp", &["GGUF"], llama_server_bin_for(state), llama_installable(state), active("llama-cpp"), if cfg!(target_os="macos") && brew { "homebrew" } else { "release" }, "", "https://github.com/ggml-org/llama.cpp", "모든 플랫폼 · GGUF");
+    let ollama = host_engine_binary("ollama");
+    let ollama_installable = ollama.is_none() && cfg!(target_os = "macos") && brew;
+    push("ollama", "Ollama", &["GGUF", "MLX"], ollama, ollama_installable, active("ollama"), "homebrew", "", "https://ollama.com/download", "macOS · Windows · Linux");
     let lmstudio = lms_bin();
-    let ollama_installable = ollama.is_none()
-        && cfg!(target_os = "macos")
-        && brew_bin().is_some();
+    push("lm-studio", "LM Studio", &["GGUF", "MLX"], lmstudio, false, false, "external", "", "https://lmstudio.ai/download", "macOS · Windows · Linux · 앱");
+    if engine_supported("vllm", &hardware) {
+        let found = host_engine_binary("vllm");
+        push("vllm", "vLLM", &["HF", "GGUF"], found.clone(), false, false, "external", "", "https://docs.vllm.ai/en/latest/getting_started/installation.html", "Linux/Windows GPU 서버");
+    }
+    if engine_supported("sglang", &hardware) {
+        let found = host_engine_binary("sglang");
+        push("sglang", "SGLang", &["HF"], found.clone(), false, false, "external", "", "https://docs.sglang.ai/get_started/install.html", "Linux/Windows GPU 서버");
+    }
+    let kobold = host_engine_binary("koboldcpp");
+    push("koboldcpp", "KoboldCpp", &["GGUF"], kobold, false, false, "external", "", "https://github.com/LostRuins/koboldcpp/releases", "모든 플랫폼 · GGUF");
+    let jan = host_engine_binary("jan");
+    push("jan", "Jan", &["GGUF"], jan, false, false, "external", "", "https://jan.ai/download", "macOS · Windows · Linux · 앱");
+
+    // Voice engines remain in the runtime list for speech setup, outside the
+    // inference-engine recommendation.
+    let whisper_installed = voice_bin(&["whisper-cli"]).or_else(|| voice_bin(&["whisper-cpp"]));
+    let mut voice: Vec<Value> = Vec::new();
+    if let Some(path) = whisper_installed.clone() {
+        voice.push(json!({
+            "id": "whisper-cpp", "name": "whisper.cpp (음성인식)", "formats": ["GGUF"],
+            "installed": true, "path": path.to_string_lossy(), "installable": false,
+            "installing": active("whisper-cpp"), "installMethod": "homebrew", "version": "",
+            "url": "https://github.com/ggml-org/whisper.cpp/releases", "supported": true,
+        }));
+    } else if voice_installable(&["whisper-cli", "whisper-cpp"]) {
+        voice.push(json!({
+            "id": "whisper-cpp", "name": "whisper.cpp (음성인식)", "formats": ["GGUF"],
+            "installed": false, "path": null, "installable": true,
+            "installing": active("whisper-cpp"), "installMethod": "homebrew", "version": "",
+            "url": "https://github.com/ggml-org/whisper.cpp/releases", "supported": true,
+        }));
+    }
+    let piper = voice_bin(&["piper"]);
+    if piper.is_some() || piper_installable() {
+        voice.push(json!({
+            "id": "piper", "name": "Piper (음성합성)", "formats": ["ONNX"],
+            "installed": piper.is_some(), "path": piper.map(|path| path.to_string_lossy().to_string()),
+            "installable": piper_installable(), "installing": active("piper"),
+            "installMethod": if cfg!(windows) { "pip" } else { "pipx" }, "version": "",
+            "url": "https://github.com/rhasspy/piper/releases", "supported": true,
+        }));
+    }
+    items.extend(voice);
+
     json!({
         "setup": setup,
-        "items": [
-            {
-                "id": "llama-cpp", "name": "llama.cpp", "formats": ["GGUF"],
-                "installed": llama_server_bin_for(state).is_some(),
-                "path": llama_server_bin_for(state).map(|path| path.to_string_lossy().to_string()),
-                "installable": llama_installable(state), "installing": active("llama-cpp"),
-                "installMethod": if cfg!(target_os="macos") && brew_bin().is_some() { "homebrew" } else { "release" },
-                "version": "", "url": "https://github.com/ggml-org/llama.cpp",
-            },
-            {
-                "id": "whisper-cpp", "name": "whisper.cpp (음성인식)", "formats": ["GGUF"],
-                "installed": voice_bin(&["whisper-cli", "whisper-cpp"]).is_some(),
-                "path": voice_bin(&["whisper-cli", "whisper-cpp"]).map(|path| path.to_string_lossy().to_string()),
-                "installable": voice_installable(&["whisper-cli", "whisper-cpp"]), "installing": active("whisper-cpp"),
-                "installMethod": if brew_bin().is_some() { "homebrew" } else { "external" }, "version": "",
-                "url": "https://github.com/ggml-org/whisper.cpp/releases",
-            },
-            {
-                "id": "piper", "name": "Piper (음성합성)", "formats": ["ONNX"],
-                "installed": voice_bin(&["piper"]).is_some(),
-                "path": voice_bin(&["piper"]).map(|path| path.to_string_lossy().to_string()),
-                "installable": piper_installable(), "installing": active("piper"),
-                "installMethod": if cfg!(windows) { "pip" } else { "pipx" }, "version": "",
-                "url": "https://github.com/rhasspy/piper/releases",
-            },
-            {
-                "id": "mlx-lm", "name": "MLX (mlx-lm)", "formats": ["MLX"],
-                "installed": mlx_runtime_python(state).is_some(),
-                "path": mlx_runtime_python(state).map(|path| path.to_string_lossy().to_string()),
-                "installable": mlx_installable(state), "installing": active("mlx"),
-                "installMethod": "python-venv", "version": mlx_version.trim(),
-                "url": "https://github.com/ml-explore/mlx-lm",
-            },
-            {
-                "id": "ollama", "name": "Ollama", "formats": ["GGUF"],
-                "installed": ollama.is_some(),
-                "path": ollama.map(|path| path.to_string_lossy().to_string()),
-                "installable": ollama_installable, "installing": active("ollama"),
-                "installMethod": "homebrew", "version": "",
-                "url": "https://ollama.com/download",
-            },
-            {
-                "id": "lm-studio", "name": "LM Studio", "formats": ["GGUF", "MLX"],
-                "installed": lmstudio.is_some(),
-                "path": lmstudio.map(|path| path.to_string_lossy().to_string()),
-                "installable": false, "installing": false,
-                "installMethod": "external", "version": "",
-                "url": "https://lmstudio.ai/download",
-            },
-            {
-                "id": "vllm", "name": "vLLM", "formats": ["HF", "GGUF"],
-                "installed": vllm.is_some(),
-                "path": vllm.map(|path| path.to_string_lossy().to_string()),
-                "installable": false, "installing": false,
-                "installMethod": "external", "version": "",
-                "url": "https://docs.vllm.ai/en/latest/getting_started/installation.html",
-            },
-            {
-                "id": "sglang", "name": "SGLang", "formats": ["HF"],
-                "installed": sglang.is_some(),
-                "path": sglang.map(|path| path.to_string_lossy().to_string()),
-                "installable": false, "installing": false,
-                "installMethod": "external", "version": "",
-                "url": "https://docs.sglang.ai/get_started/install.html",
-            },
-            {
-                "id": "koboldcpp", "name": "KoboldCpp", "formats": ["GGUF"],
-                "installed": kobold.is_some(),
-                "path": kobold.map(|path| path.to_string_lossy().to_string()),
-                "installable": false, "installing": false,
-                "installMethod": "external", "version": "",
-                "url": "https://github.com/LostRuins/koboldcpp/releases",
-            },
-            {
-                "id": "jan", "name": "Jan", "formats": ["GGUF"],
-                "installed": jan.is_some(),
-                "path": jan.map(|path| path.to_string_lossy().to_string()),
-                "installable": false, "installing": false,
-                "installMethod": "external", "version": "",
-                "url": "https://jan.ai/download",
-            },
-        ],
+        "hardware": {
+            "platform": std::env::consts::OS,
+            "arch": std::env::consts::ARCH,
+            "appleSilicon": hardware.apple_silicon,
+            "chip": hardware.chip,
+            "chipGeneration": hardware.chip_generation,
+            "macosVersion": hardware.macos_version.map(|(major, minor)| format!("{major}.{minor}")),
+        },
+        "recommended": recommended,
+        "items": items,
     })
+}
+
+pub(crate) async fn install_brew_inference_engine(state: AppState, engine: &'static str) -> Result<Value, String> {
+    let hardware = host_hardware();
+    let (name, args): (&str, Vec<&'static str>) = match engine {
+        "omlx" => ("oMLX", vec!["install", "--cask", "omlx"]),
+        "splash" => ("Splash", vec!["install", "incoai/tap/splash"]),
+        "rapid-mlx" => ("Rapid-MLX", vec!["install", "rapid-mlx"]),
+        _ => return Err("알 수 없는 추론 엔진입니다.".into()),
+    };
+    if !engine_supported(engine, &hardware) {
+        return Err(format!("{name}은(는) 이 기기의 칩·macOS 버전에서 지원되지 않습니다."));
+    }
+    if let Some(path) = host_engine_binary(engine) {
+        return Ok(json!({
+            "status": "already_installed", "engine": engine,
+            "path": path.to_string_lossy(), "setup": install_snapshot(),
+        }));
+    }
+    let brew = brew_bin().ok_or_else(|| format!("{name} 자동 설치에는 Homebrew가 필요합니다."))?;
+    if install_active() {
+        return Ok(json!({"status": "installing", "setup": install_snapshot()}));
+    }
+    let file = format!("brew {}", args.join(" "));
+    set_install(json!({
+        "status": "downloading", "engine": engine, "backend": "homebrew",
+        "tag": engine, "downloaded": 0, "total": 0, "file": file, "error": "",
+    }));
+    let task_state = state.clone();
+    tokio::spawn(async move {
+        let result = match tokio::time::timeout(
+            Duration::from_secs(1800),
+            Command::new(&brew).args(&args).output(),
+        )
+        .await
+        {
+            Ok(Ok(output)) if output.status.success() => json!({
+                "status": "installed", "engine": engine, "backend": "homebrew",
+                "tag": engine, "downloaded": 0, "total": 0, "file": "", "error": "",
+            }),
+            Ok(Ok(output)) => json!({
+                "status": "failed", "engine": engine, "backend": "homebrew",
+                "tag": engine, "downloaded": 0, "total": 0, "file": "",
+                "error": String::from_utf8_lossy(&output.stderr).trim(),
+            }),
+            Ok(Err(error)) => json!({
+                "status": "failed", "engine": engine, "backend": "homebrew",
+                "tag": engine, "downloaded": 0, "total": 0, "file": "", "error": error.to_string(),
+            }),
+            Err(_) => json!({
+                "status": "failed", "engine": engine, "backend": "homebrew",
+                "tag": engine, "downloaded": 0, "total": 0, "file": "",
+                "error": "installation timed out",
+            }),
+        };
+        set_install(result);
+        let _ = task_state;
+    });
+    Ok(json!({
+        "status": "installing",
+        "setup": install_snapshot(),
+        "capabilities": runtime_snapshot(&state)["capabilities"],
+    }))
 }
 
 /// Voice engines are looked up on PATH plus the usual Homebrew and user bin
@@ -1110,5 +1286,36 @@ mod windows_install_tests {
         let choice = choose_windows_assets(&release_assets(), true, true).unwrap();
         assert_eq!(choice.primary, "llama-b13805-bin-win-cpu-arm64.zip");
         assert_eq!(choice.cudart, None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_macos_versions_and_apple_chip_generations() {
+        assert_eq!(parse_version("26.4"), Some((26, 4)));
+        assert_eq!(parse_version("27.3.1"), Some((27, 3)));
+        assert_eq!(parse_version("bad"), None);
+        assert_eq!(parse_apple_chip("Apple M5 Pro"), Some(5));
+        assert_eq!(parse_apple_chip("Apple M1"), Some(1));
+        assert_eq!(parse_apple_chip("Intel(R) Core(TM) i7"), None);
+    }
+
+    #[test]
+    fn splash_and_new_engines_follow_machine_requirements() {
+        let m5 = HostHardware { apple_silicon: true, macos_version: Some((27, 3)), chip_generation: Some(5), chip: Some("Apple M5".into()) };
+        let m2 = HostHardware { apple_silicon: true, macos_version: Some((15, 5)), chip_generation: Some(2), chip: Some("Apple M2".into()) };
+        let old = HostHardware { apple_silicon: true, macos_version: Some((14, 4)), chip_generation: Some(3), chip: Some("Apple M3".into()) };
+        let intel = HostHardware { apple_silicon: false, macos_version: Some((15, 0)), chip_generation: None, chip: None };
+        assert!(engine_supported("splash", &m5));
+        assert!(!engine_supported("splash", &m2));
+        assert!(!engine_supported("splash", &old));
+        assert!(engine_supported("omlx", &m2));
+        assert!(engine_supported("rapid-mlx", &old));
+        assert!(!engine_supported("omlx", &intel));
+        assert!(engine_supported("vllm", &intel));
+        assert!(!engine_supported("vllm", &m5));
     }
 }

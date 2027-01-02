@@ -13,6 +13,7 @@ import {t,useLocale,type LocaleKey} from '../i18n'
 import {ExtensionsPage,type ExtensionTab} from './Extensions'
 import {ModelHub} from './Models'
 import {ConnectedAccounts} from '../components/ConnectedAccounts'
+import {InferenceEngines} from '../components/InferenceEngines'
 import {PersonalConnectionsPanel} from '../components/PersonalConnectionsPanel'
 import {
  type ChannelEntry,type ChannelBinding,type ChannelDraft,channelsByKind,
@@ -331,7 +332,7 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
     <Icon size={15}/>{label}
    </Button>)}
   </nav>}
-  {section==='ai'&&<ModelHub embedded/>}
+  {section==='ai'&&<div className="grid gap-4"><InferenceEngines/><ModelHub embedded/></div>}
   {section==='accounts'&&<div className="grid gap-4"><PersonalConnectionsPanel/><ConnectedAccounts/></div>}
   {(section==='plugins'||section==='skills')&&<ExtensionsPage key={section} section={section} embedded/>}
   {section==='channels'&&<>

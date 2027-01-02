@@ -13,7 +13,7 @@ mod install;
 // Parent entry points (install_runtime) and runtime_snapshot call into the
 // install submodule; progress helpers are exercised by the test suite only.
 use install::{
-    brew_bin, install_active, install_brew_voice, install_llama_server,
+    brew_bin, install_active, install_brew_inference_engine, install_brew_voice, install_llama_server,
     install_mlx_runtime, install_piper, install_snapshot, set_install,
 };
 #[cfg(test)]
@@ -630,6 +630,14 @@ pub async fn install_runtime(state: AppState, engine: &str) -> Result<Value, Str
     }
     if engine == "piper" {
         return install_piper(state).await;
+    }
+    if let Some(static_id) = match engine {
+        "omlx" => Some("omlx"),
+        "splash" => Some("splash"),
+        "rapid-mlx" => Some("rapid-mlx"),
+        _ => None,
+    } {
+        return install_brew_inference_engine(state, static_id).await;
     }
     if engine == "ollama" {
         if let Some(path) = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
