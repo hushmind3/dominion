@@ -97,6 +97,11 @@ export function ModelHub(){
  const freeCatalog=useRemote<FreeCatalog>('/api/providers/free-catalog',{providers:[]})
  const [freeBusy,setFreeBusy]=useState(false)
  const [oauthBusy,setOauthBusy]=useState('')
+ const orPopup=useRef<Window|null>(null)
+ const [orPending,setOrPending]=useState(false)
+ const [orUrl,setOrUrl]=useState('')
+ const [orMessage,setOrMessage]=useState('')
+ const [orError,setOrError]=useState('')
  const [cliAuth,setCliAuth]=useState<CliAuthStatus|null>(null)
  const cliLoginPopup=useRef<Window|null>(null)
  const cliLoginPopupUrl=useRef('')
@@ -207,6 +212,43 @@ export function ModelHub(){
    setLoginPending(true)
   }catch(e){setOauthBusy('');setError((e as Error).message)}
  }
+ const startOpenRouterLogin=async()=>{
+  if(oauthBusy)return
+  // Open the blank tab synchronously from the click so browsers do not block it.
+  const popup=window.open('about:blank','_blank')
+  if(popup){
+   popup.document.title='DOMINION · OpenRouter 연결'
+   popup.document.body.textContent='Google 계정으로 OpenRouter를 연결하는 중입니다…'
+  }
+  orPopup.current=popup
+  setOauthBusy('openrouter');setError('');setOrError('');setOrMessage('');setOrUrl('');setLoginMessage('')
+  try{
+   const started=await get<{status:string;url:string}>('/api/providers/openrouter/oauth/start')
+   setOrUrl(started.url)
+   if(popup&&!popup.closed){popup.location.href=started.url;orPopup.current=null}
+   else setOrMessage('팝업이 차단되었습니다. 아래 OpenRouter 로그인 링크를 직접 눌러 Google 계정으로 승인하세요.')
+   setOrPending(true)
+  }catch(e){popup?.close();orPopup.current=null;setOauthBusy('');setOrError((e as Error).message)}
+ }
+ useEffect(()=>{
+  if(!orPending)return
+  let alive=true
+  const timer=setInterval(async()=>{
+   try{
+    const st=await get<{status:string;error?:string;model?:string}>('/api/providers/openrouter/oauth/status')
+    if(!alive)return
+    if(st.status==='connected'){
+     setOrPending(false);setOauthBusy('');setOrError('');setOrUrl('')
+     setOrMessage(`Google 계정으로 OpenRouter를 연결했습니다. 기본 무료 모델은 ${st.model||'openrouter/free'} 입니다.`)
+     setSavedId('openrouter');await providers.reload();refresh()
+    }else if(st.status==='error'){
+     setOrPending(false);setOauthBusy('');orPopup.current?.close();orPopup.current=null
+     setOrError(st.error||'OpenRouter 연결에 실패했습니다.')
+    }
+   }catch{}
+  },1500)
+  return()=>{alive=false;clearInterval(timer)}
+ },[orPending])
  const startCodexLogin=async()=>{
   if(oauthBusy)return
   // A blank tab must be opened synchronously from the click; after an
@@ -356,6 +398,37 @@ export function ModelHub(){
    {tab==='connect'&&<div className="relative min-w-[180px] flex-1 sm:max-w-[280px]"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"/><TextInput value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('models.providerSearch')} className="!pl-8 !text-ui-xs"/></div>}
   </div>
 
+  {(tab==='connect'||tab==='free')&&<section className="mb-4 rounded-2xl border border-brand/25 bg-gradient-to-br from-surface to-surface-soft p-5 shadow-quiet" data-google-start-options>
+   <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+    <div>
+     <h2 className="m-0 text-ui-lg font-bold text-ink">처음이신가요? Google 계정으로 바로 시작</h2>
+     <p className="mt-1 max-w-3xl text-ui-xs leading-5 text-muted">PC에 로컬 모델이 없어도 Google 계정으로 무료 모델을 연결해 바로 대화할 수 있습니다. <strong className="font-semibold text-ink-soft">휴대폰을 QR·같은 Wi‑Fi로 연결해 PC 모델을 쓰는 분은 이 단계를 건너뛰어도 됩니다.</strong></p>
+    </div>
+    <span className="rounded-full border border-divider bg-surface px-2.5 py-1 text-ui-micro font-semibold text-muted">선택 사항 · 가입은 본인 계정으로</span>
+   </div>
+   <div className="grid gap-3 md:grid-cols-2">
+    <div className="flex flex-col rounded-xl border border-divider bg-surface p-4">
+     <strong className="text-ui-sm font-semibold text-ink">OpenRouter 무료 모델</strong>
+     <p className="mt-1 flex-1 text-ui-tiny leading-5 text-muted">Google 계정으로 OpenRouter에 가입·승인하면 API 키가 자동으로 이 PC에 연결됩니다. 무료 모델은 분당 20회·하루 50회(크레딧 $10 이상 구매 이력이 있으면 하루 1,000회)이고, 무료 모델 입력은 제공자 정책에 따라 기록·학습될 수 있습니다.</p>
+     <div className="mt-3 flex flex-wrap items-center gap-2">
+      <Button type="button" variant="primary" size="sm" disabled={Boolean(oauthBusy)} onClick={()=>void startOpenRouterLogin()}>
+       {orPending?<RefreshCw size={13} className="animate-spin"/>:<LogIn size={13}/>} {orPending?'Google 계정 승인 대기 중…':'Google 계정으로 OpenRouter 시작'}
+      </Button>
+      {orPending&&orUrl&&<a className="text-ui-tiny font-semibold text-brand hover:underline" href={orUrl} target="_blank" rel="noreferrer">로그인 창 다시 열기</a>}
+     </div>
+     {orError&&<p role="alert" className="mt-2 text-ui-tiny text-rose-600">{orError}</p>}
+     {orMessage&&<p role="status" className="mt-2 text-ui-tiny text-emerald-700">{orMessage}</p>}
+    </div>
+    <div className="flex flex-col rounded-xl border border-divider bg-surface p-4">
+     <strong className="text-ui-sm font-semibold text-ink">Google AI Studio 무료 Gemini 키</strong>
+     <p className="mt-1 flex-1 text-ui-tiny leading-5 text-muted">대부분의 Google 계정으로 AI Studio에서 무료 API 키를 만들 수 있습니다. 아래에서 AI Studio를 열어 키를 복사한 뒤 Google Gemini에 붙여넣으세요. 무료 티어는 입력·출력이 Google 제품 개선에 사용됩니다.</p>
+     <div className="mt-3 flex flex-wrap items-center gap-2">
+      <a className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-ui-tiny font-semibold text-white hover:bg-brand-hover" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio 열기</a>
+      <Button type="button" variant="secondary" size="sm" onClick={()=>openPreset(providerPresets.find(p=>p.name==='Google Gemini')!)}><KeyRound size={13}/> Google Gemini 키 붙여넣기</Button>
+     </div>
+    </div>
+   </div>
+  </section>}
   {tab==='free'&&<section className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-divider bg-surface px-3 py-2 text-ui-tiny text-muted" title={t('models.freeCheck.note')}>
    <strong className="text-ink-soft">{t('models.freeCheck.title')}</strong>
    <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-700">{t('models.freeCheck.free',{count:freeCatalog.value.counts?.free||0})}</span>

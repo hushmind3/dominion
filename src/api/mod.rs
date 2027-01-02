@@ -51,6 +51,7 @@ pub mod dev;
 pub mod gateways;
 pub mod models;
 pub mod oauth;
+pub mod openrouter_auth;
 pub mod personas;
 pub mod rooms;
 
@@ -317,6 +318,9 @@ pub fn router(state: AppState) -> Router {
         .route("/api/providers/catalog", get(providers::provider_catalog))
         .route("/api/providers/catalog/:id/models", get(providers::public_catalog_models))
         .route("/api/providers/openrouter/free-models", get(providers::public_openrouter_free_catalog))
+        .route("/api/providers/openrouter/oauth/start", get(openrouter_auth::start))
+        .route("/api/providers/openrouter/oauth/status", get(openrouter_auth::status))
+        .route("/api/providers/openrouter/oauth/callback", get(openrouter_auth::callback))
         .route("/api/providers/free-catalog", get(providers::free_catalog))
         .route("/api/providers/free-catalog/refresh", post(providers::free_catalog_refresh))
         .route("/api/providers/cli", get(providers::cli_credentials))
