@@ -190,6 +190,7 @@ pub async fn api(State(state):State<AppState>,Json(input):Json<Value>) -> Result
 pub fn after_turn(state:&AppState, request:&crate::engine::chat::TurnRequest, session:&str, execution:&str) {
     let input=request.input.to_lowercase();
     if request.direct_chat || request.input.chars().count()<5 { return; }
+    remember_decision(state,session,request.agent_id.as_deref(),&request.input);
     let scope=MemoryScope::for_session(&state.store,session,request.agent_id.as_deref());
     if scope.partition_key!="local" { return; } // Remote/room ownership needs its own admission.
     let record=state.store.get(crate::kinds::execution::EXECUTION,execution).unwrap_or(Value::Null);
@@ -221,14 +222,9 @@ pub fn after_turn(state:&AppState, request:&crate::engine::chat::TurnRequest, se
 /// Persists a compacted conversation summary into the owner's long-term
 /// MEMORY document so the next session/assistant continues with the same
 /// context instead of losing it when old messages are compressed.
-pub fn remember_compaction(state:&AppState,session:&str,agent:Option<&str>,summary:&str)->bool {
-    let text=summary.trim();
-    if text.chars().count()<8 || memory::contains_secret(text) { return false; }
+fn append_memory_entry(state:&AppState,session:&str,agent:Option<&str>,entry:&str)->bool {
     let scope=MemoryScope::for_session(&state.store,session,agent);
     if scope.partition_key!="local" { return false; }
-    let line:String=text.lines().take(3).collect::<Vec<_>>().join(" ").chars().take(600).collect();
-    if line.trim().is_empty() { return false; }
-    let entry=format!("- [대화 요약 {}] {}",chrono::Utc::now().format("%Y-%m-%d"),line.trim());
     let Ok(read)=operate(state,&scope,&json!({"action":"read","path":"MEMORY.md"}),false) else { return false; };
     let old=read["text"].as_str().unwrap_or("");
     if old.lines().any(|l|l.trim()==entry) { return false; }
@@ -236,6 +232,25 @@ pub fn remember_compaction(state:&AppState,session:&str,agent:Option<&str>,summa
     let next:String=next.chars().take(11000).collect();
     let revision=read["revision"].as_u64().unwrap_or(0);
     operate(state,&scope,&json!({"action":"write","path":"MEMORY.md","text":next,"expectedRevision":revision}),false).is_ok()
+}
+pub fn remember_compaction(state:&AppState,session:&str,agent:Option<&str>,summary:&str)->bool {
+    let text=summary.trim();
+    if text.chars().count()<8 || memory::contains_secret(text) { return false; }
+    let line:String=text.lines().take(3).collect::<Vec<_>>().join(" ").chars().take(600).collect();
+    if line.trim().is_empty() { return false; }
+    let entry=format!("- [대화 요약 {}] {}",chrono::Utc::now().format("%Y-%m-%d"),line.trim());
+    append_memory_entry(state,session,agent,&entry)
+}
+/// Saves explicit owner decisions/continuation requests from ordinary turns
+/// (no bound project document) into long-term MEMORY deterministically.
+pub fn remember_decision(state:&AppState,session:&str,agent:Option<&str>,input:&str)->bool {
+    let trimmed=input.trim();
+    if trimmed.chars().count()<5 || trimmed.chars().count()>400 || memory::contains_secret(trimmed) { return false; }
+    let lower=trimmed.to_lowercase();
+    let markers=["기억해","잊지마","결정","확정","다음에 이어","이어서 해","계속 해","remember","decide"];
+    if !markers.iter().any(|m|lower.contains(m)) { return false; }
+    let entry=format!("- [사용자 결정 {}] {}",chrono::Utc::now().format("%Y-%m-%d"),trimmed.replace('\n'," "));
+    append_memory_entry(state,session,agent,&entry)
 }
 
 pub async fn refine(state:&AppState,input:&Value)->Result<Value,String> {
@@ -322,6 +337,19 @@ pub(crate) mod tests {
         operate(&state,&scope,&args,false).unwrap();args["expectedRevision"]=json!(1);
         assert_eq!(operate(&state,&scope,&args,false).unwrap()["unchanged"],true);
         assert_eq!(state.store.count(HISTORY),1);
+    }
+    #[test]
+    fn explicit_owner_decision_is_persisted_for_next_sessions(){
+        let state=fixture();
+        let scope=MemoryScope::for_session(&state.store,"s",None);
+        assert!(remember_decision(&state,"s",None,"앞으로 모든 답변은 세 줄 이내로. 이걸 꼭 기억해"));
+        assert!(!remember_decision(&state,"s",None,"앞으로 모든 답변은 세 줄 이내로. 이걸 꼭 기억해"));
+        assert!(!remember_decision(&state,"s",None,"오늘 날씨 어때?"));
+        let docs=documents(&state,&scope);
+        assert_eq!(docs.len(),1);
+        let text=docs[0]["text"].as_str().unwrap();
+        assert!(text.contains("[사용자 결정"));
+        assert!(text.contains("세 줄 이내"));
     }
     #[test]
     fn compaction_summary_is_remembered_once_in_memory_document(){

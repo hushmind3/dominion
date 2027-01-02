@@ -177,3 +177,4 @@
 - **모델 자유도 원칙(사용자)**: 모델 선택은 자유로워야 한다. 비서·대화·턴마다 서로 다른 모델, 전부 같은 모델, 번갈아 쓰는 것 모두 가능해야 하며 전역 단일 모델 강제·과도한 제한 금지. draft 단독 차단은 진짜 보조(draft) 파일에만 적용하고 일반 모델 선택·변경·혼용은 막지 않는다. localOnly는 "PC 전용 요청"에만 쓰는 범위 제한이며 PC 사용자의 모델 자유를 제한하지 않는다.
 - **지속성 1단계(압축 요약 → 장기기억)**: 대화 압축이 성공하면 `notebook::remember_compaction`이 요약 앞 3줄(≤600자)을 owner `MEMORY.md`에 `- [대화 요약 YYYY-MM-DD] ...` 항목으로 자동 기록(중복 항목 방지, 11,000자 상한, 비밀값 제외). 이후 세션/비서의 기억 회상·MD 주입으로 압축된 맥락이 이어진다. compact 테스트 13개·notebook 4개 통과. (일반 대화 결정·미완 작업의 after_turn 자동 저장 확장과 desktop 이식은 다음.)
 - 지속성 1단계 테스트 추가: `compaction_summary_is_remembered_once_in_memory_document` — 압축 요약이 owner MEMORY.md에 1회만 기록되고 중복 호출은 무시되며 비밀값 포함 요약은 저장 거부됨을 검증(통과).
+- **지속성 1단계 확장**: `after_turn`에서 일반 대화(프로젝트 문서 바인딩 없음)라도 명시적 결정·지속 요청("기억해/잊지마/결정/확정/이어서 해/계속 해/remember/decide")은 `remember_decision`으로 owner `MEMORY.md`에 `- [사용자 결정 …]` 항목을 자동 기록(결정적, 모델 호출 없음, 중복 방지, 비밀값·400자 초과 거부). `append_memory_entry` 공통화. notebook 테스트 6개 통과.
