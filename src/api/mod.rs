@@ -191,6 +191,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/v1/identity", get(engine_chat::paired_identity))
         .route("/v1/pc/sync", post(crate::api::paired_sync::sync))
+        .route("/v1/pc/memories/sync", post(crate::api::paired_sync::memory_sync))
         .route("/v1/pc/conversations", get(engine_chat::paired_conversations))
         .route(
             "/v1/pc/conversations/:id/messages",
@@ -638,7 +639,7 @@ pub(crate) fn is_engine_public_path(path: &str) -> bool {
     matches!(
         path,
         "/api/health" | "/api/pair/start" | "/api/pair/status" | "/api/pair/revoke"
-            | "/v1/chat/completions" | "/v1/identity" | "/v1/pc/sync" | "/v1/pc/conversations"
+            | "/v1/chat/completions" | "/v1/identity" | "/v1/pc/sync" | "/v1/pc/memories/sync" | "/v1/pc/conversations"
             | "/api/peer/pair/start" | "/api/peer/pair/status"
             | "/api/peer/sync" | "/api/peer/unlink"
     ) || path.starts_with("/v1/pc/conversations/")

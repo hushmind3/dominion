@@ -178,6 +178,8 @@ pub mod sync {
     pub const SYNC_OP: &str = "paired_sync_op";
     pub const SYNC_META: &str = "paired_sync_meta";
     pub const SYNC_DOC: &str = "paired_sync_doc";
+    pub const SYNC_MEMORY: &str = "paired_sync_memory";
+    pub const SYNC_MEMORY_META: &str = "paired_sync_memory_meta";
 }
 
 pub mod infrastructure {

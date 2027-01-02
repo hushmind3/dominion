@@ -360,4 +360,298 @@ mod tests {
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
     }
+
+    #[test]
+    fn memory_phone_upsert_mirrors_to_pc_and_pc_memory_reaches_phone() {
+        let (state, dir) = state();
+        reconcile_memories(&state);
+        let op = json!({"id":"phone-mem-1","text":"비행기 모드에서는 로컬 모델","characterId":"c1","lamport":1,"opId":"op-m1","updatedAt":"2027-01-02T00:00:00Z","deleted":false});
+        assert!(merge_memory_op(&state, "phone-a", &op));
+        let pc = state.store.get(crate::kinds::memory::MEMORY, "phone:phone-mem-1").unwrap();
+        assert_eq!(pc["text"], "비행기 모드에서는 로컬 모델");
+        assert!(crate::engine::memory::retrieval_eligible(&pc));
+        // stale replay and delete tombstone
+        assert!(!merge_memory_op(&state, "phone-a", &op));
+        let delete = json!({"id":"phone-mem-1","text":"","characterId":"c1","lamport":2,"opId":"op-m2","updatedAt":"2027-01-02T00:00:01Z","deleted":true});
+        assert!(merge_memory_op(&state, "phone-a", &delete));
+        let pc = state.store.get(crate::kinds::memory::MEMORY, "phone:phone-mem-1").unwrap();
+        assert!(!crate::engine::memory::retrieval_eligible(&pc));
+        // PC memory record becomes a live ledger item for the phone.
+        state.store.put(crate::kinds::memory::MEMORY, &json!({"id":"pc-mem-1","text":"PC에서 저장한 기억","importance":0.8,"partitionKey":"local","scope":"global"})).unwrap();
+        reconcile_memories(&state);
+        let head = memory_head(&state, "pc-mem-1").unwrap();
+        assert_eq!(head["text"], "PC에서 저장한 기억");
+        assert_eq!(head["source"], "pc");
+        // PC removes it -> PC tombstone wins.
+        state.store.put(crate::kinds::memory::MEMORY, &json!({"id":"pc-mem-1","text":"PC에서 저장한 기억","status":"deleted"})).unwrap();
+        reconcile_memories(&state);
+        assert_eq!(memory_head(&state, "pc-mem-1").unwrap()["deleted"], true);
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+}
+
+// ---------------------------------------------------------------------------
+// Structured phone memories: bidirectional LWW-element-set mirror.
+// PC MEMORY records stay the PC-side source for PC-originated items; phone
+// items are mirrored as `phone:<id>` records so the PC model can recall them.
+// ---------------------------------------------------------------------------
+
+fn memory_limit() -> usize { 1200 }
+fn memory_items_cap() -> usize { 300 }
+
+fn memory_meta(state: &AppState) -> u64 {
+    state.store.get(crate::kinds::sync::SYNC_MEMORY_META, "meta")
+        .and_then(|record| record["lamport"].as_u64()).unwrap_or(0)
+}
+
+fn save_memory_meta(state: &AppState, lamport: u64) {
+    let _ = state.store.put(crate::kinds::sync::SYNC_MEMORY_META, &json!({"id":"meta","lamport":lamport}));
+}
+
+fn memory_head(state: &AppState, id: &str) -> Option<Value> {
+    state.store.get(crate::kinds::sync::SYNC_MEMORY, id)
+}
+
+/// Mirrors a phone memory change into the PC MEMORY store. A PC-originated
+/// item is updated in place (so PC retrieval reflects the phone edit);
+/// otherwise a `phone:<id>` mirror record is written. Returns true when an
+/// existing PC record was updated in place.
+fn mirror_phone_memory(state: &AppState, id: &str, text: &str, deleted: bool) -> bool {
+    let now = timestamp();
+    if let Some(mut record) = state.store.get(crate::kinds::memory::MEMORY, id) {
+        record["text"] = json!(text);
+        record["updatedAt"] = json!(now);
+        record["source"] = json!("phone");
+        if let Some(object) = record.as_object_mut() {
+            if deleted { object.insert("status".into(), json!("deleted")); }
+            else { object.remove("status"); }
+        }
+        let _ = state.store.put(crate::kinds::memory::MEMORY, &record);
+        return true;
+    }
+    let pc_id = format!("phone:{id}");
+    let record = if deleted {
+        json!({"id": pc_id, "text": text, "status": "deleted", "source": "phone", "updatedAt": now})
+    } else {
+        json!({
+            "id": pc_id, "text": text, "importance": 0.72, "partitionKey": "local",
+            "scope": "global", "source": "phone", "type": "fact", "sourcePhoneId": id,
+            "createdAt": now, "updatedAt": now
+        })
+    };
+    let _ = state.store.put(crate::kinds::memory::MEMORY, &record);
+    false
+}
+
+#[allow(clippy::too_many_arguments)]
+fn record_memory_op(
+    state: &AppState, id: &str, text: &str, character_id: &str, deleted: bool,
+    lamport: u64, device: &str, op_id: &str, updated_at: &str, source: &str,
+    pc_source: Option<&str>,
+) -> Value {
+    let max = memory_meta(state).max(lamport);
+    save_memory_meta(state, max);
+    let mut head = json!({
+        "id": id, "text": text, "characterId": character_id, "deleted": deleted,
+        "lamport": lamport, "deviceId": device, "opId": op_id,
+        "updatedAt": updated_at, "source": source
+    });
+    if let Some(pc) = pc_source {
+        head["pcSource"] = json!(pc);
+    }
+    let _ = state.store.put(crate::kinds::sync::SYNC_MEMORY, &head);
+    head
+}
+
+/// Reconcile PC MEMORY records into the memory ledger. A ledger item is
+/// PC-linked when it carries `pcSource` (the PC record text it was synced
+/// from); PC text changes or removals then produce fresh PC ops.
+pub(crate) fn reconcile_memories(state: &AppState) {
+    let mut pc_items: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    for record in state.store.all(crate::kinds::memory::MEMORY) {
+        let Some(id) = record["id"].as_str() else { continue };
+        if id.starts_with("phone:") { continue; }
+        if record["format"].as_str() == Some("markdown") { continue; }
+        if !crate::engine::memory::retrieval_eligible(&record) { continue; }
+        let text = record["text"].as_str().unwrap_or("").trim();
+        if text.is_empty() || text.chars().count() > memory_limit()
+            || crate::engine::memory::contains_secret(text) { continue; }
+        pc_items.insert(id.to_string(), text.to_string());
+    }
+    let mut lamport = memory_meta(state);
+    let now = timestamp();
+    for head in state.store.all(crate::kinds::sync::SYNC_MEMORY) {
+        let Some(id) = head["id"].as_str() else { continue };
+        let Some(pc_source) = head["pcSource"].as_str().map(str::to_string) else { continue };
+        let was_deleted = head["deleted"].as_bool().unwrap_or(false);
+        let Some(text) = pc_items.remove(id) else {
+            if !was_deleted {
+                lamport += 1;
+                let op_id = uuid::Uuid::new_v4().to_string();
+                let previous = head["text"].as_str().unwrap_or("");
+                record_memory_op(state, id, previous, "", true, lamport, "pc", &op_id, &now, "pc", None);
+            }
+            continue;
+        };
+        if was_deleted || pc_source != text {
+            lamport += 1;
+            let op_id = uuid::Uuid::new_v4().to_string();
+            record_memory_op(state, id, &text, "", false, lamport, "pc", &op_id, &now, "pc", Some(&text));
+        }
+    }
+    for (id, text) in pc_items {
+        lamport += 1;
+        let op_id = uuid::Uuid::new_v4().to_string();
+        record_memory_op(state, &id, &text, "", false, lamport, "pc", &op_id, &now, "pc", Some(&text));
+    }
+}
+
+pub(crate) fn merge_memory_op(state: &AppState, device: &str, candidate: &Value) -> bool {
+    let Some(id) = candidate["id"].as_str().filter(|id| !id.is_empty() && id.len() <= 96 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b':' || b == b'.')) else { return false; };
+    if id.starts_with("phone:") || device.is_empty() || device == "pc" { return false; }
+    let text = candidate["text"].as_str().unwrap_or("");
+    if text.chars().count() > memory_limit() || text.contains('\0') { return false; }
+    let deleted = candidate["deleted"].as_bool().unwrap_or(false);
+    if !deleted && text.trim().is_empty() { return false; }
+    let character_id: String = candidate["characterId"].as_str().unwrap_or("").chars().take(80).collect();
+    let Some(lamport) = candidate["lamport"].as_u64().filter(|v| *v >= 1) else { return false; };
+    let Some(op_id) = candidate["opId"].as_str().filter(|id| !id.is_empty() && id.len() <= 80 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')) else { return false; };
+    let updated_at = candidate["updatedAt"].as_str().filter(|v| v.len() <= 64).unwrap_or("");
+    let probe = json!({"lamport": lamport, "deviceId": device, "opId": op_id});
+    if let Some(head) = memory_head(state, id) {
+        if tuple(&probe) <= tuple(&head) { return false; }
+    }
+    let updated_pc_record = mirror_phone_memory(state, id, text, deleted);
+    // A phone edit that wins over a PC-originated record is written back into
+    // that PC record; record the PC source as the new text so reconcile does
+    // not immediately bounce a PC op back over the phone edit.
+    let pc_source = (updated_pc_record && !deleted).then_some(text);
+    record_memory_op(state, id, text, &character_id, deleted, lamport, device, op_id, updated_at, "phone", pc_source);
+    true
+}
+
+/// `POST /v1/pc/memories/sync` — push phone memory edits/deletions, receive
+/// live merged items and tombstoned ids. Bearer-authenticated paired endpoint.
+pub async fn memory_sync(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
+    let mut device = match authorize_engine(&state, &headers) {
+        Ok(device) => device,
+        Err(response) => return response,
+    };
+    let device_id = device["device_id"].as_str().unwrap_or("").to_string();
+    reconcile_memories(&state);
+    if let Some(items) = body["items"].as_array() {
+        if items.len() > 300 { return error_json(StatusCode::PAYLOAD_TOO_LARGE, "too_many_ops"); }
+        for item in items { merge_memory_op(&state, &device_id, item); }
+    }
+    reconcile_memories(&state);
+    let mut live: Vec<Value> = Vec::new();
+    let mut deleted_ids: Vec<Value> = Vec::new();
+    for head in state.store.all(crate::kinds::sync::SYNC_MEMORY) {
+        if head["deleted"].as_bool() == Some(true) {
+            if let Some(id) = head["id"].as_str() { deleted_ids.push(json!(id)); }
+            continue;
+        }
+        live.push(json!({
+            "id": head["id"], "text": head["text"], "characterId": head["characterId"],
+            "lamport": head["lamport"], "deviceId": head["deviceId"], "opId": head["opId"],
+            "updatedAt": head["updatedAt"], "source": head["source"],
+        }));
+    }
+    live.sort_by_key(|item| item["lamport"].as_u64().unwrap_or(0));
+    if live.len() > memory_items_cap() { live = live.split_off(live.len() - memory_items_cap()); }
+    touch_device(&state, &mut device);
+    json_response(StatusCode::OK, json!({
+        "lamport": memory_meta(&state),
+        "items": live,
+        "deletedIds": deleted_ids,
+    }))
+}
+
+#[cfg(test)]
+mod memory_tests {
+    use super::*;
+    use crate::config::Config;
+
+    fn test_state() -> (AppState, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("dominion-memory-sync-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let config = Config { port, data_dir: dir.clone(), web_dir: dir.join("web"), workspace: dir.clone() };
+        let state = AppState::new(
+            config.clone(),
+            crate::db::Store::open(&config.db_path()).unwrap(),
+            crate::vault::Vault::open(&config.key_path()),
+        );
+        (state, dir)
+    }
+
+    #[test]
+    fn phone_edit_of_pc_memory_updates_pc_record_without_ping_pong() {
+        let (state, dir) = test_state();
+        state.store.put(crate::kinds::memory::MEMORY, &json!({
+            "id":"pc-mem-2","text":"PC 원본 기억","importance":0.8,"partitionKey":"local","scope":"global"
+        })).unwrap();
+        reconcile_memories(&state);
+        let first = memory_head(&state, "pc-mem-2").unwrap();
+        assert_eq!(first["source"], "pc");
+        assert_eq!(first["pcSource"], "PC 원본 기억");
+        let lamport = first["lamport"].as_u64().unwrap();
+        let edit = json!({"id":"pc-mem-2","text":"폰에서 고친 기억","characterId":"preset_my_id","lamport":lamport+1,"opId":"op-edit","updatedAt":"2027-01-02T00:00:00Z","deleted":false});
+        assert!(merge_memory_op(&state, "phone-a", &edit));
+        let head = memory_head(&state, "pc-mem-2").unwrap();
+        assert_eq!(head["source"], "phone");
+        assert_eq!(head["text"], "폰에서 고친 기억");
+        assert_eq!(head["pcSource"], "폰에서 고친 기억");
+        let pc_record = state.store.get(crate::kinds::memory::MEMORY, "pc-mem-2").unwrap();
+        assert_eq!(pc_record["text"], "폰에서 고친 기억");
+        assert!(crate::engine::memory::retrieval_eligible(&pc_record));
+        // Reconcile must not bounce a PC op back over the winning phone edit.
+        let before = state.store.all(crate::kinds::sync::SYNC_MEMORY).len();
+        reconcile_memories(&state);
+        let head = memory_head(&state, "pc-mem-2").unwrap();
+        assert_eq!(head["text"], "폰에서 고친 기억");
+        assert_eq!(head["source"], "phone");
+        assert_eq!(head["lamport"], json!(lamport + 1));
+        assert_eq!(state.store.all(crate::kinds::sync::SYNC_MEMORY).len(), before);
+        // A later PC-side text change becomes a fresh PC op that wins.
+        let mut pc_record = state.store.get(crate::kinds::memory::MEMORY, "pc-mem-2").unwrap();
+        pc_record["text"] = json!("PC에서 다시 고침");
+        state.store.put(crate::kinds::memory::MEMORY, &pc_record).unwrap();
+        reconcile_memories(&state);
+        let head = memory_head(&state, "pc-mem-2").unwrap();
+        assert_eq!(head["text"], "PC에서 다시 고침");
+        assert_eq!(head["source"], "pc");
+        assert_eq!(head["lamport"], json!(lamport + 2));
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn phone_delete_of_pc_memory_marks_pc_record_deleted() {
+        let (state, dir) = test_state();
+        state.store.put(crate::kinds::memory::MEMORY, &json!({
+            "id":"pc-mem-3","text":"지울 기억","importance":0.8,"partitionKey":"local","scope":"global"
+        })).unwrap();
+        reconcile_memories(&state);
+        let lamport = memory_head(&state, "pc-mem-3").unwrap()["lamport"].as_u64().unwrap();
+        let delete = json!({"id":"pc-mem-3","text":"","characterId":"","lamport":lamport+1,"opId":"op-del","updatedAt":"2027-01-02T00:00:00Z","deleted":true});
+        assert!(merge_memory_op(&state, "phone-a", &delete));
+        let pc_record = state.store.get(crate::kinds::memory::MEMORY, "pc-mem-3").unwrap();
+        assert!(!crate::engine::memory::retrieval_eligible(&pc_record));
+        assert!(state.store.get(crate::kinds::memory::MEMORY, "phone:pc-mem-3").is_none());
+        reconcile_memories(&state);
+        let head = memory_head(&state, "pc-mem-3").unwrap();
+        assert_eq!(head["deleted"], true);
+        assert_eq!(head["source"], "phone");
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }
