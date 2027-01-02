@@ -286,8 +286,37 @@ pub async fn sync(
             "ops": ops,
             "docs": documents(&state),
             "relay": crate::api::relay::client_config(&state),
+            "agents": agents_payload(&state),
         }),
     )
+}
+
+/// Active local assistants (persona agents) for the paired phone. The phone
+/// uses these instead of bundled placeholder presets; persona text is the
+/// agent's own system prompt (already owner-configured on this PC).
+pub(crate) fn agents_payload(state: &AppState) -> Vec<Value> {
+    let mut agents: Vec<Value> = state
+        .store
+        .all(crate::kinds::agent::AGENT)
+        .into_iter()
+        .filter(|agent| agent["enabled"] != false)
+        .filter_map(|agent| {
+            let id = agent["id"].as_str()?;
+            Some(json!({
+                "id": id,
+                "name": agent["name"].as_str().unwrap_or(id),
+                "description": agent["description"].as_str().unwrap_or(""),
+                "color": agent["color"].as_str().unwrap_or(""),
+                "avatarUrl": agent["avatarUrl"].as_str().unwrap_or(""),
+                "aliases": agent["aliases"].clone(),
+                "role": agent["role"].as_str().unwrap_or(""),
+                "persona": agent["systemPrompt"].as_str().unwrap_or(""),
+                "model": agent["model"].as_str().unwrap_or(""),
+            }))
+        })
+        .collect();
+    agents.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
+    agents
 }
 
 #[cfg(test)]
@@ -367,6 +396,19 @@ mod tests {
         let lamport = head["lamport"].as_u64().unwrap();
         assert!(!merge_incoming(&state, "phone-a", &op("soul", "stale phone soul", lamport - 1, "op-stale")));
         assert_eq!(reconcile(&state)["soul"], "");
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn agents_payload_exposes_active_persona_agents() {
+        let (state, dir) = state();
+        state.store.put(crate::kinds::agent::AGENT, &json!({"id":"dominion-ainz","name":"아인즈","description":"지배자","systemPrompt":"너는 아인즈다","enabled":true})).unwrap();
+        state.store.put(crate::kinds::agent::AGENT, &json!({"id":"off","name":"꺼짐","enabled":false})).unwrap();
+        let agents = agents_payload(&state);
+        assert_eq!(agents.len(), 1);
+        assert_eq!(agents[0]["id"], "dominion-ainz");
+        assert_eq!(agents[0]["persona"], "너는 아인즈다");
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
     }
