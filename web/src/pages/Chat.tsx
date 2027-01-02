@@ -17,7 +17,7 @@ import {createPortal} from 'react-dom'
 import {Button,TextInput,TextArea,SelectInput} from '../components/Primitives'
 import {FormEvent,useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type ClipboardEvent,type KeyboardEvent} from 'react'
 import {ArrowDown,ArrowRight,ArrowUp,BrainCircuit,Check,ChevronDown,ChevronRight,CircleHelp,Clock3,Code2,Command,Compass,Copy,CornerDownLeft,HardDrive,Menu,Settings,List,LoaderCircle,MessageCircle,MoreHorizontal,Paperclip,Plus,Power,RefreshCw,ShieldAlert,ShieldCheck,Sparkles,Square,TerminalSquare,Trash2,X} from 'lucide-react'
-import {Agent,Approval,ChatMessage,ChatSession,Provider,get,post,resolveApproval,streamChat,uploadAttachment} from '../api'
+import {Agent,Approval,ChatMessage,ChatSession,Provider,apiFetch,get,post,resolveApproval,streamChat,uploadAttachment} from '../api'
 import {Action,Empty,Notice,StateTag,refresh,useRemote} from '../components/UI'
 import {SlashMenu,slashCandidates,slashCommandLabel,slashCommands,type SlashChoice} from '../components/SlashMenu'
 import {ModelPicker} from '../components/ModelPicker'
@@ -71,22 +71,27 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const [chatModeOverride,setChatModeOverride]=useState<{scope?:string;mode:ConversationMode}>();
  const [override,setOverride]=useState<ModelOverride>();
  const defaultAgent=agents.value.find(agent=>agent.id==='default')||agents.value.find(agent=>agent.name==='기본값')||agents.value.find(agent=>agent.id==='general');
- // One assistant for every conversation: chat and work run together in auto
- // mode. Internal workers (team/delegate) stay invisible behind this persona.
  const interactionMode:ConversationMode='auto'
- const agentMode=false
  const autoMode=true
- const agentId=''
+ const sideChat=Boolean(selectedSession?.parentSessionId && current?.startsWith('side-'))
+ const agentId=(!sideChat && agentChoice && agentChoice.scope===current ? agentChoice.id : selectedSession?.agentId || (!current && initialAgent)) || ''
+ const agentMode=Boolean(agentId)
+ useEffect(()=>{
+  if(!active||!current)return
+  const checkpoint=()=>{void apiFetch('/api/sessions/'+encodeURIComponent(current)+'/checkpoint',{method:'POST',keepalive:true}).catch(()=>{})}
+  window.addEventListener('pagehide',checkpoint)
+  return ()=>{window.removeEventListener('pagehide',checkpoint);checkpoint()}
+ },[current,active,agentId])
  const activeAgent=agents.value.find(agent=>agent.id===agentId);
  const manual=override&&override.scope===current?override:
   !current&&initialProvider?{providerId:initialProvider,model:initialModel??''}:undefined;
  const enabledProviders=providers.value.filter(provider=>provider.enabled!==false);
  const sessionProvider=enabledProviders.find(provider=>provider.id===selectedSession?.providerId);
  const rememberedProvider=enabledProviders.find(provider=>provider.id===preferredRoute?.providerId)
- const providerId=manual?.providerId??(activeAgent?.providerId||sessionProvider?.id||rememberedProvider?.id||enabledProviders[0]?.id||'');
+ const providerId=manual?.providerId??((selectedSession?.agentId===agentId&&sessionProvider?.id)||activeAgent?.providerId||sessionProvider?.id||rememberedProvider?.id||enabledProviders[0]?.id||'');
  const selectedProvider=enabledProviders.find(provider=>provider.id===providerId);
- const model=manual?.model||((activeAgent?.providerId===providerId?activeAgent.model:'')||
-  (selectedSession?.providerId===providerId&&(!agentMode||selectedSession.agentId===agentId)?selectedSession.model:'')||(rememberedProvider?.id===providerId?preferredRoute?.model:'')||selectedProvider?.model||'');
+ const model=manual?.model||((selectedSession?.providerId===providerId&&(!agentMode||selectedSession.agentId===agentId)?selectedSession.model:'')||
+  (activeAgent?.providerId===providerId?activeAgent.model:'')||(rememberedProvider?.id===providerId?preferredRoute?.model:'')||selectedProvider?.model||'');
  const catalogue=useProviderModels(providerId);
  const {value:models,error:modelError}=catalogue;
  const selectedModel=models.find(item=>item.id===model);
@@ -393,6 +398,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     setRoute(providerId,found.id);setCommandInfo(t('chat.cmd.modelSwitched',{model:found.id}));return;
    }
    if(name==='agent'){
+    if(sideChat)throw Error('사이드 대화의 비서는 고정됩니다.')
     const found=agents.value.find(x=>x.id===arg);if(!found)throw Error(t('chat.cmd.agentMissing',{agent:arg}));
     chooseAgent(found.id);setCommandInfo(t('chat.cmd.agentSwitched',{agent:found.name}));return;
    }
@@ -506,7 +512,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   try{
    if(!id){
     const session=await post<ChatSession>('/api/sessions',{title:t('chat.sessionTitle'),agentId:agentMode?agentId:undefined,
-     providerId:agentMode?manual?.providerId:providerId,model:agentMode?manual?.model:model});
+     providerId,model});
     if(controller.signal.aborted)return;
     id=session.id;
     if(clientTurnId&&pendingTurn.current?.id===clientTurnId)pendingTurn.current.scope=id;
@@ -540,7 +546,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
    streamStarted=true;
    await streamChat({
     sessionId:id,clientTurnId,agentId:agentMode?agentId:undefined,directChat:false,interactionMode,
-    providerId:agentMode?manual?.providerId:providerId,model:agentMode?manual?.model:model,input:text,
+    providerId,model,input:text,
     toolsEnabled:routeWithTools(interactionMode,toolsEnabled),toolsExecutionEnabled:routeWithTools(interactionMode,toolsEnabled),autoLearning:autoLearn,attachmentIds,
     reasoningLanguage:reasoningKo?'ko':'original',reasoningEffort:effectiveReasoningEffort||undefined,thinking:conversationThinking(effectiveReasoningEffort,effectiveThinkingEnabled,canDisableThinking),
    },event=>{
@@ -698,6 +704,12 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     </div>}
     {slashOpen&&<SlashMenu items={slashItems} active={slashActive} onChoose={chooseSlash}/>}
     <form onSubmit={send} className="conversation-composer">
+     {agents.value.length>0&&<div className="mb-1 w-44 max-w-full">
+      <SelectInput aria-label={t('agents.title')} value={agentId} disabled={busy||sideChat} onChange={event=>chooseAgent(event.target.value)}>
+       {!agentId&&<option value="" disabled>{t('agents.title')}</option>}
+       {agents.value.filter(a=>a.enabled!==false||a.id===agentId).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
+      </SelectInput>
+     </div>}
      <TextArea ref={inputRef} rows={1} placeholder={t("chat.inputPlaceholder")} value={input} onChange={e=>{const next=e.target.value;setInput(next);setSlashOpen(next.startsWith('/')&&!next.includes('\n'));setSlashActive(0);const el=e.currentTarget;el.style.height='auto';el.style.height=Math.min(el.scrollHeight,180)+'px'}} onKeyDown={appendKey} onPaste={onPasteImages} aria-controls="dominion-slash-menu" aria-expanded={slashOpen} className="conversation-composer-input"/>
      <div className="chat-composer-controls conversation-composer-controls">
       <div className="chat-composer-options conversation-composer-options">

@@ -86,10 +86,13 @@ pub fn execution_updates(state:&AppState,execution:&Value)->Result<Vec<Value>,St
     improve::execution_updates(state,execution)
 }
 
+pub use super::continuity::record as record_owner;
+
 pub fn after_turn(
     state:&AppState,request:&TurnRequest,session_id:&str,execution_id:&str,
     result:&Result<Option<Value>,String>,
 ){
+    super::continuity::flush(state,Some(session_id));
     extensions::knowledge::after_turn(state,request,session_id,execution_id,result)
 }
 

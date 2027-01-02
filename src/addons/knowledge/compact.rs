@@ -252,7 +252,7 @@ pub async fn run(
         .ok_or("대화 요약을 저장하지 못했습니다. 원문은 보존했습니다.")?;
     // Continuity: keep the compressed summary as long-term memory so later
     // sessions continue from it (best-effort; compaction itself already saved).
-    let _=crate::addons::notebook::remember_compaction(state,session,None,&summary);
+    crate::addons::continuity::compact(state,session,&summary,&through);
     state.store.audit(
         "session.compacted",
         json!({"sessionId":session,"summarized":cut}),

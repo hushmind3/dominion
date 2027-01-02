@@ -47,7 +47,7 @@ pub fn ensure_session(
     session["title"] = serde_json::json!(format!("비서 · {name}"));
     session["workspaceDir"] = serde_json::json!(workspace);
     session["agentId"] = serde_json::json!(agent_id);
-    if let Some(agent) = &agent {
+    if let Some(agent) = agent.as_ref().filter(|_| session["providerId"].is_null() && session["model"].is_null()) {
         if !agent[crate::fields::identity::PROVIDER_ID].is_null() {
             session[crate::fields::identity::PROVIDER_ID] =
                 agent[crate::fields::identity::PROVIDER_ID].clone();

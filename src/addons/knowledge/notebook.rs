@@ -80,12 +80,15 @@ pub(crate) fn matching_documents(state:&AppState,scope:&MemoryScope,query:&str)-
         name.split(|c:char| !c.is_alphanumeric()).filter(|s|s.chars().count()>=3).any(|s|query.contains(s))
     };
     documents(state,scope).into_iter().filter(|r|
-        r["path"].as_str().is_some_and(|p|mentions(p.rsplit('/').next().unwrap_or(p)))).collect()
+        r["path"].as_str().is_some_and(|p| (matches!(p,"GOALS.md"|"MEMORY.md") && ["이어서","계속","남은 작업","resume","continue"].iter().any(|m|query.contains(m))) || mentions(p.rsplit('/').next().unwrap_or(p)))).collect()
 }
 pub fn relevant(state:&AppState,scope:&MemoryScope,query:&str)->bool {
     !matching_documents(state,scope,query).is_empty()
 }
 pub fn operate(state: &AppState, scope: &MemoryScope, args: &Value, from_agent: bool) -> Result<Value, String> {
+    operate_with_source(state,scope,args,from_agent,None)
+}
+fn operate_with_source(state:&AppState,scope:&MemoryScope,args:&Value,from_agent:bool,source_id:Option<&str>)->Result<Value,String>{
     let action = args["action"].as_str().unwrap_or("list");
     if action == "list" {
         let docs=documents(state,scope);
@@ -152,12 +155,13 @@ pub fn operate(state: &AppState, scope: &MemoryScope, args: &Value, from_agent: 
         if r["text"].as_str()==Some(text) { return Err("unchanged".into()); }
         let revision=expected+1;
         let mut sources=r["sourceMessageIds"].as_array().cloned().unwrap_or_default();
+        if let Some(id)=source_id { if !sources.contains(&json!(id)) { sources.push(json!(id)); } }
         if let Some(m)=&evidence { if !sources.contains(&m["id"]) { sources.push(m["id"].clone()); } }
         *r=json!({"id":id,"text":text,"path":path,"format":"markdown","type":"fact",
             "revision":revision,"scope":"agent","agentId":scope.agent_id,"partitionKey":scope.partition_key,
             "sessionId":scope.session_id,"status":"active","source":if from_agent {"agent"} else {"user"},
             "sourceMessageIds":sources,"evidenceQuote":args["evidenceQuote"],"importance":0.8,
-            "updatedAt":chrono::Utc::now().to_rfc3339(),"verification":if from_agent {"model_refined_user_evidence"} else {"owner_edited"}});
+            "updatedAt":chrono::Utc::now().to_rfc3339(),"verification":if source_id.is_some() {"automatic_checkpoint"} else if from_agent {"model_refined_user_evidence"} else {"owner_edited"}});
         let mut history=r.clone(); history["id"]=json!(format!("{id}:{revision}")); history["documentId"]=json!(id);
         Ok(vec![(HISTORY.into(),history)])
     });
@@ -190,7 +194,6 @@ pub async fn api(State(state):State<AppState>,Json(input):Json<Value>) -> Result
 pub fn after_turn(state:&AppState, request:&crate::engine::chat::TurnRequest, session:&str, execution:&str) {
     let input=request.input.to_lowercase();
     if request.direct_chat || request.input.chars().count()<5 { return; }
-    remember_decision(state,session,request.agent_id.as_deref(),&request.input);
     let scope=MemoryScope::for_session(&state.store,session,request.agent_id.as_deref());
     if scope.partition_key!="local" { return; } // Remote/room ownership needs its own admission.
     let record=state.store.get(crate::kinds::execution::EXECUTION,execution).unwrap_or(Value::Null);
@@ -219,38 +222,23 @@ pub fn after_turn(state:&AppState, request:&crate::engine::chat::TurnRequest, se
         "throughMessageId":user["id"],"path":binding,"executionId":execution,"cancellationGeneration":state.cancellation_generation(session)
     }));
 }
-/// Persists a compacted conversation summary into the owner's long-term
-/// MEMORY document so the next session/assistant continues with the same
-/// context instead of losing it when old messages are compressed.
-fn append_memory_entry(state:&AppState,session:&str,agent:Option<&str>,entry:&str)->bool {
+pub(super) fn append(state:&AppState,session:&str,agent:Option<&str>,path:&str,entry:&str,source:Option<&str>)->Result<(),String>{
     let scope=MemoryScope::for_session(&state.store,session,agent);
-    if scope.partition_key!="local" { return false; }
-    let Ok(read)=operate(state,&scope,&json!({"action":"read","path":"MEMORY.md"}),false) else { return false; };
-    let old=read["text"].as_str().unwrap_or("");
-    if old.lines().any(|l|l.trim()==entry) { return false; }
-    let next=if old.trim().is_empty(){format!("# MEMORY\n\n{entry}")}else{format!("{}\n{entry}",old.trim_end())};
-    let next:String=next.chars().take(11000).collect();
-    let revision=read["revision"].as_u64().unwrap_or(0);
-    operate(state,&scope,&json!({"action":"write","path":"MEMORY.md","text":next,"expectedRevision":revision}),false).is_ok()
-}
-pub fn remember_compaction(state:&AppState,session:&str,agent:Option<&str>,summary:&str)->bool {
-    let text=summary.trim();
-    if text.chars().count()<8 || memory::contains_secret(text) { return false; }
-    let line:String=text.lines().take(3).collect::<Vec<_>>().join(" ").chars().take(600).collect();
-    if line.trim().is_empty() { return false; }
-    let entry=format!("- [대화 요약 {}] {}",chrono::Utc::now().format("%Y-%m-%d"),line.trim());
-    append_memory_entry(state,session,agent,&entry)
-}
-/// Saves explicit owner decisions/continuation requests from ordinary turns
-/// (no bound project document) into long-term MEMORY deterministically.
-pub fn remember_decision(state:&AppState,session:&str,agent:Option<&str>,input:&str)->bool {
-    let trimmed=input.trim();
-    if trimmed.chars().count()<5 || trimmed.chars().count()>400 || memory::contains_secret(trimmed) { return false; }
-    let lower=trimmed.to_lowercase();
-    let markers=["기억해","잊지마","결정","확정","다음에 이어","이어서 해","계속 해","remember","decide"];
-    if !markers.iter().any(|m|lower.contains(m)) { return false; }
-    let entry=format!("- [사용자 결정 {}] {}",chrono::Utc::now().format("%Y-%m-%d"),trimmed.replace('\n'," "));
-    append_memory_entry(state,session,agent,&entry)
+    if scope.partition_key!="local" { return Ok(()); }
+    for _ in 0..3 {
+        let read=operate(state,&scope,&json!({"action":"read","path":path}),false)?;
+        let old=read["text"].as_str().unwrap_or("");
+        if old.lines().any(|l|l.trim()==entry){return Ok(());}
+        let next=if old.is_empty(){format!("# {}\n\n{entry}",path.trim_end_matches(".md"))}else{format!("{old}\n{entry}")};
+        if next.chars().count()>11000 {return Err("자동 저장 한도 초과".into());}
+        let args=json!({"action":"write","path":path,"text":next,"expectedRevision":read["revision"]});
+        match operate_with_source(state,&scope,&args,false,source){
+            Ok(_)=>return Ok(()),
+            Err(e) if e.starts_with("문서가 변경")=>continue,
+            Err(e)=>return Err(e),
+        }
+    }
+    Err("문서 버전 충돌".into())
 }
 
 pub async fn refine(state:&AppState,input:&Value)->Result<Value,String> {
@@ -342,29 +330,51 @@ pub(crate) mod tests {
     fn explicit_owner_decision_is_persisted_for_next_sessions(){
         let state=fixture();
         let scope=MemoryScope::for_session(&state.store,"s",None);
-        assert!(remember_decision(&state,"s",None,"앞으로 모든 답변은 세 줄 이내로. 이걸 꼭 기억해"));
-        assert!(!remember_decision(&state,"s",None,"앞으로 모든 답변은 세 줄 이내로. 이걸 꼭 기억해"));
-        assert!(!remember_decision(&state,"s",None,"오늘 날씨 어때?"));
+        use crate::addons::continuity::{record,flush};
+        for input in ["앞으로 모든 답변은 세 줄 이내로. 이걸 꼭 기억해","앞으로 모든 답변은 세 줄 이내로. 이걸 꼭 기억해","오늘 날씨 어때?"] {
+            record(&state,json!({"session_id":"s","role":"user","metadata":{"authorKind":"owner"},"content":input}),false).unwrap();
+        }
+        flush(&state,Some("other"));
+        assert!(documents(&state,&scope).is_empty());
+        flush(&state,None);
+        flush(&state,Some("s"));
         let docs=documents(&state,&scope);
         assert_eq!(docs.len(),1);
+        assert_eq!(docs[0]["revision"],1);
+        assert_eq!(docs[0]["sourceMessageIds"].as_array().unwrap().len(),1);
         let text=docs[0]["text"].as_str().unwrap();
         assert!(text.contains("[사용자 결정"));
         assert!(text.contains("세 줄 이내"));
     }
     #[test]
+    fn pending_goal_respects_memory_policy_and_actor(){
+        use crate::addons::continuity::{record,flush};
+        let state=fixture();
+        for input in ["다음 작업: 홈 화면 검증","기억하지 마세요","기억해 authorization: bearer supersecrettoken123456"] {
+            record(&state,json!({"session_id":"s","agent_id":"a","role":"user","metadata":{"authorKind":"owner"},"content":input}),false).unwrap();
+        }
+        flush(&state,Some("s"));
+        let scope=MemoryScope::for_session(&state.store,"next",Some("a"));
+        assert_eq!(matching_documents(&state,&scope,"이어서 해")[0]["path"],"GOALS.md");
+        assert_eq!(documents(&state,&scope).len(),1);
+        assert!(documents(&state,&MemoryScope::for_session(&state.store,"next",Some("b"))).is_empty());
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"s","extensions":{"memory":false}})).unwrap();
+        record(&state,json!({"session_id":"s","role":"user","metadata":{"authorKind":"owner"},"content":"다음 작업: 비공개"}),false).unwrap();
+        flush(&state,None);
+        assert!(documents(&state,&MemoryScope::for_session(&state.store,"s",None)).is_empty());
+    }
+    #[test]
     fn compaction_summary_is_remembered_once_in_memory_document(){
         let state=fixture();
         let scope=MemoryScope::for_session(&state.store,"s",None);
-        assert!(remember_compaction(&state,"s",None,"사용자는 장기기억 지속성을 최우선으로 결정했다."));
-        assert!(!remember_compaction(&state,"s",None,"사용자는 장기기억 지속성을 최우선으로 결정했다."));
+        for text in ["사용자는 장기기억 지속성을 최우선으로 결정했다.","사용자는 장기기억 지속성을 최우선으로 결정했다.","authorization: bearer supersecrettoken123456"]{
+            crate::addons::continuity::compact(&state,"s",text,&json!("m"));
+        }
         let docs=documents(&state,&scope);
         assert_eq!(docs.len(),1);
+        assert_eq!(docs[0]["revision"],1);
         assert_eq!(docs[0]["path"],"MEMORY.md");
-        let text=docs[0]["text"].as_str().unwrap();
-        assert!(text.contains("장기기억 지속성"));
-        assert_eq!(text.matches("[대화 요약").count(),1);
-        // Secrets are never copied into long-term memory.
-        assert!(!remember_compaction(&state,"s",None,"authorization: bearer supersecrettoken123456"));
+        assert!(docs[0]["text"].as_str().unwrap().contains("장기기억 지속성"));
     }
     #[tokio::test]
     async fn notebook_tool_honors_memory_extension_boundary(){

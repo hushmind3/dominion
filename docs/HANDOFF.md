@@ -178,3 +178,8 @@
 - **지속성 1단계(압축 요약 → 장기기억)**: 대화 압축이 성공하면 `notebook::remember_compaction`이 요약 앞 3줄(≤600자)을 owner `MEMORY.md`에 `- [대화 요약 YYYY-MM-DD] ...` 항목으로 자동 기록(중복 항목 방지, 11,000자 상한, 비밀값 제외). 이후 세션/비서의 기억 회상·MD 주입으로 압축된 맥락이 이어진다. compact 테스트 13개·notebook 4개 통과. (일반 대화 결정·미완 작업의 after_turn 자동 저장 확장과 desktop 이식은 다음.)
 - 지속성 1단계 테스트 추가: `compaction_summary_is_remembered_once_in_memory_document` — 압축 요약이 owner MEMORY.md에 1회만 기록되고 중복 호출은 무시되며 비밀값 포함 요약은 저장 거부됨을 검증(통과).
 - **지속성 1단계 확장**: `after_turn`에서 일반 대화(프로젝트 문서 바인딩 없음)라도 명시적 결정·지속 요청("기억해/잊지마/결정/확정/이어서 해/계속 해/remember/decide")은 `remember_decision`으로 owner `MEMORY.md`에 `- [사용자 결정 …]` 항목을 자동 기록(결정적, 모델 호출 없음, 중복 방지, 비밀값·400자 초과 거부). `append_memory_entry` 공통화. notebook 테스트 6개 통과.
+
+## 2027-01-02 PC 지속성 후속
+- a4e010cb5 기반. runtime_hooks → continuity에서 로컬 소유자 원문과 pending_owner_memory 참조를 원자 저장. 턴 종료·pagehide·세션/비서 전환·보관·시작 시 재처리. 명시한 목표와 후속 작업은 GOALS, 결정과 압축 요약은 MEMORY에 기록. 비서별 범위·메모리 설정 유지, 문서 한도에서 원문 절단 금지. 미완 작업의 자동 판정·비서 간 비공개 문서 복사는 하지 않음.
+- 채팅에서 비서 선택을 전송 경로에 연결. side- 대화는 동일 비서로 유지하고 위임 시 기존 모델 선택 보존. 롤백은 변경 커밋을 되돌리면 됨. 기존 메시지·문서 형식 유지.
+- 새 폴더 생성 금지로 Cargo 빌드·테스트 및 4317 바이너리 교체 보류. 기존 4317 /api/agents 비서 9명, 새 checkpoint 404 확인. web tsc --noEmit 통과. rustc typed HIR 검사와 실행 검증은 구별할 것.

@@ -242,6 +242,11 @@ pub async fn compact_session(
     }
 }
 
+pub async fn checkpoint(State(state):State<AppState>,Path(id):Path<String>)->StatusCode {
+    crate::addons::continuity::flush(&state,Some(&id));
+    StatusCode::NO_CONTENT
+}
+
 pub async fn archive_session(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -259,6 +264,7 @@ pub async fn archive_session(
             "그룹과 외부 채널은 각 대화 화면에서 관리하세요.",
         );
     }
+    if archived { crate::addons::continuity::flush(&state,Some(&id)); }
     let saved=state.store.patch_if(crate::kinds::session::SESSION,&id,"id",&json!(id),&json!({"archived":archived,"archivedAt":if archived{json!(chrono::Utc::now().to_rfc3339())}else{Value::Null}}));
     match saved {
         Some(saved) => {

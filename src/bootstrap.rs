@@ -102,6 +102,7 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
             state.store.put(crate::kinds::auth::CODEX_LOGIN, &login);
         }
     }
+    crate::addons::continuity::flush(&state,None);
     engine::jobs::recover(&state);
     api::sdk::recover(&state);
     engine::wake::recover(&state);

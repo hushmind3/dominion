@@ -3,6 +3,8 @@
 //! `crate::engine` re-exports are compatibility paths, not ownership.
 
 pub mod runtime_hooks;
+#[path = "knowledge/continuity.rs"]
+pub mod continuity;
 #[path = "operations/team_dag.rs"]
 pub mod team_dag;
 #[path = "operations/team_orchestrator.rs"]

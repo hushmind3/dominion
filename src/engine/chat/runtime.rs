@@ -233,6 +233,12 @@ async fn run_turn_with_policy(
     }
     let generation = state.cancellation_generation(&session_id);
     let mut request = request.clone();
+    if session_id.starts_with("side-") && session["parentSessionId"].is_string() && session["delegated"] == false {
+        let owner=session["agentId"].as_str().ok_or("사이드 대화 비서를 찾을 수 없습니다.")?;
+        if request.direct_chat || request.agent_id.as_deref().is_some_and(|id|id!=owner) {
+            return Err("사이드 대화의 비서는 변경할 수 없습니다.".into());
+        }
+    }
     if request.direct_chat {
         // A direct chat must not inherit the agent used earlier in this session.
         request.agent_id = None;
@@ -421,13 +427,11 @@ async fn run_turn_body(
     let recorded_source = if record_input {
         let attachments =
             crate::engine::attachments::validate_ids(state, session_id, &request.attachment_ids)?;
-        let user_message = state
-            .store
-            .write_message(&json!({
+        let user_message = crate::addons::runtime_hooks::record_owner(state, json!({
                 "session_id": session_id,"role": "user","content": request.input,
                 "agent_id": request.agent_id,"metadata":{"authorKind":"owner",
                     "attachments":attachments,"clientTurnId":request.client_turn_id},
-            }))
+            }), request.direct_chat)
             .ok_or("사용자 메시지를 저장할 수 없습니다.")?;
         crate::engine::room_state::observe_owner_message(
             state,
