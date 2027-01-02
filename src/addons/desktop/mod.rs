@@ -69,16 +69,20 @@ pub trait DesktopPort: Send + Sync {
     fn scroll(&self, delta: i32) -> Result<(), String>;
 }
 
-/// The single assembly point. Today only Windows is implemented; other
+/// The single assembly point. Windows and macOS are implemented; other
 /// platforms return an honest refusal instead of a fake success.
 pub fn backend() -> Result<Arc<dyn DesktopPort>, String> {
     #[cfg(target_os = "windows")]
     {
         Ok(Arc::new(crate::addons::desktop::windows::WindowsDesktop::new()?))
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
     {
-        Err("데스크톱 제어는 현재 Windows만 지원합니다.".to_string())
+        Ok(Arc::new(crate::addons::desktop::macos::MacDesktop::new()?))
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        Err("데스크톱 제어는 현재 Windows와 macOS에서 지원합니다.".to_string())
     }
 }
 
@@ -236,6 +240,8 @@ pub async fn execute(action: &str, args: &Value) -> Result<Value, String> {
 pub mod windows;
 #[cfg(target_os = "windows")]
 pub mod capture;
+#[cfg(target_os = "macos")]
+pub mod macos;
 
 #[cfg(test)]
 mod tests {
@@ -271,5 +277,15 @@ mod tests {
         assert_eq!(Button::parse("").unwrap(), Button::Left);
         assert_eq!(Button::parse("middle").unwrap(), Button::Middle);
         assert!(Button::parse("nope").is_err());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn macos_backend_executes_status_without_side_effects() {
+        let status = execute("status", &json!({})).await.expect("status");
+        assert_eq!(status["backend"], "macos-enigo");
+        let width = status["screen"]["width"].as_u64().unwrap();
+        let height = status["screen"]["height"].as_u64().unwrap();
+        assert!(width >= 640 && height >= 480);
     }
 }
