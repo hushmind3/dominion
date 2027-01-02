@@ -24,7 +24,6 @@ const englishCommands:Record<string,EnglishCommand>={
  status:{name:'Execution status',description:'Check connection and execution state',group:'Run'},
  think:{name:'Show reasoning',description:'Toggle reasoning display (on / off)',group:'Model · agents'},
  model:{name:'Switch model',description:'Choose a model from the current provider',group:'Model · agents'},
- agent:{name:'Switch agent',description:'Choose the agent that runs work',group:'Model · agents'},
  tools:{name:'Tool list',description:'List built-in and MCP tools',group:'Tools · extensions'},
  mcp:{name:'MCP settings',description:'Open MCP catalog; /mcp search <query> or /mcp list',group:'Tools · extensions'},
  skills:{name:'Manage skills',description:'Manage installed skills and extensions',group:'Tools · extensions'},
@@ -44,11 +43,6 @@ export function slashCandidates(text:string,agents:Selectable[],models:Model[]):
   const query=text.replace(/^\/model\s+/i,'').trim().toLocaleLowerCase()
   return models.filter(m=>m.id.toLocaleLowerCase().includes(query)||(m.name||'').toLocaleLowerCase().includes(query))
    .slice(0,30).map(m=>({key:'model:'+m.id,command:'/model '+m.id,name:m.name||m.id,description:m.id,group:t('slash.models')}))
- }
- if(/^\/agent\s/i.test(text)){
-  const query=text.replace(/^\/agent\s+/i,'').trim().toLocaleLowerCase()
-  return agents.filter(a=>a.id.toLocaleLowerCase().includes(query)||a.name.toLocaleLowerCase().includes(query))
-   .slice(0,30).map(a=>({key:'agent:'+a.id,command:'/agent '+a.id,name:a.name,description:a.id,group:t('slash.agents')}))
  }
  if(/\s/.test(text))return [];
  const query=text.slice(1).toLocaleLowerCase()
@@ -90,7 +84,7 @@ export function SlashMenu({items,active,onChoose}:{items:SlashChoice[];active:nu
       className={'!flex !w-full !items-center !justify-start !gap-3 !rounded-lg !border-0 !px-3 !py-2 !text-left '+(active===index?'!bg-brand-subtle !text-brand-hover':'!text-ink-warm')}>
       <span className={'grid size-8 shrink-0 place-items-center rounded-lg '+(active===index?'bg-brand-wash':'bg-surface-warm')}><Icon size={16}/></span>
       <span className="min-w-0 flex-1"><strong className="block truncate text-sm font-semibold">
-       {item.key.startsWith('model:')||item.key.startsWith('agent:')?item.name:item.command}
+       {item.key.startsWith('model:')?item.name:item.command}
       </strong><small className="block truncate text-ui-tiny font-normal text-muted">{item.key.includes(':')?item.description:item.name+' · '+item.description}</small></span>
       {item.submenu?<ChevronRight size={14} className="shrink-0 text-muted"/>:
        item.requiresArg?<span className="shrink-0 text-ui-micro text-muted">{item.hint}…</span>:null}
