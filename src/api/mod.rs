@@ -638,7 +638,7 @@ pub(crate) fn is_engine_public_path(path: &str) -> bool {
     matches!(
         path,
         "/api/health" | "/api/pair/start" | "/api/pair/status" | "/api/pair/revoke"
-            | "/v1/chat/completions" | "/v1/identity" | "/v1/pc/conversations"
+            | "/v1/chat/completions" | "/v1/identity" | "/v1/pc/sync" | "/v1/pc/conversations"
             | "/api/peer/pair/start" | "/api/peer/pair/status"
             | "/api/peer/sync" | "/api/peer/unlink"
     ) || path.starts_with("/v1/pc/conversations/")
