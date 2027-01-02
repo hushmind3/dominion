@@ -283,6 +283,9 @@ fn verified_result(state:&AppState,job:&Value)->Result<Value,String>{
     }
     let output=msg["content"].as_str().unwrap_or("").trim();
     if output.is_empty(){return Err("Worker가 빈 응답을 제출했습니다.".into());}
+    if let (Some(side),Some(job_id))=(job.pointer("/input/sideSessionId").and_then(Value::as_str),job["id"].as_str()){
+        crate::addons::side_chat::append_outcome(state,side,job_id,&output);
+    }
     Ok(json!({"stepId":step,"jobId":job["id"],"agentId":job["input"][crate::fields::identity::AGENT_ID],
         "profile":job["input"]["delegationProfile"],
         "executionId":if matches!(evidence,
