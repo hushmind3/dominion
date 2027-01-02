@@ -1,4 +1,5 @@
 import {createPortal} from 'react-dom'
+import type {ReactNode} from 'react'
 import {BookOpenCheck,BrainCircuit,Eye,Languages,SlidersHorizontal,Wrench,X} from 'lucide-react'
 import {Button,TextInput} from './Primitives'
 import {useAnchoredPanel} from '../hooks/useAnchoredPanel'
@@ -13,11 +14,11 @@ type Props={
  toolsEnabled:boolean;setToolsEnabled:(value:boolean)=>void
  autoLearn:boolean;setAutoLearn:(value:boolean)=>void
  learning:boolean;learnDisabled:boolean;onLearn:()=>void|Promise<void>
- optionsBusy?:boolean;notice?:string
+ optionsBusy?:boolean;notice?:string;usage?:ReactNode
 }
 /** Shared chat controls: readable labels, native checkboxes and unchanged
  * persistence callbacks for both single chat and nine-agent rooms. */
-export function ConversationSettings({open,onOpenChange,showReasoning,setShowReasoning,reasoningKo,setReasoningKo,thinkingEnabled,setThinkingEnabled,canDisableThinking=true,reasoningEffort,setReasoningEffort,toolsEnabled,setToolsEnabled,autoLearn,setAutoLearn,learning,learnDisabled,onLearn,optionsBusy=false,notice}:Props){
+export function ConversationSettings({open,onOpenChange,showReasoning,setShowReasoning,reasoningKo,setReasoningKo,thinkingEnabled,setThinkingEnabled,canDisableThinking=true,reasoningEffort,setReasoningEffort,toolsEnabled,setToolsEnabled,autoLearn,setAutoLearn,learning,learnDisabled,onLearn,optionsBusy=false,notice,usage}:Props){
  const locale=useLocale()
  const en=locale==='en'
  const settingsPanel=useAnchoredPanel(open,()=>onOpenChange(false),340,'top')
@@ -106,6 +107,7 @@ export function ConversationSettings({open,onOpenChange,showReasoning,setShowRea
       <BookOpenCheck size={17}/>{learning?t('chat.learning'):t('chat.learnNow')}
      </Button>
      {notice&&<p role="status" className="px-2 py-2 text-ui-xs leading-5 text-ink-muted">{notice}</p>}
+     {usage&&<details className="mt-2 rounded-xl border border-divider-soft bg-surface-soft px-3 py-2 text-ui-xs text-muted"><summary className="cursor-pointer select-none font-semibold text-ink-muted">{en?'Advanced · usage':'고급 · 사용량'}</summary><div className="pt-2 leading-6">{usage}</div></details>}
     </div>
    </div>,document.body)}
  </div>

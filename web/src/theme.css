@@ -112,3 +112,32 @@
 }
 
 }
+
+/* Assistant-first PC skin: warm, rounded and quiet like the mobile app. */
+.page-chat{background:radial-gradient(900px 420px at 50% -8%,rgba(183,91,58,.13),transparent 65%),radial-gradient(700px 360px at 92% 12%,rgba(240,205,160,.36),transparent 70%),var(--color-canvas)}
+.page-chat>div{background:transparent!important}
+.assistant-chat-header{background:color-mix(in srgb,var(--color-surface) 84%,transparent)!important;border-bottom:0!important;backdrop-filter:blur(14px)}
+.assistant-chat-header .conversation-switch{background:color-mix(in srgb,var(--color-surface-warm) 72%,transparent);border-radius:999px;padding:2px}
+.assistant-chat-header .chat-model-controls{background:color-mix(in srgb,var(--color-surface-warm) 58%,transparent);border-radius:14px;padding:2px 4px}
+.chat-history-aside{background:color-mix(in srgb,var(--color-surface) 90%,transparent)!important}
+.assistant-empty{gap:6px;max-width:780px!important}
+.assistant-orb{width:84px;height:84px;margin:0 auto 16px;display:grid;place-items:center;border-radius:30px;background:linear-gradient(145deg,#F7D9C6 0%,#E9A27F 46%,#B75B3A 100%);color:#fff;box-shadow:0 18px 40px -16px rgba(183,91,58,.55),inset 0 1px 0 rgba(255,255,255,.5)}
+.assistant-orb svg{filter:drop-shadow(0 2px 3px rgba(120,50,20,.25))}
+.assistant-hero-badge{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--color-divider);background:color-mix(in srgb,var(--color-surface) 82%,transparent);border-radius:999px;padding:5px 12px;font-size:var(--text-ui-tiny);font-weight:650;color:var(--color-ink-muted)}
+.assistant-empty h1{font-size:clamp(26px,3.2vw,36px)!important;letter-spacing:-.04em;line-height:1.15!important;color:var(--color-ink)}
+.assistant-suggestion{display:flex!important;align-items:center;gap:12px;width:100%;border:1px solid color-mix(in srgb,var(--color-divider) 85%,transparent)!important;border-radius:18px!important;background:color-mix(in srgb,var(--color-surface) 84%,transparent)!important;padding:14px 15px!important;text-align:left;justify-content:space-between;box-shadow:0 1px 0 rgba(60,40,20,.03);transition:transform .15s ease,border-color .15s ease,background .15s ease}
+.assistant-suggestion:hover{transform:translateY(-1px);border-color:var(--color-brand-wash)!important;background:var(--color-surface)!important}
+.page-chat .conversation-composer-wrap{background:linear-gradient(to top,var(--color-canvas) 55%,transparent)}
+.page-chat .conversation-composer{border-radius:24px!important;border-color:color-mix(in srgb,var(--color-divider-strong) 80%,transparent)!important;background:color-mix(in srgb,var(--color-surface) 94%,transparent)!important;box-shadow:0 18px 45px -20px rgba(70,45,25,.28),0 2px 8px rgba(70,45,25,.05)}
+.page-chat .conversation-composer:focus-within{border-color:color-mix(in srgb,var(--color-brand) 55%,transparent)!important;box-shadow:0 0 0 4px color-mix(in srgb,var(--color-brand) 10%,transparent),0 18px 45px -20px rgba(70,45,25,.32)}
+.assistant-advanced{border:1px solid var(--color-divider);border-radius:20px;background:color-mix(in srgb,var(--color-surface) 80%,transparent);padding:0 16px}
+.assistant-advanced>summary{cursor:pointer;list-style:none;padding:15px 2px;font-size:var(--text-ui-xs);font-weight:700;color:var(--color-ink-muted)}
+.assistant-advanced>summary::-webkit-details-marker{display:none}
+.assistant-advanced>summary::before{content:'＋';display:inline-block;margin-right:8px;color:var(--color-brand)}
+.assistant-advanced[open]>summary::before{content:'－'}
+.assistant-advanced-body{padding:0 2px 18px}
+.home-hero{border-radius:26px;border:1px solid color-mix(in srgb,var(--color-divider) 80%,transparent);background:radial-gradient(600px 260px at 15% 0%,rgba(183,91,58,.12),transparent 70%),var(--color-surface);padding:30px 28px;box-shadow:0 24px 60px -40px rgba(70,45,25,.28)}
+.home-hero-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.home-hero .assistant-orb{margin:0;flex:0 0 auto}
+.assistant-recent-card{border:1px solid var(--color-divider-soft);border-radius:16px;background:color-mix(in srgb,var(--color-surface) 86%,transparent);min-height:64px}
+.assistant-sidebar-note{border-top:1px solid var(--color-divider-warm)}
