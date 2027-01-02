@@ -61,6 +61,65 @@ impl Store {
             .optional().map_err(|e|e.to_string())
     }
 
+    pub(crate) fn pending_side_jobs(&self) -> Result<Vec<Value>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn.prepare(
+            "SELECT data,id,created_at,updated_at FROM records WHERE kind='job'
+             AND json_extract(data,'$.status')='completed'
+             AND json_extract(data,'$.sideDelivery')='pending' ORDER BY rowid"
+        ).map_err(|e| e.to_string())?;
+        let rows = stmt.query_map([], record_from_row).map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+    }
+
+    /// Claim the pending receipt and write both transcript and archive under
+    /// one lock. No receipt is consumed if the source or destination changed.
+    pub(crate) fn deliver_side_message(
+        &self, job: &Value, source: &Value, message: &Value,
+    ) -> Result<Option<Value>, String> {
+        let input = &job["input"];
+        if source["role"] != "assistant" || source["session_id"] != input["sessionId"]
+            || source["agent_id"] != input["agentId"] || source["id"] != job["result"]["messageId"]
+            || message["session_id"] != input["sideSessionId"] || message["agent_id"] != input["agentId"]
+            || message["metadata"]["sideJobId"] != job["id"]
+        {
+            return Err("위임 결과 출처 불일치".into());
+        }
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let changed = tx.execute(
+            "UPDATE records SET data=json_set(data,'$.sideDelivery','delivered'),updated_at=datetime('now')
+             WHERE kind='job' AND id=?1 AND json_extract(data,'$.sideDelivery')='pending'
+             AND json_extract(data,'$.status')='completed'
+             AND json_extract(data,'$.result.messageId')=?2
+             AND json_extract(data,'$.input.sideSessionId')=?3
+             AND json_extract(data,'$.input.sessionId')=?4
+             AND json_extract(data,'$.input.parentSessionId')=?5
+             AND json_extract(data,'$.input.agentId')=?6",
+            params![job["id"].as_str(), source["id"].as_str(), input["sideSessionId"].as_str(),
+                input["sessionId"].as_str(), input["parentSessionId"].as_str(), input["agentId"].as_str()]
+        ).map_err(|e| e.to_string())?;
+        if changed == 0 { return Ok(None); }
+        let session = |id: &Value| tx.query_row(
+            "SELECT data,id,created_at,updated_at FROM records WHERE kind='session' AND id=?1",
+            [id.as_str()], record_from_row,
+        ).map_err(|e| e.to_string());
+        let side = session(&input["sideSessionId"])?;
+        let worker = session(&input["sessionId"])?;
+        if side["delegated"] != false || worker["delegated"] != true || side["roomId"].is_string()
+            || [&side, &worker].iter().any(|s| s["parentSessionId"] != input["parentSessionId"]
+                || s["agentId"] != input["agentId"])
+            || (worker["delegationWorkspace"].is_object() && !job["delegationPatchSha256"].is_string())
+            || query_message(&tx, source["id"].as_str().ok_or("원문 ID 누락")?).as_ref() != Some(source)
+        {
+            return Err("위임 결과의 원문 또는 대화가 변경되었습니다.".into());
+        }
+        let id = insert_message(&tx, message).ok_or("사이드 대화 저장 실패")?;
+        let saved = query_message(&tx, &id).ok_or("사이드 대화 확인 실패")?;
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(Some(saved))
+    }
+
     pub fn write_message(&self, message: &Value) -> Option<Value> {
         let mut conn = self.conn.lock().unwrap();
         let tx=conn.transaction().ok()?;
@@ -292,6 +351,38 @@ impl Store {
 mod checkpoint_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn side_delivery_is_atomic_scoped_and_only_uses_the_recorded_answer() {
+        let store = Store::open(std::path::Path::new(":memory:")).unwrap();
+        let source = store.write_message(&json!({
+            "role":"assistant","session_id":"worker","agent_id":"a","content":"first"
+        })).unwrap();
+        store.write_message(&json!({
+            "role":"assistant","session_id":"worker","agent_id":"a","content":"unrelated"
+        })).unwrap();
+        let job = json!({"id":"job","status":"completed","sideDelivery":"pending",
+            "input":{"sessionId":"worker","sideSessionId":"side","parentSessionId":"parent","agentId":"a"},
+            "result":{"messageId":source["id"]}});
+        let output = json!({"role":"assistant","session_id":"side","agent_id":"a",
+            "content":source["content"],"metadata":{"sideJobId":"job"}});
+        store.put("job", &job).unwrap();
+        store.put("session",&json!({"id":"worker","agentId":"a","parentSessionId":"parent","delegated":true})).unwrap();
+        let side = json!({"id":"side","agentId":"a","parentSessionId":"parent","delegated":false});
+        let mut wrong = side.clone();
+        wrong["parentSessionId"] = json!("other");
+        store.put("session", &wrong).unwrap();
+        assert!(store.deliver_side_message(&job, &source, &output).is_err());
+        assert_eq!(store.pending_side_jobs().unwrap().len(), 1);
+        assert_eq!(store.message_count("side"), 0);
+        store.put("session", &side).unwrap();
+        let saved = store.deliver_side_message(&job, &source, &output).unwrap().unwrap();
+        assert_eq!(saved["content"], "first");
+        assert!(store.deliver_side_message(&job, &source, &output).unwrap().is_none());
+        assert!(store.pending_side_jobs().unwrap().is_empty());
+        assert_eq!(store.message_count("side"), 1);
+        assert_eq!(store.archived_message_count(), 3);
+    }
 
     #[test]
     fn correction_fences_stale_writer_and_failed_revision_remains_pending(){

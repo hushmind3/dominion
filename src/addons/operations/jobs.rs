@@ -67,6 +67,13 @@ impl JobContext {
                 for (key,value) in fields {
                     if key!="id" { current[key]=value.clone(); }
                 }
+                if current["kind"] == "prompt" && current["status"] == "completed"
+                    && current["input"]["delegation"] == true
+                    && current["input"]["sideSessionId"].is_string()
+                    && current["result"]["messageId"].is_string()
+                {
+                    current["sideDelivery"] = json!("pending");
+                }
                 Ok(vec![])
             },
         )?;
@@ -149,6 +156,7 @@ pub fn enqueue_once(state: &AppState, id: &str, kind: &str, input: Value) -> Opt
 /// Recovers work left behind by a crash: running jobs are re-queued (unless
 /// they already exhausted retries) and running executions become interrupted.
 pub fn recover(state: &AppState) {
+    super::side_chat::recover(state);
     // CLI workers are separate processes. After a backend restart their
     // previous result is unknown; never infer completion or launch the same
     // external inspection again just because the parent job was re-queued.
@@ -644,6 +652,7 @@ async fn run_job(state: AppState, job: Value) {
             // Final audit reflects the frozen result, not a transient completed
             // state before delegated worktree evidence has been captured.
             let final_row=state.store.get(crate::kinds::job::JOB,&job_id).unwrap_or(saved);
+            super::side_chat::publish(&state, &final_row);
             let status=final_row["status"].as_str().unwrap_or("unknown");
             state.store.audit(&format!("job.{status}"),
                 json!({"jobId":job_id,"kind":kind,"error":final_row["error"]}));
@@ -828,13 +837,10 @@ async fn run_resume(context: &JobContext, job: &Value) -> Result<Value, String> 
     if prompt.trim().is_empty() {
         return Err("재개 작업의 원래 요청이 비어 있습니다.".into());
     }
-    if context
-        .state
-        .store
-        .get(crate::kinds::session::SESSION, &session_id)
-        .is_none()
-    {
-        return Err("재개 작업의 세션을 찾을 수 없습니다.".into());
+    let session = context.state.store.get(crate::kinds::session::SESSION, &session_id)
+        .ok_or("재개 작업의 세션을 찾을 수 없습니다.")?;
+    if session["delegated"] == true {
+        return Err("위임 작업을 독립 대화로 재개할 수 없습니다.".into());
     }
     // Old queued jobs may have enabled tools unconditionally. Trust only the
     // original run and never expand the capabilities of the queued request.

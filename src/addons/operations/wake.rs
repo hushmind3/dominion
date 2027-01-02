@@ -185,6 +185,10 @@ pub fn recover(state: &AppState) -> Vec<Value> {
                 ("skipped", "이미 처리한 실행입니다.")
             } else if request.trim().is_empty() || session_id.is_empty() || session.is_none() {
                 ("needs_review", "원래 요청 또는 세션을 복구할 수 없습니다.")
+            } else if session.as_ref().is_some_and(|s| s["delegated"] == true) {
+                // The worker job owns its checkpoint, budget and permissions.
+                // Running another owner turn would bypass that recovery path.
+                ("needs_review", "위임 작업은 원래 작업 기록에서 복구합니다.")
             } else if state.is_cancelled(session_id)
                 || epoch.unwrap_or(0) != state.cancellation_generation(session_id)
             {
@@ -345,6 +349,16 @@ mod tests {
                 "taskId":id,"taskRevision":"r1","agentId":null
             }),
         );
+    }
+
+    #[test]
+    fn an_interrupted_worker_does_not_spawn_an_independent_owner_turn() {
+        let (state, dir) = state();
+        interrupted(&state, "worker");
+        state.store.put("session", &json!({"id":"session-1","delegated":true}));
+        assert_eq!(recover(&state)[0]["decision"], "needs_review");
+        assert_eq!(state.store.count("job"), 0);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

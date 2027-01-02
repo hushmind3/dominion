@@ -20,7 +20,7 @@ mod delegation;
 use delegation::{delegate, task_payload, task_plan};
 #[cfg(test)]
 use delegation::delegation_depth;
-pub(crate) use delegation::{profile_tool_allowed, profile_tool_visible};
+pub(crate) use delegation::{profile_tool_allowed, profile_tool_visible, scan_delegated_answer};
 use crate::db::Store;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};

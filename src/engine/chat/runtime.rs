@@ -436,9 +436,10 @@ async fn run_turn_body(
     let recorded_source = if record_input {
         let attachments =
             crate::engine::attachments::validate_ids(state, session_id, &request.attachment_ids)?;
+        let author = if session["delegated"] == true { "delegation" } else { "owner" };
         let user_message = crate::addons::runtime_hooks::record_owner(state, json!({
                 "session_id": session_id,"role": "user","content": request.input,
-                "agent_id": request.agent_id,"metadata":{"authorKind":"owner",
+                "agent_id": request.agent_id,"metadata":{"authorKind":author,
                     "attachments":attachments,"clientTurnId":request.client_turn_id},
             }), request.direct_chat)
             .ok_or("사용자 메시지를 저장할 수 없습니다.")?;

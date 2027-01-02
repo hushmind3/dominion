@@ -110,7 +110,7 @@ pub async fn start(ctx:&ToolContext<'_>,args:&Value,execution_id:&str)->Result<V
             let child_job=job_ids.get(&step.id).ok_or("Worker 식별자를 찾지 못했습니다.")?.clone();
             let session_id=format!("{team_id}:session:{i}");
             let side_session=crate::addons::side_chat::ensure_session(
-                ctx.state,ctx.session_id,&step.agent,&ctx.workspace.to_string_lossy(),&step.profile);
+                ctx.state,ctx.session_id,&step.agent,&ctx.workspace.to_string_lossy(),&step.profile)?;
             let agent=pool.iter().find(|a|a["id"]==step.agent).ok_or("Worker가 사라졌습니다.")?;
             let mut session=json!({"id":session_id,"title":format!("Team {}",step.id),
                 "workspaceDir":workspace,"agentId":step.agent,
@@ -236,7 +236,7 @@ fn require_frozen_verification_inputs(
     Ok(())
 }
 
-fn verified_result(state:&AppState,job:&Value)->Result<Value,String>{
+pub(super) fn verified_result(state:&AppState,job:&Value)->Result<Value,String>{
     let step=job["input"]["teamStepId"].as_str().unwrap_or("");
     if job["status"]!="completed"{return Err(format!("Worker {step} status: {}",job["status"]));}
     let session=job["input"][crate::fields::identity::SESSION_ID].as_str().ok_or("Worker 세션이 없습니다.")?;
@@ -283,9 +283,6 @@ fn verified_result(state:&AppState,job:&Value)->Result<Value,String>{
     }
     let output=msg["content"].as_str().unwrap_or("").trim();
     if output.is_empty(){return Err("Worker가 빈 응답을 제출했습니다.".into());}
-    if let (Some(side),Some(job_id))=(job.pointer("/input/sideSessionId").and_then(Value::as_str),job["id"].as_str()){
-        crate::addons::side_chat::append_outcome(state,side,job_id,&output);
-    }
     Ok(json!({"stepId":step,"jobId":job["id"],"agentId":job["input"][crate::fields::identity::AGENT_ID],
         "profile":job["input"]["delegationProfile"],
         "executionId":if matches!(evidence,

@@ -2,6 +2,10 @@
 //! Reuses the one native execution driver, budget tree, approvals and journal.
 #[path = "delegation_scan.rs"]
 mod delegation_scan;
+
+pub(crate) fn scan_delegated_answer(text: &str) -> String {
+    delegation_scan::scan_untrusted(text).text
+}
 use crate::addons::delegation_plan;
 use super::*;
 
@@ -78,7 +82,7 @@ pub(super) async fn delegate(ctx: &ToolContext<'_>, args: &Value) -> Result<Valu
 
     let session_id=uuid::Uuid::new_v4().to_string();
     let side_session=crate::addons::side_chat::ensure_session(
-        ctx.state,ctx.session_id,&agent_id,&ctx.workspace.to_string_lossy(),profile);
+        ctx.state,ctx.session_id,&agent_id,&ctx.workspace.to_string_lossy(),profile)?;
     let job_id=uuid::Uuid::new_v4().to_string();
     let deps=crate::addons::team_dag::validate_edges(
         ctx.store,ctx.session_id,&job_id,&args["dependsOnJobIds"])?;
@@ -173,7 +177,7 @@ pub(super) async fn delegate(ctx: &ToolContext<'_>, args: &Value) -> Result<Valu
 
     if !wait {
         return Ok(json!({
-            "jobId": job_id, "status": "queued", "sessionId": session_id,
+            "jobId": job_id, "status": "queued", "sessionId": session_id, "sideSessionId":side_session,
             "dependsOnJobIds":deps,
             "hint": "위임 작업 확인 도구로 상태와 결과를 확인하세요."
         }));
@@ -193,7 +197,7 @@ pub(super) async fn delegate(ctx: &ToolContext<'_>, args: &Value) -> Result<Valu
         }
         if std::time::Instant::now() >= deadline {
             return Ok(json!({
-                "jobId": job_id, "status": status, "sessionId": session_id,
+                "jobId": job_id, "status": status, "sessionId": session_id, "sideSessionId":side_session,
                 "hint": "아직 실행 중입니다. 위임 작업 확인 도구로 나중에 확인하세요."
             }));
         }
@@ -343,16 +347,17 @@ pub(super) fn task_payload(ctx: &ToolContext<'_>, args: &Value, with_result: boo
         mark_scan_audit(&mut payload, &mut audit);
         return Ok(payload);
     };
-    let messages = ctx.state.store.messages(session_id);
-    let answer = messages
-        .iter()
-        .rev()
-        .find(|message| message["role"] == "assistant")
-        .and_then(|message| message["content"].as_str())
-        .unwrap_or("")
-        .chars()
-        .take(8000)
-        .collect::<String>();
+    let reply = match job["result"]["messageId"].as_str() {
+        Some(id) => Some(ctx.store.message(id).filter(|m|
+            m["role"] == "assistant" && m["session_id"] == session_id
+            && (job["input"]["delegation"] != true ||
+                (job["input"]["sessionId"] == session_id && m["agent_id"] == job["input"]["agentId"]))
+        ).ok_or("작업의 최종 응답을 확인할 수 없습니다.")?),
+        None if job["input"]["delegation"] == true => None,
+        None => ctx.store.messages(session_id).into_iter().rev().find(|m| m["role"] == "assistant"),
+    };
+    let answer = reply.as_ref().and_then(|m| m["content"].as_str()).unwrap_or("")
+        .chars().take(8000).collect::<String>();
     let operations = ctx
         .store
         .recent_completed_session_operations(session_id, 20)?
@@ -364,9 +369,6 @@ pub(super) fn task_payload(ctx: &ToolContext<'_>, args: &Value, with_result: boo
     payload[crate::fields::identity::SESSION_ID] = json!(session_id);
     if let Some(side) = job.pointer("/input/sideSessionId") {
         payload["sideSessionId"] = side.clone();
-        if let (Some(side_id), Some(job_id)) = (side.as_str(), job["id"].as_str()) {
-            crate::addons::side_chat::append_outcome(ctx.state, side_id, job_id, &answer);
-        }
     }
     payload["content"] = json!(answer);
     payload["operations"] = json!(operations);
