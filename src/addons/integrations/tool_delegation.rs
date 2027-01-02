@@ -77,6 +77,8 @@ pub(super) async fn delegate(ctx: &ToolContext<'_>, args: &Value) -> Result<Valu
         .clamp(5, 300);
 
     let session_id=uuid::Uuid::new_v4().to_string();
+    let side_session=crate::addons::side_chat::ensure_session(
+        ctx.state,ctx.session_id,&agent_id,&ctx.workspace.to_string_lossy(),profile);
     let job_id=uuid::Uuid::new_v4().to_string();
     let deps=crate::addons::team_dag::validate_edges(
         ctx.store,ctx.session_id,&job_id,&args["dependsOnJobIds"])?;
@@ -148,7 +150,7 @@ pub(super) async fn delegate(ctx: &ToolContext<'_>, args: &Value) -> Result<Valu
     let job=json!({"id":job_id,"kind":"prompt","status":"queued","queuedAt":chrono::Utc::now().to_rfc3339(),
         "attempts":0,"stepIndex":0,"stepTotal":0,"events":[],"input":{
             "prompt":prompt,"agentId":agent_id,"providerId":agent[crate::fields::identity::PROVIDER_ID],"model":agent["model"],
-            "sessionId":session_id,"toolsEnabled":ctx.tools_enabled&&ctx.tools_execution_enabled,
+            "sessionId":session_id,"sideSessionId":side_session,"toolsEnabled":ctx.tools_enabled&&ctx.tools_execution_enabled,
             "toolsExecutionEnabled":ctx.tools_execution_enabled,"parentSessionId":ctx.session_id,
             "parentAgentId":ctx.agent_id,"delegation":true,
             "parentGeneration":ctx.state.cancellation_generation(ctx.session_id),
@@ -360,6 +362,9 @@ pub(super) fn task_payload(ctx: &ToolContext<'_>, args: &Value, with_result: boo
         })
         .collect::<Vec<_>>();
     payload[crate::fields::identity::SESSION_ID] = json!(session_id);
+    if let Some(side) = job.pointer("/input/sideSessionId") {
+        payload["sideSessionId"] = side.clone();
+    }
     payload["content"] = json!(answer);
     payload["operations"] = json!(operations);
     if let Some(content) = payload["content"].as_str() {

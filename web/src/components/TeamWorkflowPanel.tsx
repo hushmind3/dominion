@@ -11,7 +11,7 @@ type Job={
  createdAt?:string;queuedAt?:string;
  delegationPatchSha256?:string;integrationStatus?:string;integratedAt?:string;
  input?:{
-  goal?:string;prompt?:string;sessionId?:string;parentSessionId?:string;agentId?:string;
+  goal?:string;prompt?:string;sessionId?:string;sideSessionId?:string;parentSessionId?:string;agentId?:string;
   teamJobId?:string;teamStepId?:string;delegation?:boolean;delegationProfile?:string;externalRuntime?:string|null;
   dependsOnJobIds?:string[];resumeFromJobId?:string|null;remoteWorker?:boolean;
   maxParallel?:number;plan?:Step[];childJobIds?:string[];
@@ -106,7 +106,7 @@ function WorkerStep({step,job,ids,onCreated,index=0,agentNames}:{step:Step;job?:
    className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-ui-xs font-semibold text-brand-warm hover:bg-brand-subtle focus-visible:outline-2 focus-visible:outline-offset-2">
    <ShieldCheck size={16}/>{en?'Technical receipt':'작업 영수증(기술 정보)'} {showResult?'▴':'▾'}
   </button>}
-  {job?.input?.sessionId&&<a href={'#/chat?session='+encodeURIComponent(job.input.sessionId)}
+  {(job?.input?.sideSessionId||job?.input?.sessionId)&&<a href={'#/chat?session='+encodeURIComponent((job?.input?.sideSessionId||job?.input?.sessionId) as string)}
    className="ml-2 mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-divider px-3 py-1 text-ui-xs font-medium text-ink-muted hover:bg-surface-soft focus-visible:outline-2 focus-visible:outline-offset-2">
    <MessageSquare size={16}/>{en?'Open side chat':'담당 AI 대화 보기 (사이드 채팅)'}
   </a>}

@@ -109,6 +109,8 @@ pub async fn start(ctx:&ToolContext<'_>,args:&Value,execution_id:&str)->Result<V
         for (i,step) in plan.iter().enumerate(){
             let child_job=job_ids.get(&step.id).ok_or("Worker 식별자를 찾지 못했습니다.")?.clone();
             let session_id=format!("{team_id}:session:{i}");
+            let side_session=crate::addons::side_chat::ensure_session(
+                ctx.state,ctx.session_id,&step.agent,&ctx.workspace.to_string_lossy(),&step.profile);
             let agent=pool.iter().find(|a|a["id"]==step.agent).ok_or("Worker가 사라졌습니다.")?;
             let mut session=json!({"id":session_id,"title":format!("Team {}",step.id),
                 "workspaceDir":workspace,"agentId":step.agent,
@@ -133,7 +135,7 @@ pub async fn start(ctx:&ToolContext<'_>,args:&Value,execution_id:&str)->Result<V
                     Return actual evidence and results, not an unsupported completion claim.",
                     step.id,step.prompt),
                     "agentId":step.agent,"providerId":agent[crate::fields::identity::PROVIDER_ID],"model":agent["model"],
-                    "sessionId":session_id,"parentSessionId":ctx.session_id,
+                    "sessionId":session_id,"sideSessionId":side_session,"parentSessionId":ctx.session_id,
                     "parentGeneration":generations,"delegation":true,
                     "delegationProfile":step.profile,"externalRuntime":step.external,
                     "remoteWorker":step.remote,
