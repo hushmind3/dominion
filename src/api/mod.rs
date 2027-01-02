@@ -45,6 +45,7 @@ pub mod compat;
 pub mod mobile;
 pub mod engine_pair;
 pub mod engine_chat;
+pub mod paired_sync;
 pub mod discovery;
 pub mod peer_sync;
 pub mod dev;
@@ -189,6 +190,7 @@ pub fn router(state: AppState) -> Router {
                 .layer(axum::extract::DefaultBodyLimit::max(10 * 1024 * 1024)),
         )
         .route("/v1/identity", get(engine_chat::paired_identity))
+        .route("/v1/pc/sync", post(crate::api::paired_sync::sync))
         .route("/v1/pc/conversations", get(engine_chat::paired_conversations))
         .route(
             "/v1/pc/conversations/:id/messages",

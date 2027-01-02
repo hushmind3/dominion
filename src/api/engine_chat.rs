@@ -610,7 +610,7 @@ fn clamp_chars(mut text: String, max_chars: usize) -> String {
     text.chars().take(max_chars.saturating_sub(1)).collect::<String>() + "…"
 }
 
-fn paired_user_doc(state: &AppState) -> String {
+pub(crate) fn paired_user_doc(state: &AppState) -> String {
     let profile = state
         .store
         .get(crate::kinds::infrastructure::OWNER_PROFILE, "global")
@@ -623,7 +623,7 @@ fn paired_user_doc(state: &AppState) -> String {
 }
 
 /// Bounded PC memory summary for the phone's local MEMORY.md.
-fn paired_memory_doc(state: &AppState) -> String {
+pub(crate) fn paired_memory_doc(state: &AppState) -> String {
     let mut records: Vec<Value> = state
         .store
         .all(crate::kinds::memory::MEMORY)
@@ -661,7 +661,7 @@ fn paired_memory_doc(state: &AppState) -> String {
 }
 
 /// Enabled PC skills summary for the phone's local SKILLS.md.
-fn paired_skills_doc(state: &AppState) -> String {
+pub(crate) fn paired_skills_doc(state: &AppState) -> String {
     let scope = crate::engine::memory::MemoryScope::for_session(&state.store, "paired-device", None);
     let mut skills: Vec<Value> = state
         .store
@@ -695,7 +695,7 @@ fn paired_skills_doc(state: &AppState) -> String {
 }
 
 /// Living project documents summary for the phone's local DOCS.md.
-fn paired_docs_doc(state: &AppState) -> String {
+pub(crate) fn paired_docs_doc(state: &AppState) -> String {
     let scope = crate::engine::memory::MemoryScope::for_session(&state.store, "paired-device", None);
     let documents = crate::addons::notebook::documents(state, &scope);
     if documents.is_empty() {
@@ -724,17 +724,18 @@ pub async fn paired_identity(State(state): State<AppState>, headers: HeaderMap) 
         Ok(device) => device,
         Err(response) => return response,
     };
+    let effective = crate::api::paired_sync::effective_documents(&state);
     let settings = state
         .store
         .get(crate::kinds::infrastructure::ASSISTANT_SETTINGS, "global")
         .filter(|settings| settings["enabled"] != false)
         .unwrap_or(Value::Null);
-    let soul = settings["instructions"].as_str().unwrap_or("").trim().to_string();
+    let soul = effective["soul"].as_str().unwrap_or("").trim().to_string();
     let updated_at = settings["updatedAt"].as_str().unwrap_or("").to_string();
-    let user = paired_user_doc(&state);
-    let memory = paired_memory_doc(&state);
-    let skills = paired_skills_doc(&state);
-    let docs = paired_docs_doc(&state);
+    let user = effective["user"].as_str().unwrap_or("").to_string();
+    let memory = effective["memory"].as_str().unwrap_or("").to_string();
+    let skills = effective["skills"].as_str().unwrap_or("").to_string();
+    let docs = effective["docs"].as_str().unwrap_or("").to_string();
     touch_device(&state, &mut device);
     json_response(
         StatusCode::OK,
