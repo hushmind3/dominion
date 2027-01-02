@@ -662,15 +662,20 @@ pub fn validate_serve_origin(raw: &str) -> Result<String, String> {
 /// Wi-Fi can find this PC and pair without typing an address or scanning QR.
 static PAIR_ADVERTISEMENT: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
-fn advertise_pairing(port: u16, name: &str, code: &str, exp: i64) {
+fn advertise_pairing(port: u16, name: &str, code: &str, exp: i64, url: &str) {
     let suffix: String = sha256_hex(code).chars().take(8).collect();
     let label = format!("dominion-{suffix}");
-    let props = vec![
+    let mut props = vec![
         ("v", "1".to_string()),
         ("name", name.to_string()),
         ("code", code.to_string()),
         ("exp", exp.to_string()),
     ];
+    // The phone stores this Tailscale Serve origin as a fallback so a LAN
+    // pairing keeps working outside the home Wi-Fi when Tailscale is on.
+    if validate_serve_origin(url).is_ok() {
+        props.push(("url", url.to_string()));
+    }
     let mut guard = PAIR_ADVERTISEMENT.lock().unwrap();
     if let Some(previous) = guard.take() {
         crate::api::discovery::unregister(&previous);
@@ -703,7 +708,7 @@ pub async fn admin_pair_code(State(state): State<AppState>, Json(_body): Json<Va
     let exp = now_secs() + PAIR_CODE_TTL_SECONDS;
     let name = public_name();
     #[cfg(not(test))]
-    advertise_pairing(state.config.port, &name, &code, exp);
+    advertise_pairing(state.config.port, &name, &code, exp, &origin);
     {
         let mut inner = state.engine_pair.inner.lock().unwrap();
         inner.code = Some(ActiveCode {
